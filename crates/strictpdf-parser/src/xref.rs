@@ -71,7 +71,7 @@ pub struct XrefSection {
     pub trailer: Value,
     /// From `xref` to the end of the trailer dictionary.
     pub span: ByteSpan,
-    /// Non-fatal findings about the trailer and entries (duplicate keys,
+    /// Non-fatal problems with the trailer and entries (duplicate keys,
     /// `/Size` mismatch, free-list pointers, missing object 0, `/Root` form).
     pub diagnostics: Vec<SyntaxError>,
     /// `/Prev`, when present and a non-negative integer.

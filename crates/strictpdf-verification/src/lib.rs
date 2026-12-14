@@ -7,12 +7,15 @@
 //!
 //! See `docs/ARCHITECTURE.md` section 4.5.
 
+mod colour;
 mod content;
 mod evidence;
 mod metadata;
 mod physical;
 mod syntax;
 
+pub use colour::icc::IccHeader;
+pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
 pub use content::{
     ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
     UndefinedOperatorFact,

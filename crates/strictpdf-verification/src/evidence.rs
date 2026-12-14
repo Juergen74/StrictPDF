@@ -6,8 +6,8 @@ use strictpdf_document::Document;
 use crate::{
     CatalogMetadataFact, ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact,
     HeaderCommentFact, HeaderFact, InlineImageFact, ObjectCountFact, ObjectFramingFact,
-    PermanentIdChange, StreamDeclarationFact, StreamFramingFact, SyntaxNote, UndefinedOperatorFact,
-    XrefKeywordFact,
+    OutputIntentFact, PermanentIdChange, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
+    UndefinedOperatorFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -49,6 +49,8 @@ pub enum FactKind {
     /// 32000-1 Annex C limits,
     /// odd hexadecimal strings, names that are not UTF-8.
     ObjectSyntax,
+    /// The Catalog's output intents and the headers of their profiles.
+    OutputIntents,
 }
 
 impl FactKind {
@@ -144,6 +146,7 @@ pub struct EvidenceSet {
     pub undefined_operators: Option<Facts<UndefinedOperatorFact>>,
     pub inline_images: Option<Facts<InlineImageFact>>,
     pub object_syntax: Option<Facts<SyntaxNote>>,
+    pub output_intents: Option<Facts<OutputIntentFact>>,
 }
 
 /// Collects facts about one file.
@@ -186,6 +189,8 @@ impl<'d, 'a> Verifier<'d, 'a> {
         set.object_count =
             with(FactKind::ObjectCount).map(|d| on(d, |d| census::collect(d, budget)));
         set.encryption = with(FactKind::Encryption).map(|d| on(d, history::collect_encryption));
+        set.output_intents = with(FactKind::OutputIntents)
+            .map(|d| on(d, |d| crate::colour::output_intents::collect(d, budget)));
         set.file_id_history = with(FactKind::FileIdHistory)
             .map(|d| on(d, |d| history::collect_id_history(d, budget)));
         if request.contains(FactKind::StreamFraming)

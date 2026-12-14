@@ -851,7 +851,7 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
     })
 }
 
-/// Trailer facts that make a revision unusable: classic-section findings,
+/// Trailer facts that make a revision unusable: classic-section problems,
 /// a missing `/Root`, and a `/Size` that disagrees with the highest object
 /// number defined so far.
 fn check_trailer(revision: &Revision, highest: &mut u32) -> Result<(), SyntaxError> {
