@@ -29,9 +29,10 @@ pub use content::fonts::{
     ReferencedCMap, SfntFacts, Type1Facts,
 };
 pub use content::graphics::{
-    ExtGStateFact, FormEntries, HalftoneFact, ImageEntries, ImageRole, IntentSource,
+    ExtGStateFact, FormEntries, HalftoneFact, ImageEntries, ImageRole, IntentSource, JpxData,
     RenderingIntentFact, XObjectFact,
 };
+pub use content::jpx::JpxHeader;
 pub use content::spot::{ObjectShape, SpotColourFact, SpotSpace};
 pub use content::text::TextShowFact;
 pub use content::{
