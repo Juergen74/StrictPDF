@@ -129,9 +129,9 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.1.13-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L266) | real is zero or its absolute value is at least 1.175e-38 | `CosReal`; syntax/structure | partial | Shares the indexed-object, trailer and supported-content coverage of `R-6.1.13-1`. Nonzero real magnitudes below 1.175e-38 fail; zero passes. |
 | [R-6.1.13-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L278) | indirect-object count is at most 8388607 | `CosDocument`; syntax/structure | partial | Counts in-use and compressed entries of the selected revision's effective xref (free entries excluded; trailer `/Size` and sparse high object numbers are not counted). |
 | [R-6.1.13-8](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L290) | graphics save nesting is at most 28 | `Op_q_gsave`; syntax/structure | partial | Interpreted page streams and invoked Forms retain their existing per-context counting, including failures from incomplete or unbalanced page/Form content. |
-| [R-6.1.13-9](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L302) | DeviceN component count is at most 32 | `PDDeviceN`; syntax/structure | partial | Structural DeviceN model (`[/DeviceN names alternate tint attributes?]`, non-empty direct name array); only the names count is evaluated. |
-| [R-6.1.13-10](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L314) | maximum CID is at most 65535 | `CMapFile`; syntax/structure | partial | New bounded PDF CMap syntax parser (not the SFNT `cmap` parser) feeds the rule. |
-| [R-6.1.13-11](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L326) | each bounding-box dimension is between 3 and 14400 inclusive | `CosBBox`; syntax/structure | partial | Checks MediaBox and CropBox (inherited values count per page) and TrimBox, BleedBox and ArtBox of every page in the selected revision's page tree, with exact decimal arithmetic on direct four-number arrays (direct or one indirect level). |
+| [R-6.1.13-9](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L302) | DeviceN component count is at most 32 | `PDDeviceN`; syntax/structure | full | size of the DeviceN names array, over the spot colour facts (#34) |
+| [R-6.1.13-10](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L314) | maximum CID is at most 65535 | `CMapFile`; syntax/structure | full | largest CID of an embedded CMap's own `cidrange`/`cidchar` lists, as veraPDF's `getMaxCID` (#34) |
+| [R-6.1.13-11](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L326) | each bounding-box dimension is between 3 and 14400 inclusive | `CosBBox`; syntax/structure | full | Media/CropBox inherited, Bleed/Trim/ArtBox own, as veraPDF's PDPage; an array that is not four numbers fails (#34) |
 
 ### 6.2 Graphics, fonts, colour
 
@@ -319,6 +319,21 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### Limits in the rewrite (#34)
+
+- R-6.1.13-9 counts the entries of a DeviceN names array (names or not),
+  over the same DeviceN spaces as R-6.2.4.4-1.
+- R-6.1.13-10: the CMap program reader records the largest CID of the
+  program's own `cidrange` (start CID plus range length) and `cidchar`
+  entries; a `usecmap` CMap is not merged in (veraPDF merges it; a
+  predefined CMap never exceeds 65535, an embedded one is its own
+  subject). Corpus: TWG A007-pdfa2-fail-a/b map to CID 65791 and fail.
+- R-6.1.13-11 reads page boxes as veraPDF's PDPage: MediaBox and
+  CropBox from the nearest node that has the key (a non-array value
+  gives no box), BleedBox, TrimBox and ArtBox from the page itself.
+  Width and height are the absolute differences of the corners, each
+  3 to 14 400 inclusive; an array with fewer than four numbers fails.
 
 ### Signatures in the rewrite (#33)
 

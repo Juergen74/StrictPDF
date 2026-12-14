@@ -67,6 +67,7 @@ fn cmap_stream(cmap_name: &str, cid_system_info: Option<CidSystemInfo>) -> FontE
         program: CMapProgram::Read {
             wmode: None,
             usecmap: Vec::new(),
+            max_cid: 0,
         },
     }
 }
@@ -280,7 +281,19 @@ fn embedded_cmap_programs() {
     let read = |wmode, usecmap: Vec<&str>| CMapProgram::Read {
         wmode,
         usecmap: usecmap.into_iter().map(|n| n.as_bytes().to_vec()).collect(),
+        max_cid: 0,
     };
+    let cids = |max_cid| CMapProgram::Read {
+        wmode: None,
+        usecmap: Vec::new(),
+        max_cid,
+    };
+    let limit = "R-6.1.13-10";
+    assert_eq!(
+        evaluate(limit, vec![with(None, cids(65_535))]),
+        RuleOutcome::Passed
+    );
+    assert!(failed(&evaluate(limit, vec![with(None, cids(65_536))])));
     let wmode = "R-6.2.11.3.3-2";
     assert_eq!(
         evaluate(wmode, vec![with(None, read(Some(0), vec![]))]),
