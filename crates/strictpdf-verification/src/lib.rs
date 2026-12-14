@@ -21,6 +21,9 @@ mod xmp;
 pub use colour::icc::IccHeader;
 pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
 pub use content::colour::{ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily};
+pub use content::fonts::{
+    FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey, FontRole,
+};
 pub use content::graphics::{
     ExtGStateFact, FormEntries, ImageEntries, ImageRole, IntentSource, RenderingIntentFact,
     XObjectFact,

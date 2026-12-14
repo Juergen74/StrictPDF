@@ -375,6 +375,30 @@ settled interpretation source. Items with Part 3 effect:
   simple value. XPath values are read as text (veraPDF compiles them as
   Java XPath; no corpus file uses an XPath type).
 
+### Font dictionaries in the rewrite (#25)
+
+- Subjects: every font of a reachable resource dictionary (pages, Form
+  XObjects, patterns, Type 3 glyphs, annotation appearances), used or not,
+  plus each Type 0 font's first descendant CIDFont. veraPDF reaches fonts
+  through `Tf`; the superset follows A011. Fonts only in AcroForm `/DR`
+  are not reached.
+- PDFont rules (R-6.2.11.2-1, -2, -3, -7) apply to every font and
+  descendant; PDSimpleFont rules (-4..-6) to Type1, MMType1, TrueType and
+  Type3 fonts that are not "standard" (veraPDF `isStandard`: a Type1 or
+  MMType1 font named as one of the standard 14 without a FontFile or
+  FontFile3 stream). Widths needs both FirstChar and LastChar.
+- fontFileSubtype is the Subtype of the first of FontFile, FontFile2 and
+  FontFile3 that is a stream; a non-name Subtype reads as none.
+- R-6.2.11.3.3-1 (PDCMap) applies to Type 0 fonts with an Encoding: an
+  embedded CMap stream passes, a name must be one of the 61 predefined
+  CMaps, anything else fails (veraPDF's CMap name is then "").
+- R-6.2.11.6-3: symbolic is Flags bit 3; veraPDF's Encoding is the name,
+  or an encoding dictionary's BaseEncoding, so a dictionary without
+  BaseEncoding passes.
+- Not yet: R-6.2.11.3.1-1 (needs the predefined CMaps' CIDSystemInfo),
+  R-6.2.11.3.2-1 and R-6.2.11.4.x (need parsed font programs), the CMap
+  file rules R-6.2.11.3.3-2/-3, glyph rules.
+
 ## 5. Supplementary checks (not profile rules)
 
 0.8 also had four failure-only checks with ISO clause ids. They never count

@@ -2,7 +2,7 @@
 
 use crate::Rule;
 use crate::rules::{
-    actions, annotations, colour, content, features, file_structure, files, forms, graphics,
+    actions, annotations, colour, content, features, file_structure, files, fonts, forms, graphics,
     metadata, objects, optional_content, streams, supplementary, syntax, xmp_properties,
     xmp_schemas,
 };
@@ -67,6 +67,15 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &graphics::NoReferenceXObjects,
     &graphics::NoPostScriptXObjects,
     &graphics::BlendModes,
+    &fonts::FontType,
+    &fonts::FontSubtype,
+    &fonts::FontBaseFont,
+    &fonts::FontFirstChar,
+    &fonts::FontLastChar,
+    &fonts::FontWidths,
+    &fonts::FontFileSubtype,
+    &fonts::Type0CMap,
+    &fonts::SymbolicTrueTypeEncoding,
     &annotations::PermittedSubtype,
     &annotations::FlagsPresent,
     &annotations::FlagValues,

@@ -1,0 +1,185 @@
+//! Rules over font dictionaries (§6.2.11.2, §6.2.11.3.3, §6.2.11.6), on
+//! hand-made font facts.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
+use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
+use strictpdf_verification::{
+    EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey,
+    FontRole, NameEntry, Observation,
+};
+
+fn name(n: &str) -> NameEntry {
+    NameEntry::Name(n.as_bytes().to_vec())
+}
+
+fn font(subtype: &str, base_font: &str) -> FontFact {
+    FontFact {
+        object: Some(ObjRef {
+            num: 5,
+            generation: 0,
+        }),
+        role: FontRole::Resource,
+        type_entry: name("Font"),
+        subtype: name(subtype),
+        base_font: name(base_font),
+        first_char: Some(32),
+        last_char: Some(34),
+        widths: Some(3),
+        encoding: FontEncoding::Absent,
+        descriptor: Some(FontDescriptorFact {
+            flags: Some(32),
+            font_file: Some(FontFileFact {
+                key: FontFileKey::FontFile2,
+                object: ObjRef {
+                    num: 6,
+                    generation: 0,
+                },
+                subtype: NameEntry::Absent,
+            }),
+        }),
+    }
+}
+
+fn evaluate(id: &str, fonts: Vec<FontFact>) -> RuleOutcome {
+    let rule: &dyn Rule = *Profile::pdfa3b()
+        .rules()
+        .iter()
+        .find(|rule| rule.id().0 == id)
+        .unwrap();
+    let mut set = EvidenceSet::default();
+    set.fonts = Some(Facts {
+        observations: fonts
+            .into_iter()
+            .map(|fact| Observation {
+                fact,
+                provenance: Provenance::at(ByteSpan { start: 0, end: 1 }),
+            })
+            .collect(),
+        completeness: Completeness::Complete,
+    });
+    rule.evaluate(&set)
+}
+
+fn failed(outcome: &RuleOutcome) -> bool {
+    matches!(outcome, RuleOutcome::Failed(_))
+}
+
+const ALL: [&str; 9] = [
+    "R-6.2.11.2-1",
+    "R-6.2.11.2-2",
+    "R-6.2.11.2-3",
+    "R-6.2.11.2-4",
+    "R-6.2.11.2-5",
+    "R-6.2.11.2-6",
+    "R-6.2.11.2-7",
+    "R-6.2.11.3.3-1",
+    "R-6.2.11.6-3",
+];
+
+#[test]
+fn well_formed_fonts_pass_and_no_fonts_is_not_applicable() {
+    let mut type0 = font("Type0", "ABCDEF+Arial-Identity-H");
+    type0.encoding = FontEncoding::Name(b"Identity-H".to_vec());
+    type0.descriptor = None;
+    let mut descendant = font("CIDFontType2", "ABCDEF+Arial");
+    descendant.role = FontRole::Descendant;
+    let fonts = vec![font("TrueType", "Arial"), type0, descendant];
+    for id in ALL {
+        assert_eq!(evaluate(id, fonts.clone()), RuleOutcome::Passed, "{id}");
+        assert_eq!(evaluate(id, vec![]), RuleOutcome::NotApplicable, "{id}");
+    }
+}
+
+#[test]
+fn dictionary_problems_fail() {
+    let mut f = font("TrueType", "Arial");
+    f.type_entry = NameEntry::Absent;
+    assert!(failed(&evaluate("R-6.2.11.2-1", vec![f])));
+    assert!(failed(&evaluate("R-6.2.11.2-2", vec![font("Type2", "X")])));
+    let mut f = font("TrueType", "Arial");
+    f.base_font = NameEntry::Absent;
+    assert!(failed(&evaluate("R-6.2.11.2-3", vec![f.clone()])));
+    f.subtype = name("Type3");
+    assert_eq!(evaluate("R-6.2.11.2-3", vec![f]), RuleOutcome::Passed);
+    let mut f = font("Type1", "LuciduxSans");
+    f.first_char = None;
+    assert!(failed(&evaluate("R-6.2.11.2-4", vec![f.clone()])));
+    assert!(failed(&evaluate("R-6.2.11.2-6", vec![f])));
+    let mut f = font("TrueType", "Arial");
+    f.last_char = None;
+    assert!(failed(&evaluate("R-6.2.11.2-5", vec![f])));
+    let mut f = font("TrueType", "Arial");
+    f.widths = Some(2);
+    assert!(failed(&evaluate("R-6.2.11.2-6", vec![f])));
+    let mut f = font("Type1", "X");
+    f.descriptor.as_mut().unwrap().font_file = Some(FontFileFact {
+        key: FontFileKey::FontFile3,
+        object: ObjRef {
+            num: 6,
+            generation: 0,
+        },
+        subtype: name("Type1"),
+    });
+    assert!(failed(&evaluate("R-6.2.11.2-7", vec![f])));
+}
+
+#[test]
+fn unembedded_standard_fonts_need_no_widths() {
+    let mut helvetica = font("Type1", "Helvetica");
+    helvetica.first_char = None;
+    helvetica.last_char = None;
+    helvetica.widths = None;
+    helvetica.descriptor = None;
+    for id in ["R-6.2.11.2-4", "R-6.2.11.2-5", "R-6.2.11.2-6"] {
+        assert_eq!(
+            evaluate(id, vec![helvetica.clone()]),
+            RuleOutcome::NotApplicable,
+            "{id}"
+        );
+    }
+    // Embedded, it is not standard any more.
+    helvetica.descriptor = font("Type1", "Helvetica").descriptor;
+    helvetica
+        .descriptor
+        .as_mut()
+        .unwrap()
+        .font_file
+        .as_mut()
+        .unwrap()
+        .key = FontFileKey::FontFile;
+    assert!(failed(&evaluate("R-6.2.11.2-4", vec![helvetica])));
+}
+
+#[test]
+fn cmaps_and_symbolic_truetype_encodings() {
+    let mut type0 = font("Type0", "X");
+    type0.encoding = FontEncoding::Name(b"Custom-H".to_vec());
+    assert!(failed(&evaluate("R-6.2.11.3.3-1", vec![type0.clone()])));
+    type0.encoding = FontEncoding::Stream {
+        object: ObjRef {
+            num: 9,
+            generation: 0,
+        },
+        cmap_name: name("Custom-H"),
+    };
+    assert_eq!(evaluate("R-6.2.11.3.3-1", vec![type0]), RuleOutcome::Passed);
+    let mut symbolic = font("TrueType", "Wingdings");
+    symbolic.descriptor.as_mut().unwrap().flags = Some(4);
+    assert_eq!(
+        evaluate("R-6.2.11.6-3", vec![symbolic.clone()]),
+        RuleOutcome::Passed
+    );
+    symbolic.encoding = FontEncoding::Name(b"WinAnsiEncoding".to_vec());
+    assert!(failed(&evaluate("R-6.2.11.6-3", vec![symbolic.clone()])));
+    // A dictionary without BaseEncoding reads as no encoding in veraPDF.
+    symbolic.encoding = FontEncoding::Dictionary {
+        base_encoding: NameEntry::Absent,
+        differences: true,
+    };
+    assert_eq!(
+        evaluate("R-6.2.11.6-3", vec![symbolic]),
+        RuleOutcome::Passed
+    );
+}

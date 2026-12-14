@@ -1,0 +1,341 @@
+//! ISO 19005-3 §6.2.11.2, §6.2.11.3 and §6.2.11.6: font dictionaries.
+//!
+//! The rules read the font dictionary facts: every font of a reachable
+//! resource dictionary and each Type 0 font's descendant CIDFont. Rules on
+//! font programs and glyphs come with the font program facts.
+
+use strictpdf_verification::{
+    EvidenceRequest, EvidenceSet, FactKind, FontEncoding, FontFact, FontFileKey, FontRole,
+    NameEntry,
+};
+
+use super::{each, only_if};
+use crate::RuleOutcome;
+
+const FONTS: EvidenceRequest = EvidenceRequest::of(FactKind::Fonts);
+
+/// The standard 14 font names (ISO 32000-1 §9.6.2.2).
+const STANDARD_14: &[&[u8]] = &[
+    b"Courier-Bold",
+    b"Courier-BoldOblique",
+    b"Courier",
+    b"Courier-Oblique",
+    b"Helvetica",
+    b"Helvetica-Bold",
+    b"Helvetica-BoldOblique",
+    b"Helvetica-Oblique",
+    b"Symbol",
+    b"Times-Bold",
+    b"Times-BoldItalic",
+    b"Times-Italic",
+    b"Times-Roman",
+    b"ZapfDingbats",
+];
+
+/// The predefined CMaps ISO 32000-1 Table 118 lists, as the profile does.
+const PREDEFINED_CMAPS: &[&[u8]] = &[
+    b"Identity-H",
+    b"Identity-V",
+    b"GB-EUC-H",
+    b"GB-EUC-V",
+    b"GBpc-EUC-H",
+    b"GBpc-EUC-V",
+    b"GBK-EUC-H",
+    b"GBK-EUC-V",
+    b"GBKp-EUC-H",
+    b"GBKp-EUC-V",
+    b"GBK2K-H",
+    b"GBK2K-V",
+    b"UniGB-UCS2-H",
+    b"UniGB-UCS2-V",
+    b"UniGB-UTF16-H",
+    b"UniGB-UTF16-V",
+    b"B5pc-H",
+    b"B5pc-V",
+    b"HKscs-B5-H",
+    b"HKscs-B5-V",
+    b"ETen-B5-H",
+    b"ETen-B5-V",
+    b"ETenms-B5-H",
+    b"ETenms-B5-V",
+    b"CNS-EUC-H",
+    b"CNS-EUC-V",
+    b"UniCNS-UCS2-H",
+    b"UniCNS-UCS2-V",
+    b"UniCNS-UTF16-H",
+    b"UniCNS-UTF16-V",
+    b"83pv-RKSJ-H",
+    b"90ms-RKSJ-H",
+    b"90ms-RKSJ-V",
+    b"90msp-RKSJ-H",
+    b"90msp-RKSJ-V",
+    b"90pv-RKSJ-H",
+    b"Add-RKSJ-H",
+    b"Add-RKSJ-V",
+    b"EUC-H",
+    b"EUC-V",
+    b"Ext-RKSJ-H",
+    b"Ext-RKSJ-V",
+    b"H",
+    b"V",
+    b"UniJIS-UCS2-H",
+    b"UniJIS-UCS2-V",
+    b"UniJIS-UCS2-HW-H",
+    b"UniJIS-UCS2-HW-V",
+    b"UniJIS-UTF16-H",
+    b"UniJIS-UTF16-V",
+    b"KSC-EUC-H",
+    b"KSC-EUC-V",
+    b"KSCms-UHC-H",
+    b"KSCms-UHC-V",
+    b"KSCms-UHC-HW-H",
+    b"KSCms-UHC-HW-V",
+    b"KSCpc-EUC-H",
+    b"UniKS-UCS2-H",
+    b"UniKS-UCS2-V",
+    b"UniKS-UTF16-H",
+    b"UniKS-UTF16-V",
+];
+
+fn label(font: &FontFact) -> String {
+    let kind = match font.role {
+        FontRole::Descendant => "descendant font",
+        _ => "font",
+    };
+    let name = match &font.base_font {
+        NameEntry::Name(name) => format!(" /{}", String::from_utf8_lossy(name)),
+        _ => String::new(),
+    };
+    match font.object {
+        Some(o) => format!("{kind} {} {}{name}", o.num, o.generation),
+        None => format!("a direct {kind}{name}"),
+    }
+}
+
+fn subtype_is(font: &FontFact, names: &[&[u8]]) -> bool {
+    names.iter().any(|n| font.subtype.is(n))
+}
+
+/// veraPDF's simple font objects: Type 1, multiple master, TrueType and
+/// Type 3 fonts.
+fn is_simple(font: &FontFact) -> bool {
+    font.role == FontRole::Resource
+        && subtype_is(font, &[b"Type1", b"MMType1", b"TrueType", b"Type3"])
+}
+
+/// A standard 14 Type 1 font without an embedded program (veraPDF's
+/// `isStandard`).
+fn is_standard(font: &FontFact) -> bool {
+    let embedded = font
+        .descriptor
+        .as_ref()
+        .and_then(|d| d.font_file.as_ref())
+        .is_some_and(|f| matches!(f.key, FontFileKey::FontFile | FontFileKey::FontFile3));
+    subtype_is(font, &[b"Type1", b"MMType1"])
+        && !embedded
+        && STANDARD_14.iter().any(|n| font.base_font.is(n))
+}
+
+/// `check` on every font for which `subject` holds; not applicable
+/// without one.
+fn on_fonts(
+    evidence: &EvidenceSet,
+    subject: fn(&FontFact) -> bool,
+    check: impl Fn(&FontFact) -> Option<String>,
+) -> RuleOutcome {
+    let facts = evidence.fonts.as_ref();
+    let outcome = each(facts, |f| {
+        if !subject(f) {
+            return None;
+        }
+        check(f).map(|problem| format!("{}: {problem}", label(f)))
+    });
+    only_if(facts, subject, outcome)
+}
+
+fn any_font(_: &FontFact) -> bool {
+    true
+}
+
+fn simple_not_standard(font: &FontFact) -> bool {
+    is_simple(font) && !is_standard(font)
+}
+
+fn type0(font: &FontFact) -> bool {
+    font.role == FontRole::Resource && font.subtype.is(b"Type0")
+}
+
+fn true_type(font: &FontFact) -> bool {
+    font.role == FontRole::Resource && font.subtype.is(b"TrueType")
+}
+
+rule!(
+    /// R-6.2.11.2-1: `/Type` is `/Font`.
+    FontType,
+    "R-6.2.11.2-1",
+    "6.2.11.2",
+    "A font dictionary has Type Font.",
+    FONTS,
+    |evidence| on_fonts(evidence, any_font, |f| (!f.type_entry.is(b"Font"))
+        .then(|| "Type is not /Font".to_owned()))
+);
+
+rule!(
+    /// R-6.2.11.2-2: a known font subtype.
+    FontSubtype,
+    "R-6.2.11.2-2",
+    "6.2.11.2",
+    "A font's Subtype is Type1, MMType1, TrueType, Type3, Type0, CIDFontType0 or CIDFontType2.",
+    FONTS,
+    |evidence| on_fonts(evidence, any_font, |f| {
+        let known = subtype_is(
+            f,
+            &[
+                b"Type1",
+                b"MMType1",
+                b"TrueType",
+                b"Type3",
+                b"Type0",
+                b"CIDFontType0",
+                b"CIDFontType2",
+            ],
+        );
+        (!known).then(|| match &f.subtype {
+            NameEntry::Name(name) => format!("Subtype /{}", String::from_utf8_lossy(name)),
+            _ => "no Subtype name".to_owned(),
+        })
+    })
+);
+
+rule!(
+    /// R-6.2.11.2-3: every font but Type 3 has a `/BaseFont` name.
+    FontBaseFont,
+    "R-6.2.11.2-3",
+    "6.2.11.2",
+    "A font other than Type 3 has a BaseFont name.",
+    FONTS,
+    |evidence| on_fonts(evidence, any_font, |f| {
+        let named = f.subtype.is(b"Type3") || matches!(f.base_font, NameEntry::Name(_));
+        (!named).then(|| "no BaseFont name".to_owned())
+    })
+);
+
+rule!(
+    /// R-6.2.11.2-4: a simple font that is not standard has `/FirstChar`.
+    FontFirstChar,
+    "R-6.2.11.2-4",
+    "6.2.11.2",
+    "A simple font other than an unembedded standard 14 font has FirstChar.",
+    FONTS,
+    |evidence| on_fonts(evidence, simple_not_standard, |f| f
+        .first_char
+        .is_none()
+        .then(|| "no FirstChar".to_owned()))
+);
+
+rule!(
+    /// R-6.2.11.2-5: a simple font that is not standard has `/LastChar`.
+    FontLastChar,
+    "R-6.2.11.2-5",
+    "6.2.11.2",
+    "A simple font other than an unembedded standard 14 font has LastChar.",
+    FONTS,
+    |evidence| on_fonts(evidence, simple_not_standard, |f| f
+        .last_char
+        .is_none()
+        .then(|| "no LastChar".to_owned()))
+);
+
+rule!(
+    /// R-6.2.11.2-6: `/Widths` has LastChar − FirstChar + 1 entries.
+    FontWidths,
+    "R-6.2.11.2-6",
+    "6.2.11.2",
+    "A simple font other than an unembedded standard 14 font has a Widths array of LastChar - FirstChar + 1 entries.",
+    FONTS,
+    |evidence| on_fonts(evidence, simple_not_standard, |f| {
+        let Some(size) = f.widths else {
+            return Some("no Widths array".to_owned());
+        };
+        let expected = match (f.first_char, f.last_char) {
+            (Some(first), Some(last)) => last.checked_sub(first).and_then(|d| d.checked_add(1)),
+            _ => None,
+        };
+        let matches = i64::try_from(size)
+            .ok()
+            .zip(expected)
+            .is_some_and(|(s, e)| s == e);
+        (!matches).then(|| match expected {
+            Some(expected) => format!("Widths has {size} entries, not {expected}"),
+            None => format!("Widths has {size} entries but FirstChar or LastChar is missing"),
+        })
+    })
+);
+
+rule!(
+    /// R-6.2.11.2-7: an embedded program's `/Subtype` is allowed.
+    FontFileSubtype,
+    "R-6.2.11.2-7",
+    "6.2.11.2",
+    "An embedded font program's Subtype, if any, is Type1C, CIDFontType0C or OpenType.",
+    FONTS,
+    |evidence| on_fonts(evidence, any_font, |f| {
+        let file = f.descriptor.as_ref()?.font_file.as_ref()?;
+        let NameEntry::Name(subtype) = &file.subtype else {
+            return None;
+        };
+        (!matches!(
+            subtype.as_slice(),
+            b"Type1C" | b"CIDFontType0C" | b"OpenType"
+        ))
+        .then(|| {
+            format!(
+                "font program {} {} has Subtype /{}",
+                file.object.num,
+                file.object.generation,
+                String::from_utf8_lossy(subtype)
+            )
+        })
+    })
+);
+
+rule!(
+    /// R-6.2.11.3.3-1: a Type 0 CMap is predefined or embedded.
+    Type0CMap,
+    "R-6.2.11.3.3-1",
+    "6.2.11.3.3",
+    "A Type 0 font's CMap is one of the predefined CMaps or is embedded.",
+    FONTS,
+    |evidence| on_fonts(evidence, type0, |f| match &f.encoding {
+        // veraPDF has no CMap object without an Encoding.
+        FontEncoding::Absent | FontEncoding::Stream { .. } => None,
+        FontEncoding::Name(name) => (!PREDEFINED_CMAPS.contains(&name.as_slice()))
+            .then(|| format!("CMap /{} is not predefined", String::from_utf8_lossy(name))),
+        _ => Some("Encoding is neither a CMap name nor a CMap stream".to_owned()),
+    })
+);
+
+rule!(
+    /// R-6.2.11.6-3: a symbolic TrueType font has no encoding.
+    SymbolicTrueTypeEncoding,
+    "R-6.2.11.6-3",
+    "6.2.11.6",
+    "A symbolic TrueType font has no Encoding entry.",
+    FONTS,
+    |evidence| on_fonts(evidence, true_type, |f| {
+        if !f.descriptor.as_ref().is_some_and(|d| d.symbolic()) {
+            return None;
+        }
+        // veraPDF's Encoding: a name, or an encoding dictionary's
+        // BaseEncoding name.
+        let encoding = match &f.encoding {
+            FontEncoding::Name(name) => Some(name),
+            FontEncoding::Dictionary {
+                base_encoding: NameEntry::Name(name),
+                ..
+            } => Some(name),
+            _ => None,
+        };
+        encoding.map(|name| format!("symbolic, with Encoding /{}", String::from_utf8_lossy(name)))
+    })
+);
