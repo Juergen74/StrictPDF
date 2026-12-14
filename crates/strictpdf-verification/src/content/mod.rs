@@ -1,0 +1,148 @@
+//! Content streams (ISO 32000-1 §7.8, §8): where they are, and what their
+//! operators do to the facts later families need.
+//!
+//! The 0.8 content interpreter was one 13.5k-line module that found
+//! streams, interpreted them and judged them at once. Here it is split:
+//!
+//! - [`discovery`] finds every content stream reachable from the pages
+//!   (page contents, Form XObjects, tiling patterns, Type 3 glyphs,
+//!   annotation appearances, soft-mask groups) with the resource
+//!   dictionary it runs against;
+//! - [`scan`] decodes and tokenizes one stream and keeps per-stream state
+//!   (graphics-state nesting, compatibility sections, inline images);
+//! - [`operators`] and [`inline`] hold the tables and the inline image
+//!   reading they need.
+//!
+//! Every stream is scanned once, whichever way it was reached.
+
+mod discovery;
+mod inline;
+mod operators;
+mod scan;
+
+use strictpdf_core::{Completeness, ObjRef, WorkBudget};
+use strictpdf_document::Document;
+
+use crate::{Facts, Observation};
+
+/// How a content stream is used.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum ContentContext {
+    /// The `/Contents` of page `index` (0-based), all its streams together.
+    Page { index: usize },
+    /// A Form XObject.
+    Form,
+    /// A tiling pattern (`/PatternType 1`).
+    TilingPattern,
+    /// A glyph of a Type 3 font.
+    Type3Glyph,
+    /// An annotation appearance stream.
+    Appearance,
+    /// The group of a soft mask in an ExtGState.
+    SoftMaskGroup,
+}
+
+/// One content stream (for a page: all its `/Contents` streams, which ISO
+/// 32000-1 §7.8.2 treats as one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentStreamFact {
+    pub context: ContentContext,
+    /// The stream objects, in order.
+    pub streams: Vec<ObjRef>,
+    pub operations: usize,
+    /// The deepest `q` nesting reached.
+    pub max_nesting: usize,
+    /// `q` left open at the end.
+    pub open_at_end: usize,
+    /// `Q` without a matching `q`.
+    pub unmatched_restores: usize,
+}
+
+/// An operator ISO 32000-1 Annex A does not define.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndefinedOperatorFact {
+    pub operator: Vec<u8>,
+    /// Inside a `BX` … `EX` compatibility section.
+    pub in_compatibility_section: bool,
+}
+
+/// A value of an inline image header that should be a boolean.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InlineFlag {
+    Absent,
+    Value(bool),
+    /// Present but not a boolean, or given twice.
+    Malformed,
+}
+
+/// The filter declaration of an inline image (`/F` or `/Filter`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InlineFilters {
+    /// Names as written (abbreviations kept), in order.
+    Names(Vec<Vec<u8>>),
+    /// Not a name or an array of names, or given twice.
+    Malformed,
+}
+
+/// An inline image (`BI` … `ID` … `EI`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineImageFact {
+    pub filters: InlineFilters,
+    /// `/I` or `/Interpolate`.
+    pub interpolate: InlineFlag,
+}
+
+/// The content facts, collected in one pass.
+#[derive(Debug)]
+pub(crate) struct ContentFacts {
+    pub streams: Facts<ContentStreamFact>,
+    pub undefined_operators: Facts<UndefinedOperatorFact>,
+    pub inline_images: Facts<InlineImageFact>,
+}
+
+pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
+    let mut out = scan::Output::default();
+    let mut completeness = Completeness::Complete;
+    let mut walker = discovery::Walker::new(document);
+    if let Err(reason) = walker.start(budget) {
+        completeness = Completeness::Incomplete(reason);
+    }
+    while let Some(unit) = walker.next_unit() {
+        let result = scan::scan(document, &unit, &mut out, budget);
+        if let Err(reason) = result.and_then(|()| walker.expand(&unit, budget)) {
+            let stop = matches!(
+                reason,
+                strictpdf_core::IncompleteReason::BudgetExhausted { .. }
+            );
+            if completeness.is_complete() {
+                completeness = Completeness::Incomplete(reason);
+            }
+            if stop {
+                break;
+            }
+        }
+    }
+    if let Some(reason) = walker.take_problem()
+        && completeness.is_complete()
+    {
+        completeness = Completeness::Incomplete(reason);
+    }
+    let facts = |observations: Vec<Observation<_>>| Facts {
+        observations,
+        completeness: completeness.clone(),
+    };
+    ContentFacts {
+        streams: facts(out.streams),
+        undefined_operators: Facts {
+            observations: out.undefined,
+            completeness: completeness.clone(),
+        },
+        inline_images: Facts {
+            observations: out.inline_images,
+            completeness: completeness.clone(),
+        },
+    }
+}

@@ -1,5 +1,6 @@
 //! Rule implementations, grouped by ISO 19005-3 clause.
 
+pub(crate) mod content;
 pub(crate) mod file_structure;
 pub(crate) mod metadata;
 pub(crate) mod objects;

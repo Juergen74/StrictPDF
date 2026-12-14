@@ -226,7 +226,11 @@ Implemented so far: `FileHeader`, `FileIdentifier` and
 `CatalogMetadata` facts (PR #9); physical and history facts `HeaderComment`,
 `FileEnd`, `XrefKeywords`, `ObjectFraming`, `ObjectCount`, `Encryption` and
 `FileIdHistory` (PR #13); `StreamFraming` and `StreamDeclarations` for every
-stream in the file (PR #14, using `Document::read_physical`). Facts about the file as a whole (every revision's
+stream in the file (PR #14, using `Document::read_physical`);
+`ContentStreams`, `UndefinedOperators` and `InlineImages` (PR #15), collected
+together in one pass over every content stream reachable from the pages
+(`content::discovery` finds the streams with their resources, `content::scan`
+tokenizes each once with the parser's `ContentParser`). Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the
