@@ -10,3 +10,9 @@ tests/corpus/
   (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
   Provenance and changes: tests/corpus/README.md.
   These files are not covered by the MIT License.
+
+crates/strictpdf-verification/src/content/glyph_list_names.rs
+  The glyph names of the Adobe Glyph List 2.0, generated from glyphlist.txt
+  of https://github.com/adobe-type-tools/agl-aglfn, Copyright 2002-2019 Adobe,
+  under the BSD 3-Clause licence reproduced in that file's header.
+  This file is not covered by the MIT License.
