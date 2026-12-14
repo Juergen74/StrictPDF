@@ -9,7 +9,7 @@ use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
     EvidenceSet, ExtGStateFact, FactKind, Facts, FormEntries, ImageEntries, ImageRole,
-    IntentSource, NameEntry, XObjectFact,
+    IntentSource, JpxData, NameEntry, XObjectFact,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -91,6 +91,8 @@ fn xobjects_and_their_masks() {
             role,
             interpolate,
             bits_per_component: Some(bpc),
+            has_colour_space: false,
+            jpx: None,
         })
     };
     assert_eq!(
@@ -281,4 +283,28 @@ fn halftones_and_their_components() {
             vec![],
         ]
     );
+}
+
+#[test]
+fn jpeg2000_images_carry_their_header() {
+    let bytes = file(
+        "<< /XObject << /A 5 0 R /B 6 0 R /C 7 0 R >> >>",
+        "/A Do",
+        &[
+            "stream /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode /ColorSpace /DeviceRGB",
+            "stream /Subtype /Image /Width 1 /Height 1 /Filter [/FlateDecode /JPXDecode]",
+            "stream /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace null",
+        ],
+    );
+    let found = facts(all(&bytes).xobjects);
+    let images: Vec<_> = found.iter().map(|x| x.image.clone().unwrap()).collect();
+    // Data without the JP2 signature reads as veraPDF's defaults.
+    let Some(JpxData::Read(header)) = &images[0].jpx else {
+        panic!("{:?}", images[0].jpx);
+    };
+    assert_eq!((header.colour_channels, header.bit_depth), (0, 0));
+    assert!(images[0].has_colour_space);
+    assert_eq!(images[1].jpx, Some(JpxData::Unread));
+    assert_eq!(images[2].jpx, None);
+    assert!(!images[2].has_colour_space);
 }

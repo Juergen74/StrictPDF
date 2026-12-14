@@ -36,6 +36,20 @@ pub struct ImageEntries {
     pub interpolate: bool,
     /// `/BitsPerComponent`, when an integer.
     pub bits_per_component: Option<i64>,
+    /// `/ColorSpace` is present and not null.
+    pub has_colour_space: bool,
+    /// The JPEG 2000 header, when a filter is `/JPXDecode`.
+    pub jpx: Option<JpxData>,
+}
+
+/// The JPEG 2000 data of an image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum JpxData {
+    Read(super::jpx::JpxHeader),
+    /// The data was not read: other filters before `/JPXDecode`, an
+    /// encrypted document, or data in an external file.
+    Unread,
 }
 
 /// Form XObject entries (§8.10).
@@ -254,10 +268,17 @@ impl GraphicsOutput {
                     Some(ValueKind::Integer(n)) => n.as_i64(),
                     _ => None,
                 };
+            let has_colour_space = matches!(
+                document.field(dictionary, b"ColorSpace", budget),
+                Field::Present(_, Deref::Value(_))
+            );
+            let jpx = jpx(document, object, budget);
             fact.image = Some(ImageEntries {
                 role,
                 interpolate,
                 bits_per_component,
+                has_colour_space,
+                jpx,
             });
             if let NameEntry::Name(intent) =
                 self.name(document, dictionary, b"Intent", at, budget)?
@@ -417,4 +438,25 @@ impl GraphicsOutput {
         }
         Ok(())
     }
+}
+
+/// The JPEG 2000 header of an image whose filters include `/JPXDecode`.
+/// Only data with `/JPXDecode` as its single filter is read.
+fn jpx(
+    document: &Document<'_>,
+    object: &Arc<ResolvedObject>,
+    budget: &mut WorkBudget,
+) -> Option<JpxData> {
+    let access = document.stream(object, budget)?;
+    let strictpdf_document::FilterChain::Declared(stages) = &access.filters else {
+        return None;
+    };
+    if !stages.iter().any(|stage| stage.name == b"JPXDecode") {
+        return None;
+    }
+    let external = object.stream.as_ref().is_some_and(|s| s.external.is_some());
+    if stages.len() != 1 || document.is_encrypted() || external {
+        return Some(JpxData::Unread);
+    }
+    Some(JpxData::Read(super::jpx::read(document.raw(&access))))
 }
