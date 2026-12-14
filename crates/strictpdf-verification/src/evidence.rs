@@ -3,7 +3,10 @@
 use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::Document;
 
-use crate::{CatalogMetadataFact, FileIdFact, HeaderFact};
+use crate::{
+    CatalogMetadataFact, EncryptionFact, FileEndFact, FileIdFact, HeaderCommentFact, HeaderFact,
+    ObjectCountFact, ObjectFramingFact, PermanentIdChange, XrefKeywordFact,
+};
 
 /// A family of facts that can be requested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -15,6 +18,20 @@ pub enum FactKind {
     FileIdentifier,
     /// The Catalog's `/Metadata` entry.
     CatalogMetadata,
+    /// The comment line after the header.
+    HeaderComment,
+    /// What follows the final `%%EOF`.
+    FileEnd,
+    /// The line ending after each classic `xref` keyword.
+    XrefKeywords,
+    /// White space around each directly written indirect object.
+    ObjectFraming,
+    /// Object counts of the selected revision's cross-reference view.
+    ObjectCount,
+    /// Whether the trailer declares encryption.
+    Encryption,
+    /// Changes of the permanent file identifier across revisions.
+    FileIdHistory,
 }
 
 impl FactKind {
@@ -97,6 +114,13 @@ pub struct EvidenceSet {
     pub header: Option<Facts<HeaderFact>>,
     pub file_id: Option<Facts<FileIdFact>>,
     pub catalog_metadata: Option<Facts<CatalogMetadataFact>>,
+    pub header_comment: Option<Facts<HeaderCommentFact>>,
+    pub file_end: Option<Facts<FileEndFact>>,
+    pub xref_keywords: Option<Facts<XrefKeywordFact>>,
+    pub object_framing: Option<Facts<ObjectFramingFact>>,
+    pub object_count: Option<Facts<ObjectCountFact>>,
+    pub encryption: Option<Facts<EncryptionFact>>,
+    pub file_id_history: Option<Facts<PermanentIdChange>>,
 }
 
 /// Collects facts about one file.
@@ -118,22 +142,40 @@ impl<'d, 'a> Verifier<'d, 'a> {
 
     /// Collects exactly the requested facts.
     pub fn collect(&mut self, request: &EvidenceRequest, budget: &mut WorkBudget) -> EvidenceSet {
+        use crate::physical::{census, file_end, file_id, framing, header, history, xref};
         let mut set = EvidenceSet::default();
         if request.contains(FactKind::FileHeader) {
-            set.header = Some(crate::header::collect(self.input));
+            set.header = Some(header::collect(self.input));
         }
-        if request.contains(FactKind::FileIdentifier) {
-            set.file_id = Some(match &self.document {
-                Ok(document) => crate::file_id::collect(document, budget),
-                Err(reason) => Facts::unknown(reason.clone()),
-            });
+        if request.contains(FactKind::HeaderComment) {
+            set.header_comment = Some(header::collect_comment(self.input));
         }
-        if request.contains(FactKind::CatalogMetadata) {
-            set.catalog_metadata = Some(match &self.document {
-                Ok(document) => crate::metadata::collect(document, budget),
-                Err(reason) => Facts::unknown(reason.clone()),
-            });
-        }
+        let document = self.document.as_ref().map(|d| *d);
+        let with = |kind: FactKind| request.contains(kind).then_some(document);
+        set.file_id =
+            with(FactKind::FileIdentifier).map(|d| on(d, |d| file_id::collect(d, budget)));
+        set.catalog_metadata =
+            with(FactKind::CatalogMetadata).map(|d| on(d, |d| crate::metadata::collect(d, budget)));
+        set.file_end = with(FactKind::FileEnd).map(|d| on(d, file_end::collect));
+        set.xref_keywords = with(FactKind::XrefKeywords).map(|d| on(d, xref::collect));
+        set.object_framing =
+            with(FactKind::ObjectFraming).map(|d| on(d, |d| framing::collect(d, budget)));
+        set.object_count =
+            with(FactKind::ObjectCount).map(|d| on(d, |d| census::collect(d, budget)));
+        set.encryption = with(FactKind::Encryption).map(|d| on(d, history::collect_encryption));
+        set.file_id_history = with(FactKind::FileIdHistory)
+            .map(|d| on(d, |d| history::collect_id_history(d, budget)));
         set
+    }
+}
+
+/// Runs `collect` on the document, or reports why there is none.
+fn on<'d, 'a, T>(
+    document: Result<&'d Document<'a>, &IncompleteReason>,
+    collect: impl FnOnce(&'d Document<'a>) -> Facts<T>,
+) -> Facts<T> {
+    match document {
+        Ok(document) => collect(document),
+        Err(reason) => Facts::unknown(reason.clone()),
     }
 }

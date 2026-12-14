@@ -54,7 +54,23 @@ fn unknown() -> IncompleteReason {
 fn profile_lists_the_slice_rules_and_is_not_complete() {
     let profile = Profile::pdfa3b();
     let ids: Vec<_> = profile.rules().iter().map(|r| r.id().0).collect();
-    assert_eq!(ids, ["R-6.1.2-1", "R-6.1.3-1", "R-6.6.2.1-1"]);
+    assert_eq!(
+        ids,
+        [
+            "R-6.1.2-1",
+            "R-6.1.2-2",
+            "R-6.1.3-1",
+            "R-6.1.3-2",
+            "R-6.1.3-3",
+            "R-6.1.4-2",
+            "R-6.1.9-1",
+            "R-6.1.13-7",
+            "R-6.6.2.1-1",
+            "ISO-32000-1:2008/14.4/permanent-file-identifier",
+        ]
+    );
+    // Supplementary checks are evaluated but not counted.
+    assert_eq!(profile.implemented(), 9);
     assert_eq!(profile.total_rules, 146);
     assert!(!profile.is_complete());
 }

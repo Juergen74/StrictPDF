@@ -182,6 +182,18 @@ impl<'a> Document<'a> {
     pub fn inventory(&self) -> &'a Inventory {
         self.inventory
     }
+
+    /// The same file, opened at another revision with the same options.
+    /// For facts about the file's history, such as what an earlier
+    /// trailer's references pointed to at the time.
+    pub fn at_revision(&self, revision: RevisionId) -> Result<Document<'a>, OpenError> {
+        Document::open(
+            self.input,
+            self.inventory,
+            RevisionPolicy::Exact(revision),
+            OpenOptions::default().with_limits(self.limits),
+        )
+    }
 }
 
 /// Revision indexes come from an inventory capped far below `u32::MAX`.
