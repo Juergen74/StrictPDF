@@ -1,7 +1,7 @@
 //! Profiles: ordered rule lists.
 
 use crate::Rule;
-use crate::rules::{content, file_structure, metadata, objects, streams, supplementary};
+use crate::rules::{content, file_structure, metadata, objects, streams, supplementary, syntax};
 
 /// An ordered set of rules and how much of the normative profile they cover.
 pub struct Profile {
@@ -28,12 +28,18 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &file_structure::NotEncrypted,
     &file_structure::NothingAfterEof,
     &file_structure::XrefKeywordEol,
+    &syntax::EvenHexStrings,
     &streams::StreamLength,
     &streams::StreamKeywords,
     &streams::NoExternalStreams,
     &streams::StreamFilters,
     &objects::ObjectSpacing,
     &content::InlineImageFilters,
+    &syntax::IntegerLimit,
+    &syntax::RealMaximum,
+    &syntax::StringLength,
+    &syntax::NameLength,
+    &syntax::RealMinimum,
     &objects::IndirectObjectCount,
     &content::GraphicsStateNesting,
     &content::DefinedOperators,

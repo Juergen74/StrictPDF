@@ -11,6 +11,7 @@ mod content;
 mod evidence;
 mod metadata;
 mod physical;
+mod syntax;
 
 pub use content::{
     ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
@@ -30,3 +31,4 @@ pub use physical::streams::{
     StreamFramingFact,
 };
 pub use physical::xref::XrefKeywordFact;
+pub use syntax::SyntaxNote;
