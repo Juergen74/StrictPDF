@@ -1,0 +1,138 @@
+# Capability ledger: 0.8.192 → rewrite
+
+**Status:** started 2026-12-14. Lists every capability of `StrictPDF-reference`
+(0.8.192, commit `881f475`) and where it stands in the rewrite. Update the row
+in the same PR that changes its state.
+
+States:
+
+- **ported**: behaviour carried over closely, tests ported with it;
+- **rewritten**: same capability, new design (say what changed in Notes);
+- **in progress**: an open PR or active milestone is working on it;
+- **pending**: not started; target crate and milestone are planned;
+- **dropped**: deliberately not carried over (say why).
+
+PR numbers refer to `Juergen74/StrictPDF`. Reference paths are relative to
+`src/pdf/syntax/` unless they start with `src/` or `tests/`. Milestones are
+those of MIGRATION_PLAN §6.
+
+## Summary
+
+| State | Rows |
+|---|---:|
+| ported | 2 |
+| rewritten | 8 |
+| in progress | 3 |
+| pending | 58 |
+| dropped | 10 |
+
+## 1. Core, budgets, filters
+
+| Capability | Reference | Target | State | PR | Notes |
+|---|---|---|---|---|---|
+| Byte spans, object ids, revision ids | `span`, parts of `error` | core | rewritten | #1 | `ByteSpan`, `ObjRef`, `RevisionId` |
+| Three-state evidence (`Verified`/`Invalid`/`Incomplete`) | `Completeness` in many modules | core | rewritten | #1 | `Completeness` + `IncompleteReason`; add "invalid, then stopped early" (DESIGN_RATIONALE §1.4) |
+| Provenance (selected/source/physical revision, decoded spans) | spread across modules | core | rewritten | #1 | `Provenance`, `DecodedSpan` |
+| Work and retained-size budgets | `retained_budget`, `fallible_collection`, per-stage limits | core | rewritten | #1 | One `WorkBudget` + `RetainedBudget` instead of ~10 separate budgets |
+| Bounded zlib/Flate decoding with checksum and trailing-data rejection | `src/pdf/filters/flate.rs` | filters | ported | #1 | Thread-local test probe removed |
+| PNG and TIFF predictors | `src/pdf/filters/flate.rs`, `flate` | filters | ported | #1 | Zero-row edge case fixed (`308e160`) |
+| DecodeParms reading (→ predictor parameters) | `flate` | parser | pending | – | M1 with xref streams |
+| Other filters (LZW, ASCIIHex, ASCII85, RunLength, CCITT, DCT, JBIG2, JPX) | none in owned code (PdfCraft only) | filters | pending | – | Needed for content and image checks (M4); decode only what rules need |
+
+## 2. Parser (M1)
+
+| Capability | Reference | Target | State | PR | Notes |
+|---|---|---|---|---|---|
+| Lexer with spans and limits | `lexer` | parser | rewritten | #2 | |
+| Object parser (values, dictionaries keep duplicates) | `parser`, `value` | parser | rewritten | #2 | |
+| Header, indirect objects, streams, direct and indirect `/Length` | `structure`, `indirect_objects` | parser | rewritten | #3 | |
+| Classic xref, trailer, footer, historical footer | `xref` | parser | rewritten | #3 | Corpus smoke test added |
+| Xref streams (`/W`, `/Index`, predictors) | `xref_stream` | parser | in progress | – | Parser thread, M1 |
+| Object streams | `object_stream` | parser | in progress | – | Parser thread, M1 |
+| Incremental revision chains (classic and stream) | `whole_file`, `xref`, `xref_stream` | parser | in progress | – | Parser thread, M1. 0.8 did not support mixed or hybrid (`/XRefStm`) chains; plan for them |
+| Whole-file physical inventory (every byte owned) | `whole_file` | parser | pending | – | M1. Keep only the physical part; occurrence censuses move to verification |
+| Content-stream tokenizer | `content` | parser | pending | – | M4 (content family) |
+| Linearization dictionary and layout | `linearization`, `linearized_layout` | parser | pending | – | M6; at least detect linearization early (EDGE_CASES §8) |
+| Linearization hint tables | `linearization_hints` | parser | pending | – | M6 |
+| Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | pending | – | M4 |
+| Filter declaration census | `filter_declaration` | verification | pending | – | M4 |
+| Encryption detection | `whole_file`, trailer | parser + document | pending | – | M2 (R-6.1.3-2 in the slice is optional) |
+| Hybrid-reference files, PDF 2.0 syntax | not supported | parser | pending | – | 0.8 returned Incomplete |
+
+## 3. Document model (M3)
+
+| Capability | Reference | Target | State | PR | Notes |
+|---|---|---|---|---|---|
+| Effective xref per revision | `effective_xref` | document | pending | – | Includes free-pointer target checks |
+| Effective trailer with carry-forward and ID rules | `effective_trailer` | document | pending | – | Don't let the ID check block later stages (DESIGN_RATIONALE §2.5) |
+| Effective PDF version (header vs catalog) | `effective_version` | document | pending | – | |
+| Extensions dictionary | `extensions` | document | pending | – | |
+| Reference resolver (direct and compressed) | `resolver` | document | pending | – | Invert the `document_context` cycle |
+| Document session / analysis context | `document_context`, `OwnedAnalysis` | document | pending | – | Thin `Document<'a>`; SFNT cache and interpreter limits go to `Verifier` |
+| Revision selection and validation environment | `revision_validation_environment` | document | pending | – | |
+| Catalog | `catalog` | document | pending | – | Indirect `/Type` allowed |
+| Page tree | `page_tree` | document | pending | – | |
+| Inherited page attributes | `inherited_attributes` | document | pending | – | |
+| Page attributes and boxes | `page_attributes`, `page_boxes` | document | pending | – | `page_boxes` imported rule types |
+| Resource entries and resource model | `resource_entries`, `resource_model` | document | pending | – | |
+| Stream access and decoding | `stream_evidence` (access part) | document | pending | – | |
+
+## 4. Verification facts (M4, by family)
+
+| Capability | Reference | Target | State | PR | Notes |
+|---|---|---|---|---|---|
+| Stream evidence (lengths, EOLs, `/F` keys) | `stream_evidence` (evidence part) | verification | pending | – | R-6.1.7.x |
+| Object spacing and other physical occurrence censuses | `whole_file` (census part) | verification | pending | – | R-6.1.9-1 |
+| Content interpretation (page, Form, Type 3 CharProcs) | `content_interpreter` (13.5k lines) | verification | pending | – | Rebuild as a fact producer |
+| q/Q nesting | `graphics_nesting` | verification | pending | – | |
+| Colour spaces (device, Cal, Lab, Indexed, Separation, DeviceN) | `colorspace`, `colorspace_semantics`, `devicen` | verification | pending | – | |
+| ICCBased colour spaces and ICC header checks | `icc_based_colorspace` | verification | pending | – | |
+| Output intents | `output_intents` | verification | pending | – | |
+| Rendering intents | `rendering_intent` | verification | pending | – | |
+| Functions type 0/2/3/4 | `function`, `function_type2*`, `function_type3*` | verification | pending | – | |
+| ExtGState, TR/TR2, halftones | `extgstate`, `extgstate_tr`, `halftone_transfer_function` | verification | pending | – | |
+| Font dictionaries | `font` | verification | pending | – | |
+| SFNT (TrueType) program checks | `sfnt`, `sfnt_cache` | verification | pending | – | `sfnt` is a clean leaf (4.8k lines); candidate for near-verbatim port |
+| CMap parsing and CID limits | `pdf_cmap`, `cid_limit` | verification | pending | – | |
+| Type 3 `.notdef` | `type3_notdef` | verification | pending | – | |
+| Images, alternates, inline-image filters and interpolate | `image_alternates`, `inline_image_filter`, `inline_image_interpolate` | verification | pending | – | |
+| JPX channels and embedded ICC | `jpx_channels` | verification | pending | – | |
+| Document XMP metadata (historical revisions) | `historical_metadata`, `src/xmp.rs` | verification | pending | – | `roxmltree` lives here |
+| Page metadata streams | `page_metadata` | verification | pending | – | |
+| Annotations | `annotations` | verification | pending | – | |
+| Actions and action graph | `actions`, `action_graph` | verification | pending | – | |
+| Outlines | parts of `action_graph` | verification | pending | – | |
+| Interactive forms | `interactive_forms` | verification | pending | – | |
+| Signatures, signature references, PKCS#7 | `signatures`, `signature_references`, `pkcs7` | verification | pending | – | `pkcs7` quality A |
+| Permissions dictionary | `permissions` | verification | pending | – | R-6.1.12-x |
+| Embedded files and associated files (`/AF`) | `src/checks/attachments.rs` (PdfCraft route) | verification | pending | – | Re-implement on owned stack; logic is a guide |
+| Optional content | none | verification | pending | – | Not covered in 0.8 |
+| Logical structure (6.7) | none | verification | pending | – | Not in the 3b profile's required set; check before starting |
+
+## 5. PDF/A evaluation and public API
+
+| Capability | Reference | Target | State | PR | Notes |
+|---|---|---|---|---|---|
+| Rule registry and outcome aggregation | `native_validation` | pdfa | pending | – | M2 starts it |
+| Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
+| Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
+| Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |
+| Compliance status aggregation | `src/validator.rs::status` | pdfa / facade | pending | – | Copy verbatim (DESIGN_RATIONALE §1.1) |
+| Report types | `src/report.rs` | facade | pending | – | 0.8 API compatibility not kept (decided) |
+| Public `validate_pdfa3b` | `src/validator.rs` | facade | pending | – | M2 |
+| PDF/A-3b profile coverage: 146 rules | 3 impl / 89 partial / 54 none | pdfa | pending | – | Track per rule in PDFA_RULE_NOTES §4 |
+
+## 6. Dropped
+
+| Capability | Reference | Why |
+|---|---|---|
+| PdfCraft tolerant reader and diagnostics adapter | `src/pdf/{reader,strict,structural,streams,evidence,mod}.rs` | Tolerant repair destroys evidence; banned by `deny.toml` |
+| PdfCraft metadata and attachment checks | `src/checks/{mod,metadata}.rs` | Built on `pdfcraft_cos`; logic re-expressed in verification |
+| PdfCraft preflight (`pdfcraft.pdfa.*` ids) | `src/validator.rs`, vendor | Replaced by owned rule ids |
+| Vendored PdfCraft crates | `vendor/pdfcraft-*` | Not carried over |
+| Owned-vs-PdfCraft shadow comparison | `shadow_comparison_tests.rs` | Replaced by the corpus diff harness |
+| PdfCraft instrumentation | `docs/implementation/PDFCRAFT_INSTRUMENTATION.md` | No PdfCraft |
+| Thread-local failure probes | `flate`, `resolver`, `whole_file` | Use budget-based fault injection |
+| Runtime-comparison sample generators | `generate_*_samples` ignored tests | One-off research tools for veraPDF comparisons; recreate only if needed |
+| Experimental patches | `scripts/experiments/*.patch` | Historical |
+| Assessment and audit documents as files | `docs/assessments`, `docs/audits` | Stay readable in the reference; knowledge harvested into `docs/knowledge/` |

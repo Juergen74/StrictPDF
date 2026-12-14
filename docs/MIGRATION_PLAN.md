@@ -48,6 +48,11 @@ Guard against regressions: `deny.toml` bans `pdfcraft*` (ARCHITECTURE §6).
 
 ## 3. Capability map (reference → new crate)
 
+The live per-capability status (ported, rewritten, in progress, pending,
+dropped, with PR numbers) is kept in
+[knowledge/CAPABILITY_LEDGER.md](knowledge/CAPABILITY_LEDGER.md). The tables
+below are the original plan.
+
 Quality: **A** solid and well tested, port mostly as is; **B** sound logic,
 needs restructuring; **C** reference for ideas only.
 
