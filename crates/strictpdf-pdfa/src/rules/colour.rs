@@ -3,8 +3,8 @@
 
 use strictpdf_core::{Completeness, IncompleteReason, Provenance};
 use strictpdf_verification::{
-    ColourSpaceUse, DeviceFamily, EvidenceRequest, EvidenceSet, FactKind, Facts, IntentSubtype,
-    ObjectShape, OutputIntentFact, OutputProfile, SpotColourFact, SpotSpace,
+    ColourSource, ColourSpaceUse, DeviceFamily, EvidenceRequest, EvidenceSet, FactKind, Facts,
+    IntentSubtype, ObjectShape, OutputIntentFact, OutputProfile, SpotColourFact, SpotSpace,
 };
 
 use super::{each, only_if};
@@ -251,8 +251,14 @@ fn device_rule(
         |s| format!("an output intent profile for '{}'", text(&s)),
     );
     each(uses, |fact| {
-        (fact.space == ColourSpaceUse::Device(family))
-            .then(|| format!("{family:?} device colour is used with {output}; it needs {needs}"))
+        (fact.space == ColourSpaceUse::Device(family)).then(|| {
+            if fact.source == ColourSource::Group {
+                // A group's colour space is taken as written.
+                format!("{family:?} is a transparency group's blending colour space with {output}")
+            } else {
+                format!("{family:?} device colour is used with {output}; it needs {needs}")
+            }
+        })
     })
 }
 
