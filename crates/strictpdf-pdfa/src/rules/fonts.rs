@@ -954,3 +954,23 @@ rule!(
         })
     })
 );
+
+rule!(
+    /// R-6.1.13-10: an embedded CMap maps to no CID above 65535.
+    CMapMaximalCid,
+    "R-6.1.13-10",
+    "6.1.13",
+    "An embedded CMap contains no CID value greater than 65535.",
+    FONTS,
+    |evidence| on_fonts(evidence, embedded_cmap, |f| {
+        let FontEncoding::Stream { program, .. } = &f.encoding else {
+            return None;
+        };
+        match program {
+            CMapProgram::Read { max_cid, .. } if *max_cid > 65_535 => {
+                Some(format!("CMap maps to CID {max_cid}"))
+            }
+            _ => None,
+        }
+    })
+);

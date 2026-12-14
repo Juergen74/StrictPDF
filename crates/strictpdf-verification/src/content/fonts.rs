@@ -229,6 +229,9 @@ pub enum CMapProgram {
         wmode: Option<i64>,
         /// The name operands of `usecmap`, in order.
         usecmap: Vec<Vec<u8>>,
+        /// The largest CID the program's own `cidrange` and `cidchar`
+        /// mappings give (0 without any), as veraPDF's `getMaxCID`.
+        max_cid: i64,
     },
     /// The stream data could not be decoded.
     Invalid,
@@ -237,13 +240,30 @@ pub enum CMapProgram {
     Unread,
 }
 
-/// Reads `/WMode n def` and `/Name usecmap` from a CMap program. Tokens
-/// the PDF lexer cannot read end the scan.
+/// Reads `/WMode n def`, `/Name usecmap` and the CIDs of `cidrange` and
+/// `cidchar` lists from a CMap program. Tokens the PDF lexer cannot read
+/// end the scan.
 pub(crate) fn read_cmap_program(data: &[u8]) -> CMapProgram {
     use strictpdf_parser::lexer::{Lexer, LexerLimits, TokenKind};
+    /// The CID list being read, and the operands of its current entry.
+    #[derive(PartialEq)]
+    enum List {
+        None,
+        Range,
+        Char,
+    }
+    let code = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .take(8)
+            .fold(0i64, |n, &b| (n << 8) | i64::from(b))
+    };
     let mut lexer = Lexer::new(data, LexerLimits::default());
     let mut wmode = None;
     let mut usecmap = Vec::new();
+    let mut max_cid = 0i64;
+    let mut list = List::None;
+    let mut entry: Vec<TokenKind> = Vec::new();
     let mut last: [Option<TokenKind>; 2] = [None, None];
     while let Ok(Some(token)) = lexer.next() {
         match &token.kind {
@@ -259,11 +279,51 @@ pub(crate) fn read_cmap_program(data: &[u8]) -> CMapProgram {
                     usecmap.push(name.clone());
                 }
             }
+            TokenKind::Keyword(k) if k == b"begincidrange" => list = List::Range,
+            TokenKind::Keyword(k) if k == b"begincidchar" => list = List::Char,
+            TokenKind::Keyword(k) if k == b"endcidrange" || k == b"endcidchar" => {
+                list = List::None;
+                entry.clear();
+            }
+            kind if list != List::None => {
+                entry.push(kind.clone());
+                let integer = |kind: &TokenKind| match kind {
+                    TokenKind::Integer(n) => std::str::from_utf8(n).ok()?.parse::<i64>().ok(),
+                    _ => None,
+                };
+                let hex = |kind: &TokenKind| match kind {
+                    TokenKind::String { bytes, .. } => Some(code(bytes)),
+                    _ => None,
+                };
+                let cid = match (&list, entry.as_slice()) {
+                    (List::Range, [start, end, cid]) => {
+                        match (hex(start), hex(end), integer(cid)) {
+                            (Some(start), Some(end), Some(cid)) => {
+                                Some(cid.saturating_add(end.saturating_sub(start)))
+                            }
+                            _ => None,
+                        }
+                    }
+                    (List::Char, [code, cid]) => hex(code).and(integer(cid)),
+                    _ => None,
+                };
+                let full = matches!((&list, entry.len()), (List::Range, 3) | (List::Char, 2));
+                if full {
+                    if let Some(cid) = cid {
+                        max_cid = max_cid.max(cid);
+                    }
+                    entry.clear();
+                }
+            }
             _ => {}
         }
         last = [last[1].take(), Some(token.kind)];
     }
-    CMapProgram::Read { wmode, usecmap }
+    CMapProgram::Read {
+        wmode,
+        usecmap,
+        max_cid,
+    }
 }
 
 /// Which font dictionary: the object, or for a direct dictionary the

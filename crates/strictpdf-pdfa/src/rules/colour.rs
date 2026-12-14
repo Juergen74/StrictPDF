@@ -386,6 +386,7 @@ rule!(
             let SpotSpace::DeviceN {
                 colorants,
                 described,
+                ..
             } = &fact.space
             else {
                 return None;
@@ -505,3 +506,26 @@ fn separation_consistency(facts: Option<&Facts<SpotColourFact>>) -> RuleOutcome 
         _ => RuleOutcome::Passed,
     }
 }
+
+rule!(
+    /// R-6.1.13-9: a DeviceN space has at most 32 colourants.
+    DeviceNComponentLimit,
+    "R-6.1.13-9",
+    "6.1.13",
+    "A DeviceN colour space has no more than 32 colourants.",
+    EvidenceRequest::of(FactKind::SpotColours),
+    |evidence| {
+        let facts = evidence.spot_colours.as_ref();
+        let outcome = each(facts, |fact| match &fact.space {
+            SpotSpace::DeviceN { components, .. } if *components > 32 => {
+                Some(format!("DeviceN colour space has {components} colourants"))
+            }
+            _ => None,
+        });
+        only_if(
+            facts,
+            |fact: &SpotColourFact| matches!(fact.space, SpotSpace::DeviceN { .. }),
+            outcome,
+        )
+    }
+);

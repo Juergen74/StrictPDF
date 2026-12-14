@@ -14,6 +14,7 @@ mod files;
 mod interactive;
 mod metadata;
 mod optional_content;
+mod pages;
 mod physical;
 mod signatures;
 mod syntax;
@@ -48,6 +49,7 @@ pub use metadata::CatalogMetadataFact;
 pub use optional_content::{
     CatalogFeaturesFact, ConfigPosition, OptionalContentConfigFact, PresentationStepsFact,
 };
+pub use pages::{PageBox, PageBoxFact};
 pub use physical::Eol;
 pub use physical::census::ObjectCountFact;
 pub use physical::file_end::FileEndFact;

@@ -8,7 +8,7 @@ use crate::{
     ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, ExtGStateFact, FileEndFact,
     FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
     InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
-    OptionalContentConfigFact, OutputIntentFact, PermanentIdChange, PermissionsFact,
+    OptionalContentConfigFact, OutputIntentFact, PageBoxFact, PermanentIdChange, PermissionsFact,
     PresentationStepsFact, RenderingIntentFact, SignatureFact, SpotColourFact,
     StreamDeclarationFact, StreamFramingFact, SyntaxNote, TextShowFact, UndefinedOperatorFact,
     XObjectFact, XmpPacketFact, XrefKeywordFact,
@@ -97,6 +97,8 @@ pub enum FactKind {
     Permissions,
     /// The signature dictionaries of signature fields.
     Signatures,
+    /// The boundaries of every page.
+    PageBoxes,
 }
 
 impl FactKind {
@@ -213,6 +215,7 @@ pub struct EvidenceSet {
     pub spot_colours: Option<Facts<SpotColourFact>>,
     pub permissions: Option<Facts<PermissionsFact>>,
     pub signatures: Option<Facts<SignatureFact>>,
+    pub page_boxes: Option<Facts<PageBoxFact>>,
 }
 
 /// Collects facts about one file.
@@ -321,6 +324,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.presentation_steps = request
                 .contains(FactKind::PresentationSteps)
                 .then_some(facts.presentation_steps);
+        }
+        if request.contains(FactKind::PageBoxes) {
+            set.page_boxes = Some(on(document, |d| crate::pages::collect(d, budget)));
         }
         if request.contains(FactKind::Permissions) || request.contains(FactKind::Signatures) {
             let facts = match document {

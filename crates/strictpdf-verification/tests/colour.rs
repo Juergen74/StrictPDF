@@ -227,6 +227,7 @@ fn devicen_spaces_report_colorants_and_their_descriptions() {
     assert_eq!(
         found[0],
         SpotSpace::DeviceN {
+            components: 3,
             colorants: vec![b"Cyan".to_vec(), b"Spot".to_vec(), b"None".to_vec()],
             described: vec![b"Spot".to_vec(), b"Cyan".to_vec(), b"Magenta".to_vec()],
         }
@@ -236,6 +237,7 @@ fn devicen_spaces_report_colorants_and_their_descriptions() {
     assert_eq!(
         found[2],
         SpotSpace::DeviceN {
+            components: 1,
             colorants: vec![b"Orange".to_vec()],
             described: vec![],
         }
