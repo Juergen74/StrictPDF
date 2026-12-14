@@ -1,14 +1,16 @@
 //! A minimal reader of CFF font programs (Adobe TN 5176): the INDEX
 //! structures, the Top DICT, the charset and, for CID-keyed fonts, FDSelect
 //! and the Font DICT array, as far as veraPDF's CFF parser reads them for
-//! PDF/A. Charstrings are counted, not interpreted.
+//! PDF/A. For name-keyed fonts, the encoding and the advance width of each
+//! Type 2 charstring are read too; charstrings are not otherwise
+//! interpreted.
 
 use std::collections::BTreeMap;
 
 use super::cff_predefined::{
     EXPERT_CHARSET, EXPERT_SUBSET_CHARSET, ISO_ADOBE_GLYPHS, STANDARD_STRINGS,
 };
-use super::fonts::{CffCharset, CffFacts};
+use super::fonts::{CffCharset, CffEncoding, CffFacts, Width};
 
 type Problem = &'static str;
 
@@ -75,6 +77,15 @@ impl Operand {
             Self::Integer(n) => n,
             #[allow(clippy::cast_possible_truncation)]
             Self::Real(r) => r as i64,
+        }
+    }
+
+    /// The value as veraPDF's `float`.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    fn real(self) -> f32 {
+        match self {
+            Self::Integer(n) => n as f32,
+            Self::Real(r) => r as f32,
         }
     }
 }
@@ -182,10 +193,15 @@ struct Top {
     ros: bool,
     fd_array: usize,
     fd_select: usize,
+    font_matrix: Option<[f32; 6]>,
+    charstring_type: i64,
 }
 
 fn top(data: &[u8]) -> Result<Top, Problem> {
-    let mut top = Top::default();
+    let mut top = Top {
+        charstring_type: 2,
+        ..Top::default()
+    };
     for (operator, operands) in dict(data)? {
         match operator {
             15 => top.charset = offset(last(&operands)?)?,
@@ -197,6 +213,13 @@ fn top(data: &[u8]) -> Result<Top, Problem> {
                 };
                 top.private = Some((offset(size.integer())?, offset(at.integer())?));
             }
+            1206 => top.charstring_type = last(&operands)?,
+            1207 => {
+                let [.., a, b, c, d, e, f] = operands.as_slice() else {
+                    return Err("a CFF FontMatrix has too few operands");
+                };
+                top.font_matrix = Some([a, b, c, d, e, f].map(|o| o.real()));
+            }
             1230 => top.ros = true,
             1236 => top.fd_array = offset(last(&operands)?)?,
             1237 => top.fd_select = offset(last(&operands)?)?,
@@ -206,18 +229,183 @@ fn top(data: &[u8]) -> Result<Top, Problem> {
     Ok(top)
 }
 
-/// A Private DICT and its local subroutines, read for their errors.
-fn private(data: &[u8], size: usize, at: usize) -> Result<(), Problem> {
+/// The Private DICT entries widths need.
+#[derive(Default)]
+struct Private<'a> {
+    subrs: Vec<&'a [u8]>,
+    default_width: f32,
+    nominal_width: f32,
+}
+
+/// A Private DICT and its local subroutines.
+fn private(data: &[u8], size: usize, at: usize) -> Result<Private<'_>, Problem> {
     let bytes = data
         .get(at..at.checked_add(size).ok_or(TRUNCATED)?)
         .ok_or(TRUNCATED)?;
+    let mut private = Private::default();
     for (operator, operands) in dict(bytes)? {
-        if operator == 19 {
-            let subrs = at.checked_add(offset(last(&operands)?)?).ok_or(TRUNCATED)?;
-            index(data, subrs)?;
+        let Some(&value) = operands.last() else {
+            continue;
+        };
+        match operator {
+            19 => {
+                let subrs = at.checked_add(offset(value.integer())?).ok_or(TRUNCATED)?;
+                private.subrs = index(data, subrs)?.0;
+            }
+            20 => private.default_width = value.real(),
+            21 => private.nominal_width = value.real(),
+            _ => {}
         }
     }
-    Ok(())
+    Ok(private)
+}
+
+/// The subroutine bias for `count` subroutines (Type 2 charstrings).
+fn bias(count: usize) -> i64 {
+    match count {
+        0..1240 => 107,
+        1240..33900 => 1131,
+        _ => 32768,
+    }
+}
+
+/// veraPDF's default CFF FontMatrix.
+const DEFAULT_FONT_MATRIX: [f32; 6] = [0.001, 0.0, 0.0, 0.001, 0.0, 0.0];
+
+/// The advance width of each charstring (veraPDF's `CharStringsWidths`):
+/// the charstring's width plus nominalWidthX, else defaultWidthX, scaled
+/// by a FontMatrix other than the default. A charstring that cannot be
+/// read has width -1 before nominalWidthX is added.
+fn widths(
+    char_strings: &[&[u8]],
+    private: &Private<'_>,
+    globals: &[&[u8]],
+    font_matrix: Option<[f32; 6]>,
+) -> Vec<Width> {
+    let local_bias = if private.subrs.is_empty() {
+        0
+    } else {
+        bias(private.subrs.len())
+    };
+    let subrs = Subrs {
+        local: &private.subrs,
+        local_bias,
+        global: globals,
+        global_bias: bias(globals.len()),
+    };
+    let matrix = font_matrix.unwrap_or(DEFAULT_FONT_MATRIX);
+    char_strings
+        .iter()
+        .map(|code| {
+            let mut width = match type2_width(code, &subrs) {
+                Ok(Some(w)) => w + private.nominal_width,
+                Ok(None) => private.default_width,
+                Err(()) => -1.0 + private.nominal_width,
+            };
+            #[allow(clippy::float_cmp)]
+            if matrix != DEFAULT_FONT_MATRIX {
+                width *= matrix[0] * 1000.0;
+            }
+            Width(f64::from(width))
+        })
+        .collect()
+}
+
+struct Subrs<'a> {
+    local: &'a [&'a [u8]],
+    local_bias: i64,
+    global: &'a [&'a [u8]],
+    global_bias: i64,
+}
+
+/// Nested subroutine calls before a charstring is given up.
+const MAX_SUBR_DEPTH: usize = 64;
+
+/// Bytes of a charstring with its called subroutines in line, as
+/// veraPDF's stack of streams reads them.
+struct Streams<'a> {
+    stack: Vec<(&'a [u8], usize)>,
+}
+
+impl<'a> Streams<'a> {
+    fn next(&mut self) -> Option<u8> {
+        loop {
+            let (data, at) = self.stack.last_mut()?;
+            if let Some(&b) = data.get(*at) {
+                *at += 1;
+                return Some(b);
+            }
+            self.stack.pop();
+        }
+    }
+
+    /// `n` bytes, 0 for those past the end.
+    fn bytes<const N: usize>(&mut self) -> [u8; N] {
+        let mut out = [0; N];
+        for slot in &mut out {
+            match self.next() {
+                Some(b) => *slot = b,
+                None => break,
+            }
+        }
+        out
+    }
+
+    fn call(&mut self, subrs: &'a [&'a [u8]], bias: i64, stack: &mut Vec<f32>) -> Result<(), ()> {
+        let Some(number) = stack.pop() else {
+            return Ok(());
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let index = number as i64 + bias;
+        if usize::try_from(index.max(0)).is_ok_and(|i| subrs.len() > i) {
+            let index = usize::try_from(index).map_err(|_| ())?;
+            if self.stack.len() > MAX_SUBR_DEPTH {
+                return Err(());
+            }
+            self.stack.push((subrs[index], 0));
+        }
+        Ok(())
+    }
+}
+
+/// The width a Type 2 charstring gives before its first operator other
+/// than a subroutine call (veraPDF's `Type2CharStringParser`): `None`
+/// when it gives none.
+fn type2_width(code: &[u8], subrs: &Subrs<'_>) -> Result<Option<f32>, ()> {
+    let mut streams = Streams {
+        stack: vec![(code, 0)],
+    };
+    let mut stack: Vec<f32> = Vec::new();
+    let first = |stack: &[f32], given: bool| given.then(|| stack.first().copied()).flatten();
+    while let Some(b) = streams.next() {
+        #[allow(clippy::cast_precision_loss)]
+        match b {
+            32..=246 => stack.push(f32::from(b) - 139.0),
+            247..=250 => {
+                let [w] = streams.bytes::<1>();
+                stack.push((f32::from(b) - 247.0) * 256.0 + f32::from(w) + 108.0);
+            }
+            251..=254 => {
+                let [w] = streams.bytes::<1>();
+                stack.push(-(f32::from(b) - 251.0) * 256.0 - f32::from(w) - 108.0);
+            }
+            255 => stack.push(i32::from_be_bytes(streams.bytes::<4>()) as f32 / 65536.0),
+            28 => stack.push(f32::from(i16::from_be_bytes(streams.bytes::<2>()))),
+            10 => streams.call(subrs.local, subrs.local_bias, &mut stack)?,
+            29 => streams.call(subrs.global, subrs.global_bias, &mut stack)?,
+            11 => {}
+            // hstem, vstem, hstemhm, vstemhm, hintmask, cntrmask
+            1 | 3 | 18 | 23 | 19 | 20 => return Ok(first(&stack, stack.len() % 2 == 1)),
+            // endchar (four operands are seac arguments)
+            14 => return Ok(first(&stack, !stack.is_empty() && stack.len() != 4)),
+            // vmoveto, hmoveto
+            4 | 22 => return Ok(first(&stack, stack.len() > 1)),
+            // rmoveto
+            21 => return Ok(first(&stack, stack.len() > 2)),
+            _ => return Ok(None),
+        }
+    }
+    Ok(None)
 }
 
 /// Reads a CFF program.
@@ -227,49 +415,87 @@ pub(crate) fn read(data: &[u8]) -> Result<CffFacts, Problem> {
     let (top_dicts, at) = index(data, at)?;
     let first = *top_dicts.first().ok_or("the CFF Top DICT INDEX is empty")?;
     let (strings, at) = index(data, at)?;
-    index(data, at)?; // Global Subr INDEX
+    let (globals, _) = index(data, at)?; // Global Subr INDEX
     let top = top(first)?;
     let (char_strings, _) = index(data, top.char_strings)?;
     let glyphs = char_strings.len();
-    let charset = if top.ros {
-        cid_font(data, &top, glyphs)?
-    } else {
-        if let Some((size, at)) = top.private {
-            private(data, size, at)?;
-        }
-        encoding(data, top.encoding)?;
-        CffCharset::Names(names(data, &top, glyphs, &strings)?)
+    if top.ros {
+        return Ok(CffFacts {
+            glyphs: u32::try_from(glyphs).unwrap_or(u32::MAX),
+            charset: cid_font(data, &top, glyphs)?,
+            encoding: None,
+            widths: None,
+        });
+    }
+    let private = match top.private {
+        Some((size, at)) => private(data, size, at)?,
+        None => Private::default(),
     };
+    let sids = sids(data, &top, glyphs)?;
+    let encoding = encoding(data, top.encoding, &sids)?;
+    let names = sids
+        .iter()
+        .map(|&sid| string(sid, &strings))
+        .collect::<Result<_, _>>()?;
     Ok(CffFacts {
         glyphs: u32::try_from(glyphs).unwrap_or(u32::MAX),
-        charset,
+        charset: CffCharset::Names(names),
+        encoding: Some(encoding),
+        widths: (top.charstring_type == 2)
+            .then(|| widths(&char_strings, &private, &globals, top.font_matrix)),
     })
 }
 
-/// The encoding of a name-keyed font, read for its errors.
-fn encoding(data: &[u8], at: usize) -> Result<(), Problem> {
-    if at <= 1 {
-        return Ok(()); // Standard or Expert
+/// The encoding of a name-keyed font whose charset has `sids` by GID.
+fn encoding(data: &[u8], at: usize, sids: &[u16]) -> Result<CffEncoding, Problem> {
+    match at {
+        0 => return Ok(CffEncoding::Standard),
+        1 => return Ok(CffEncoding::Expert),
+        _ => {}
     }
+    let mut gids = vec![0u16; 256];
     let format = card8(data, at)?;
     let n = usize::from(card8(data, at + 1)?);
-    let codes = match format & 0x7f {
-        0 => n,
-        1 => 2 * n,
-        _ => return Ok(()),
-    };
-    let mut next = at + 2 + codes;
-    if next > data.len() {
-        return Err(TRUNCATED);
+    let mut next = at + 2;
+    match format & 0x7f {
+        0 => {
+            for i in 0..n {
+                let code = card8(data, next + i)?;
+                gids[usize::from(code)] = u16::try_from(i + 1).unwrap_or(u16::MAX);
+            }
+            next += n;
+        }
+        1 => {
+            let mut gid: u16 = 1;
+            for i in 0..n {
+                let first = usize::from(card8(data, next + 2 * i)?);
+                let left = usize::from(card8(data, next + 2 * i + 1)?);
+                for code in first..=first + left {
+                    if let Some(slot) = gids.get_mut(code) {
+                        *slot = gid;
+                    }
+                    gid = gid.wrapping_add(1);
+                }
+            }
+            next += 2 * n;
+        }
+        _ => return Ok(CffEncoding::Custom(gids)),
     }
     if format & 0x80 != 0 {
-        let supplements = usize::from(card8(data, next)?);
-        next += 1;
-        if next + 3 * supplements > data.len() {
-            return Err(TRUNCATED);
+        // veraPDF's SID-to-GID map: the last GID of each SID.
+        let mut sid_to_gid = BTreeMap::new();
+        for (gid, &sid) in sids.iter().enumerate() {
+            sid_to_gid.insert(sid, u16::try_from(gid).unwrap_or(u16::MAX));
+        }
+        let count = usize::from(card8(data, next)?);
+        for i in 0..count {
+            let at = next + 1 + 3 * i;
+            let code = card8(data, at)?;
+            let sid = card16(data, at + 1)?;
+            gids[usize::from(code)] = sid_to_gid.get(&sid).copied().unwrap_or(0);
         }
     }
-    Ok(())
+    Ok(CffEncoding::Custom(gids))
 }
 
 fn string(sid: u16, strings: &[&[u8]]) -> Result<Vec<u8>, Problem> {
@@ -283,19 +509,14 @@ fn string(sid: u16, strings: &[&[u8]]) -> Result<Vec<u8>, Problem> {
     }
 }
 
-/// Glyph names by GID, `.notdef` first.
-fn names(
-    data: &[u8],
-    top: &Top,
-    glyphs: usize,
-    strings: &[&[u8]],
-) -> Result<Vec<Vec<u8>>, Problem> {
-    let predefined = |sids: &mut dyn Iterator<Item = u16>| -> Result<Vec<Vec<u8>>, Problem> {
+/// The SIDs of the glyph names by GID, `.notdef` first.
+fn sids(data: &[u8], top: &Top, glyphs: usize) -> Result<Vec<u16>, Problem> {
+    let predefined = |sids: &mut dyn Iterator<Item = u16>| -> Result<Vec<u16>, Problem> {
         let sids: Vec<u16> = sids.take(glyphs).collect();
         if sids.len() < glyphs {
             return Err("a CFF font has more glyphs than its predefined charset");
         }
-        sids.into_iter().map(|sid| string(sid, strings)).collect()
+        Ok(sids)
     };
     match top.charset {
         0 => return predefined(&mut (0..ISO_ADOBE_GLYPHS)),
@@ -307,7 +528,7 @@ fn names(
     ranges(data, top.charset, glyphs, false, &mut |sid| sids.push(sid))?
         .then_some(())
         .ok_or("the CFF charset format is unknown")?;
-    sids.into_iter().map(|sid| string(sid, strings)).collect()
+    Ok(sids)
 }
 
 /// Reads a charset at `at` for GIDs from 1, calling `found` with each
@@ -446,6 +667,80 @@ mod tests {
         // An unknown string fails.
         data[64] = 136;
         assert!(read(&data).is_err());
+    }
+
+    /// A two-byte integer operand.
+    fn short(n: i16) -> [u8; 3] {
+        let [hi, lo] = n.to_be_bytes();
+        [28, hi, lo]
+    }
+
+    #[test]
+    fn encodings_and_widths() {
+        let mut top = Vec::new();
+        for (value, op) in [(100, 15u8), (120, 16), (140, 17)] {
+            top.extend(short(value));
+            top.push(op);
+        }
+        top.extend(short(8));
+        top.extend(short(200));
+        top.push(18);
+        let mut data = vec![1, 0, 4, 1];
+        data.extend(index_bytes(&[b"F"]));
+        data.extend(index_bytes(&[&top]));
+        data.extend(index_bytes(&[b"custom"]));
+        // Global subroutine 0 (bias 107): a width before rmoveto.
+        data.extend(index_bytes(&[&[int(50), int(10), int(10), 21, 14]]));
+        data.resize(100, 0);
+        // Charset format 0: GIDs 1-3 are space, custom and A.
+        data.extend([0, 0, 1, 1, 135, 0, 34]);
+        data.resize(120, 0);
+        // Encoding format 0 with supplements: 65 -> GID 1, 66 -> GID 2;
+        // 67 -> A (GID 3), 68 -> an SID outside the charset (GID 0).
+        data.extend([0x80, 2, 65, 66, 2, 67, 0, 34, 68, 0, 99]);
+        data.resize(140, 0);
+        data.extend(index_bytes(&[
+            &[14],                   // no width: defaultWidthX
+            &[int(100), int(0), 22], // hmoveto with a width
+            &[int(-107), 29],        // the width is in the subroutine
+            &[12, 0],                // an escape: no width
+        ]));
+        data.resize(200, 0);
+        // Private: defaultWidthX 500, nominalWidthX 100.
+        data.extend(short(500));
+        data.push(20);
+        data.extend(short(100));
+        data.push(21);
+        let facts = read(&data).unwrap();
+        let mut gids = vec![0u16; 256];
+        gids[65] = 1;
+        gids[66] = 2;
+        gids[67] = 3;
+        assert_eq!(facts.encoding, Some(CffEncoding::Custom(gids)));
+        assert_eq!(
+            facts.widths,
+            Some(vec![Width(500.0), Width(200.0), Width(150.0), Width(500.0)])
+        );
+    }
+
+    #[test]
+    fn font_matrices_scale_widths() {
+        let subrs = Private {
+            subrs: Vec::new(),
+            default_width: 1000.0,
+            nominal_width: 0.0,
+        };
+        let matrix = [0.0005, 0.0, 0.0, 0.0005, 0.0, 0.0];
+        assert_eq!(
+            widths(&[&[14]], &subrs, &[], Some(matrix)),
+            vec![Width(500.0)]
+        );
+        // A subroutine that calls itself is given up: -1 + nominalWidthX.
+        let looping: &[u8] = &[int(-107), 29];
+        assert_eq!(
+            widths(&[looping], &subrs, &[looping], None),
+            vec![Width(-1.0)]
+        );
     }
 
     #[test]

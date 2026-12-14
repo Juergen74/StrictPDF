@@ -5,18 +5,21 @@
 //!
 //! Each shown string is split into character codes by the font. Simple
 //! fonts (Type 1, TrueType, Type 3) take one byte per code. Glyphs of
-//! TrueType and Type 3 fonts, and of fonts without a usable program, are
-//! described; glyphs of embedded Type 1 and CFF programs and of
-//! composite (Type 0) fonts are not yet, and leave the facts incomplete.
+//! simple fonts are described: TrueType, Type 3, Type 1 with an embedded
+//! Type 1 or name-keyed CFF program, and fonts without a usable program.
+//! Glyphs of composite (Type 0) fonts, of CID-keyed CFF programs in
+//! Type 1 fonts and of CFF programs with Type 1 charstrings are not yet,
+//! and leave the facts incomplete.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use strictpdf_core::{Completeness, IncompleteReason};
 
+use super::cff_predefined::{EXPERT_ENCODING, STANDARD_ENCODING, STANDARD_STRINGS};
 use super::encodings::{MAC_EXPERT, MAC_OS_ROMAN, MAC_ROMAN, STANDARD, WIN_ANSI};
 use super::fonts::{
-    CharProc, Differences, DifferencesItem, FontEncoding, FontFact, FontKey, FontProgram, FontRole,
-    SfntFacts, Width,
+    CffCharset, CffEncoding, CffFacts, CharProc, Differences, DifferencesItem, FontEncoding,
+    FontFact, FontKey, FontProgram, FontRole, SfntFacts, Type1Facts, Width,
 };
 use super::glyph_list;
 use super::text::TextShowFact;
@@ -216,6 +219,8 @@ enum Program<'f> {
         object: bool,
     },
     TrueType(Box<TrueType<'f>>),
+    Type1(&'f Type1Facts),
+    Cff(Cff<'f>),
     Type3(&'f BTreeMap<Vec<u8>, CharProc>),
     /// A Type 3 font without `/CharProcs`: no glyph is present.
     Type3Empty,
@@ -270,7 +275,11 @@ impl<'f> SimpleFont<'f> {
                         Program::Invalid { object: true }
                     }
                     Some(FontProgram::Unread) => return Err(unread()),
-                    Some(_) => return Err(unsupported("glyphs of Type 1 and CFF programs")),
+                    Some(FontProgram::Type1(t)) => Program::Type1(t),
+                    Some(FontProgram::Cff(cff)) => Program::Cff(Cff::new(cff)?),
+                    Some(_) => {
+                        return Err(unsupported("glyphs of TrueType programs in Type 1 fonts"));
+                    }
                 },
                 false,
             ),
@@ -315,6 +324,42 @@ impl<'f> SimpleFont<'f> {
             Program::TrueType(tt) => (
                 Some(code == 0 || tt.contains_code(code)),
                 Some(tt.width(code)),
+            ),
+            Program::Type1(t) => (
+                Some(
+                    code == 0
+                        || name.as_deref().map_or_else(
+                            || type1_contains_code(t, code),
+                            |n| type1_contains_glyph(t, n),
+                        ),
+                ),
+                Some(
+                    match &name {
+                        Some(n) => t.widths.get(n),
+                        None => t.encoding.get(&code).and_then(|n| t.widths.get(n)),
+                    }
+                    .map_or_else(
+                        || self.default_width(),
+                        |&w| {
+                            #[allow(clippy::cast_precision_loss)]
+                            Width(w as f64)
+                        },
+                    ),
+                ),
+            ),
+            Program::Cff(cff) => (
+                Some(
+                    code == 0
+                        || cff
+                            .contains_glyph(&name.clone().unwrap_or_else(|| cff.glyph_name(code))),
+                ),
+                Some(
+                    match &name {
+                        Some(n) => cff.width_of_name(n),
+                        None => cff.width(code),
+                    }
+                    .unwrap_or_else(|| self.default_width()),
+                ),
             ),
             Program::Type3Empty => (Some(false), Some(self.default_width())),
             Program::Type3(procs) => {
@@ -573,6 +618,93 @@ impl<'f> TrueType<'f> {
     }
 }
 
+/// `Type1FontProgram.containsGlyph`: a charstring other than `.notdef`.
+fn type1_contains_glyph(t: &Type1Facts, name: &[u8]) -> bool {
+    name != NOTDEF && t.widths.contains_key(name)
+}
+
+/// `Type1FontProgram.containsCode`, through the built-in encoding.
+fn type1_contains_code(t: &Type1Facts, code: u8) -> bool {
+    t.encoding
+        .get(&code)
+        .is_some_and(|name| type1_contains_glyph(t, name))
+}
+
+/// veraPDF's `CFFType1FontProgram` for one font.
+struct Cff<'f> {
+    names: &'f [Vec<u8>],
+    /// GIDs by glyph name (the last GID of a repeated name).
+    gids: HashMap<&'f [u8], usize>,
+    widths: &'f [Width],
+    encoding: &'f CffEncoding,
+}
+
+impl<'f> Cff<'f> {
+    fn new(facts: &'f CffFacts) -> Result<Self, IncompleteReason> {
+        let (CffCharset::Names(names), Some(encoding)) = (&facts.charset, &facts.encoding) else {
+            return Err(unsupported(
+                "glyphs of CID-keyed CFF programs in Type 1 fonts",
+            ));
+        };
+        let Some(widths) = &facts.widths else {
+            return Err(unsupported(
+                "glyphs of CFF programs with Type 1 charstrings",
+            ));
+        };
+        let mut gids = HashMap::from([(NOTDEF, 0)]);
+        for (gid, name) in names.iter().enumerate() {
+            gids.insert(name.as_slice(), gid);
+        }
+        Ok(Self {
+            names,
+            gids,
+            widths,
+            encoding,
+        })
+    }
+
+    /// `getGlyphName`.
+    fn glyph_name(&self, code: u8) -> Vec<u8> {
+        let code = usize::from(code);
+        let standard = |sid: u16| STANDARD_STRINGS[usize::from(sid)].as_bytes().to_vec();
+        match self.encoding {
+            CffEncoding::Standard => standard(STANDARD_ENCODING[code]),
+            CffEncoding::Expert => standard(EXPERT_ENCODING[code]),
+            CffEncoding::Custom(gids) => gids
+                .get(code)
+                .and_then(|&gid| self.names.get(usize::from(gid)))
+                .map_or_else(|| NOTDEF.to_vec(), Clone::clone),
+        }
+    }
+
+    /// `containsGlyph`: the charset has the name (`.notdef` always).
+    fn contains_glyph(&self, name: &[u8]) -> bool {
+        self.gids.contains_key(name)
+    }
+
+    /// `getWidthByGID`: GID 0 for an unknown GID; `None` for veraPDF's -1.
+    fn width_of_gid(&self, gid: Option<usize>) -> Option<Width> {
+        let gid = gid.filter(|&g| g < self.widths.len()).unwrap_or(0);
+        #[allow(clippy::float_cmp)]
+        self.widths.get(gid).copied().filter(|w| w.0 != -1.0)
+    }
+
+    /// `getWidth(String)`.
+    fn width_of_name(&self, name: &[u8]) -> Option<Width> {
+        self.width_of_gid(self.gids.get(name).copied())
+    }
+
+    /// `getWidth(int)`.
+    fn width(&self, code: u8) -> Option<Width> {
+        match self.encoding {
+            CffEncoding::Custom(gids) => {
+                self.width_of_gid(gids.get(usize::from(code)).map(|&g| usize::from(g)))
+            }
+            _ => self.width_of_name(&self.glyph_name(code)),
+        }
+    }
+}
+
 /// `createCIDToNameTable`: the encoding's table with Differences applied,
 /// and `.notdef` entries replaced by StandardEncoding's; `None` for an
 /// Encoding veraPDF rejects.
@@ -797,14 +929,110 @@ mod tests {
     }
 
     #[test]
+    fn type1_glyphs_go_through_names_then_the_built_in_encoding() {
+        let program = FontProgram::Type1(Type1Facts {
+            glyphs: vec![NOTDEF.to_vec(), b"A".to_vec(), b"C".to_vec()],
+            widths: BTreeMap::from([
+                (NOTDEF.to_vec(), 250),
+                (b"A".to_vec(), 500),
+                (b"C".to_vec(), 600),
+            ]),
+            encoding: BTreeMap::from([(67, b"C".to_vec()), (68, b"D".to_vec())]),
+        });
+        let f = font(
+            "Type1",
+            FontEncoding::Name(b"WinAnsiEncoding".to_vec()),
+            Some(program.clone()),
+        );
+        let a = glyph(&f, 65);
+        assert_eq!(
+            (a.present, a.width_program, a.width_dictionary),
+            (Some(true), Some(Width(500.0)), Some(Width(500.0)))
+        );
+        // Not in the program: the width is MissingWidth (here 0).
+        let b = glyph(&f, 66);
+        assert_eq!(
+            (b.present, b.width_program),
+            (Some(false), Some(Width(0.0)))
+        );
+        // Without Encoding, the program's own encoding names the glyph.
+        let f = font("Type1", FontEncoding::Absent, Some(program));
+        let c = glyph(&f, 67);
+        assert_eq!(
+            (c.present, c.width_program, c.name),
+            (Some(true), Some(Width(600.0)), None)
+        );
+        assert_eq!(glyph(&f, 68).present, Some(false));
+        assert_eq!(glyph(&f, 0).present, Some(true));
+    }
+
+    #[test]
+    fn cff_glyphs_go_through_the_charset() {
+        let mut gids = vec![0u16; 256];
+        gids[65] = 1;
+        let cff = |encoding| {
+            FontProgram::Cff(CffFacts {
+                glyphs: 3,
+                charset: CffCharset::Names(vec![NOTDEF.to_vec(), b"A".to_vec(), b"B".to_vec()]),
+                encoding: Some(encoding),
+                widths: Some(vec![Width(250.0), Width(500.0), Width(700.0)]),
+            })
+        };
+        let f = font(
+            "Type1",
+            FontEncoding::Absent,
+            Some(cff(CffEncoding::Custom(gids))),
+        );
+        let a = glyph(&f, 65);
+        assert_eq!(
+            (a.present, a.width_program),
+            (Some(true), Some(Width(500.0)))
+        );
+        // A code the encoding leaves out is GID 0, .notdef, which veraPDF
+        // counts as present.
+        let b = glyph(&f, 66);
+        assert_eq!(
+            (b.present, b.width_program),
+            (Some(true), Some(Width(250.0)))
+        );
+        // With a PDF encoding, glyph names decide; an unknown name has
+        // the width of GID 0.
+        let f = font(
+            "Type1",
+            FontEncoding::Name(b"WinAnsiEncoding".to_vec()),
+            Some(cff(CffEncoding::Standard)),
+        );
+        let b = glyph(&f, 66);
+        assert_eq!(
+            (b.present, b.width_program),
+            (Some(true), Some(Width(700.0)))
+        );
+        let c = glyph(&f, 67);
+        assert_eq!(
+            (c.present, c.width_program),
+            (Some(false), Some(Width(250.0)))
+        );
+        // The predefined Standard encoding names code 65 "A".
+        let f = font(
+            "Type1",
+            FontEncoding::Absent,
+            Some(cff(CffEncoding::Standard)),
+        );
+        assert_eq!(glyph(&f, 65).width_program, Some(Width(500.0)));
+    }
+
+    #[test]
     fn unsupported_fonts_leave_the_facts_incomplete() {
         let type0 = font("Type0", FontEncoding::Absent, None);
         assert!(SimpleFont::new(&type0).is_err());
         let type1 = font(
             "Type1",
             FontEncoding::Absent,
-            Some(FontProgram::Type1(crate::content::fonts::Type1Facts {
-                glyphs: Vec::new(),
+            Some(FontProgram::Cff(CffFacts {
+                glyphs: 1,
+                charset: CffCharset::Cids(vec![(0, 0)]),
+                encoding: None,
+                widths: None,
             })),
         );
         assert!(SimpleFont::new(&type1).is_err());
