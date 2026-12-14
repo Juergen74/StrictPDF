@@ -1,8 +1,49 @@
 //! Rule implementations, grouped by ISO 19005-3 clause.
 
+/// A rule whose whole implementation is its `evaluate` body.
+macro_rules! rule {
+    (
+        $(#[$doc:meta])*
+        $name:ident, $id:literal, $clause:literal, $description:literal,
+        $request:expr, |$evidence:ident| $body:expr
+    ) => {
+        $(#[$doc])*
+        #[derive(Debug)]
+        pub(crate) struct $name;
+
+        impl crate::Rule for $name {
+            fn id(&self) -> crate::RuleId {
+                crate::RuleId($id)
+            }
+
+            fn clause(&self) -> crate::Clause {
+                crate::Clause($clause)
+            }
+
+            fn description(&self) -> &'static str {
+                $description
+            }
+
+            fn requires(&self) -> strictpdf_verification::EvidenceRequest {
+                $request
+            }
+
+            fn evaluate(
+                &self,
+                $evidence: &strictpdf_verification::EvidenceSet,
+            ) -> crate::RuleOutcome {
+                $body
+            }
+        }
+    };
+}
+
+pub(crate) mod actions;
+pub(crate) mod annotations;
 pub(crate) mod colour;
 pub(crate) mod content;
 pub(crate) mod file_structure;
+pub(crate) mod forms;
 pub(crate) mod metadata;
 pub(crate) mod objects;
 pub(crate) mod streams;
@@ -81,5 +122,34 @@ pub(crate) fn complete<T>(facts: Option<&Facts<T>>) -> Result<&Facts<T>, RuleOut
         _ => Err(RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
             feature: "unknown completeness",
         })),
+    }
+}
+
+/// `outcome`, except that a satisfied outcome becomes `NotApplicable`
+/// when the facts are complete and no observation is a `subject` of the
+/// rule.
+pub(crate) fn only_if<T>(
+    facts: Option<&Facts<T>>,
+    subject: impl Fn(&T) -> bool,
+    outcome: RuleOutcome,
+) -> RuleOutcome {
+    let Some(facts) = facts else {
+        return outcome;
+    };
+    if outcome.is_satisfied()
+        && facts.completeness.is_complete()
+        && !facts.observations.iter().any(|o| subject(&o.fact))
+    {
+        return RuleOutcome::NotApplicable;
+    }
+    outcome
+}
+
+/// `NotApplicable` read as `Passed`, for rules whose subject always exists
+/// (the document, its pages) even when no fact family observation does.
+pub(crate) fn always_applies(outcome: RuleOutcome) -> RuleOutcome {
+    match outcome {
+        RuleOutcome::NotApplicable => RuleOutcome::Passed,
+        outcome => outcome,
     }
 }
