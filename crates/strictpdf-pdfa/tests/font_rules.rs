@@ -6,9 +6,10 @@
 use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, EvidenceSet, Facts,
-    FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey, FontProgram, FontRole,
-    NameEntry, Observation, ReferencedCMap, SfntFacts, Type1Facts,
+    CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, ContentContext,
+    EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey,
+    FontKey, FontProgram, FontRole, NameEntry, Observation, ReferencedCMap, SfntFacts,
+    TextShowFact, Type1Facts,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -21,6 +22,11 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
             num: 5,
             generation: 0,
         }),
+        key: FontKey::Object(ObjRef {
+            num: 5,
+            generation: 0,
+        }),
+        descendant: None,
         role: FontRole::Resource,
         type_entry: name("Font"),
         subtype: name(subtype),
@@ -66,14 +72,12 @@ fn cmap_stream(cmap_name: &str, cid_system_info: Option<CidSystemInfo>) -> FontE
 }
 
 fn evaluate(id: &str, fonts: Vec<FontFact>) -> RuleOutcome {
-    let rule: &dyn Rule = *Profile::pdfa3b()
-        .rules()
-        .iter()
-        .find(|rule| rule.id().0 == id)
-        .unwrap();
-    let mut set = EvidenceSet::default();
-    set.fonts = Some(Facts {
-        observations: fonts
+    evaluate_with(id, fonts, &[])
+}
+
+fn observed<T>(facts: Vec<T>) -> Facts<T> {
+    Facts {
+        observations: facts
             .into_iter()
             .map(|fact| Observation {
                 fact,
@@ -81,7 +85,29 @@ fn evaluate(id: &str, fonts: Vec<FontFact>) -> RuleOutcome {
             })
             .collect(),
         completeness: Completeness::Complete,
-    });
+    }
+}
+
+/// Evaluates `id` with fonts and text shows (font object number,
+/// rendering mode).
+fn evaluate_with(id: &str, fonts: Vec<FontFact>, shows: &[(u32, i64)]) -> RuleOutcome {
+    let rule: &dyn Rule = *Profile::pdfa3b()
+        .rules()
+        .iter()
+        .find(|rule| rule.id().0 == id)
+        .unwrap();
+    let mut set = EvidenceSet::default();
+    set.fonts = Some(observed(fonts));
+    set.text_shows = Some(observed(
+        shows
+            .iter()
+            .map(|&(num, rendering_mode)| TextShowFact {
+                context: ContentContext::Page { index: 0 },
+                font: FontKey::Object(ObjRef { num, generation: 0 }),
+                rendering_mode,
+            })
+            .collect(),
+    ));
     rule.evaluate(&set)
 }
 
@@ -546,4 +572,62 @@ fn subset_cidfont_cidsets_list_the_program_cids() {
             "{map:?} {cid_set:?} {outcome:?}"
         );
     }
+}
+
+fn numbered(mut f: FontFact, num: u32) -> FontFact {
+    let id = ObjRef { num, generation: 0 };
+    f.object = Some(id);
+    f.key = FontKey::Object(id);
+    f
+}
+
+#[test]
+fn fonts_used_for_visible_text_are_embedded() {
+    let embedded = numbered(with_program(font("TrueType", "Arial"), sfnt(&[(3, 1)])), 5);
+    let missing = numbered(
+        with_program(font("Type1", "Helvetica"), FontProgram::None),
+        6,
+    );
+    let type3 = numbered(font("Type3", "T3"), 7);
+    let id = "R-6.2.11.4.1-1";
+    let fonts = || vec![embedded.clone(), missing.clone(), type3.clone()];
+    assert_eq!(evaluate_with(id, fonts(), &[(5, 0)]), RuleOutcome::Passed);
+    assert!(failed(&evaluate_with(id, fonts(), &[(5, 0), (6, 2)])));
+    // Invisible text, Type 3 fonts and unused fonts need no program.
+    assert_eq!(
+        evaluate_with(id, fonts(), &[(6, 3), (7, 0)]),
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        evaluate_with(id, fonts(), &[(6, 3)]),
+        RuleOutcome::NotApplicable
+    );
+    assert_eq!(evaluate_with(id, fonts(), &[]), RuleOutcome::NotApplicable);
+    // A Type 0 font's descendant must embed its program.
+    let mut type0 = numbered(font("Type0", "X"), 8);
+    type0.descendant = Some(FontKey::Object(ObjRef {
+        num: 9,
+        generation: 0,
+    }));
+    let mut descendant = numbered(
+        with_program(font("CIDFontType2", "X"), FontProgram::None),
+        9,
+    );
+    descendant.role = FontRole::Descendant;
+    assert!(failed(&evaluate_with(
+        id,
+        vec![type0.clone(), descendant.clone()],
+        &[(8, 0)]
+    )));
+    descendant = with_program(descendant, sfnt(&[]));
+    assert_eq!(
+        evaluate_with(id, vec![type0, descendant], &[(8, 0)]),
+        RuleOutcome::Passed
+    );
+    // An unread program leaves it open.
+    let unread = numbered(with_program(font("Type1", "X"), FontProgram::Unread), 10);
+    assert!(matches!(
+        evaluate_with(id, vec![unread], &[(10, 0)]),
+        RuleOutcome::Indeterminate(_)
+    ));
 }

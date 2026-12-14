@@ -7,8 +7,8 @@ mod common;
 use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
-    CMapProgram, CidSet, CidToGidMap, FactKind, FontEncoding, FontFact, FontFileKey, FontProgram,
-    FontRole, NameEntry, ReferencedCMap, SfntFacts,
+    CMapProgram, CidSet, CidToGidMap, FactKind, FontEncoding, FontFact, FontFileKey, FontKey,
+    FontProgram, FontRole, NameEntry, ReferencedCMap, SfntFacts,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -328,4 +328,65 @@ fn type0_fonts_bring_their_descendant() {
     let descriptor = found[1].descriptor.as_ref().unwrap();
     assert!(!descriptor.symbolic());
     assert!(descriptor.font_file.is_none());
+}
+
+#[test]
+fn text_shows_follow_tf_tr_and_the_graphics_state() {
+    let mut pdf = Pdf::new();
+    let entries = vec![
+        zero(),
+        (1, E::Used(pdf.obj(1, "<< /Type /Catalog /Pages 2 0 R >>"))),
+        (
+            2,
+            E::Used(pdf.obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")),
+        ),
+        (
+            3,
+            E::Used(pdf.obj(
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << /Font << /F1 5 0 R \
+                 /F2 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> \
+                 /ExtGState << /G << /Font [5 0 R 10] >> >> >> /Contents 4 0 R >>",
+            )),
+        ),
+        (
+            4,
+            E::Used(pdf.stream_obj(
+                4,
+                "",
+                b"(x) Tj BT /F1 12 Tf (a) Tj 3 Tr (b) Tj (b) Tj q 0 Tr /F2 9 Tf [(c)] TJ Q \
+                  (d) ' /Missing 1 Tf 1 Tr (e) Tj /G gs 2 Tr 0 0 (f) \" ET",
+            )),
+        ),
+        (
+            5,
+            E::Used(pdf.obj(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")),
+        ),
+    ];
+    pdf.classic(&entries, "/Size 6 /Root 1 0 R");
+    let set = collect(&pdf.bytes, FactKind::TextShows);
+    let shows = set.text_shows.unwrap();
+    assert!(shows.completeness.is_complete());
+    let found: Vec<(FontKey, i64)> = shows
+        .observations
+        .iter()
+        .map(|o| (o.fact.font.clone(), o.fact.rendering_mode))
+        .collect();
+    let f1 = FontKey::Object(ObjRef {
+        num: 5,
+        generation: 0,
+    });
+    assert_eq!(found.len(), 4, "{found:?}");
+    assert_eq!(found[0], (f1.clone(), 0));
+    assert_eq!(found[1], (f1.clone(), 3));
+    assert!(matches!(found[2], (FontKey::Direct { .. }, 0)));
+    assert_eq!(found[3], (f1.clone(), 2));
+    // The direct font's key is the one its font fact carries.
+    let fonts = collect(&pdf.bytes, FactKind::Fonts).fonts.unwrap();
+    assert!(
+        fonts
+            .observations
+            .iter()
+            .any(|o| o.fact.key == found[2].0 && o.fact.base_font == name("Courier"))
+    );
 }

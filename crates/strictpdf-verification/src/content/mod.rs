@@ -25,6 +25,7 @@ mod inline;
 mod operators;
 mod scan;
 pub(crate) mod sfnt;
+pub(crate) mod text;
 mod type1;
 
 use strictpdf_core::{Completeness, IncompleteReason, ObjRef, WorkBudget};
@@ -115,6 +116,7 @@ pub(crate) struct ContentFacts {
     pub ext_gstates: Facts<graphics::ExtGStateFact>,
     pub intents: Facts<graphics::RenderingIntentFact>,
     pub fonts: Facts<fonts::FontFact>,
+    pub text_shows: Facts<text::TextShowFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -210,6 +212,13 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         fonts: Facts {
             observations: fonts.fonts,
             completeness: fonts_completeness,
+        },
+        text_shows: Facts {
+            observations: out.text_shows,
+            completeness: match out.text_gap {
+                Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
+                _ => completeness.clone(),
+            },
         },
     }
 }

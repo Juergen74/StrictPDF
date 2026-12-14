@@ -79,6 +79,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &fonts::Type0CMap,
     &fonts::CMapWMode,
     &fonts::CMapReferences,
+    &fonts::FontsEmbedded,
     &fonts::Type1CharSet,
     &fonts::CidFontCidSet,
     &fonts::NonSymbolicTrueTypeCmap,
