@@ -1,0 +1,409 @@
+//! Stream access: declared filters and decoding (ISO 32000-1 §7.3.8, §7.4).
+//!
+//! The raw bytes of a stream are always available once its object
+//! resolves. Decoding is offered only for filter chains StrictPDF supports
+//! (today: `FlateDecode` with or without predictor) and is never partial:
+//! either every stage decodes or no bytes are returned. Decoded bytes are
+//! in their own coordinate space; [`DecodedStream::provenance_of`] labels
+//! them as such and never invents a file offset.
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use strictpdf_core::{
+    BudgetKind, ByteSpan, DecodedSpan, IncompleteReason, ObjRef, Provenance, RetainedCharge,
+    WorkBudget,
+};
+use strictpdf_filters::{DecodeError, flate};
+use strictpdf_parser::{EntryKind, Value, ValueKind, flate_predictor};
+
+use crate::{Deref, Document, Field, ResolvedObject};
+
+/// One stage of a stream's filter chain, as declared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredFilter {
+    /// The filter name, without `/`.
+    pub name: Vec<u8>,
+    /// The stage's decode parameters (a dictionary), read through
+    /// references; `None` when absent or `null`.
+    pub params: Option<Value>,
+    /// Span of the name in the stream object's coordinates.
+    pub span: ByteSpan,
+}
+
+/// The `/Filter` and `/DecodeParms` declaration of a stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FilterChain {
+    /// The stages in decoding order; empty for unfiltered data.
+    Declared(Vec<DeclaredFilter>),
+    /// The declaration contradicts ISO 32000-1 Table 5: a duplicate key, a
+    /// filter that is not a name, or parameters that do not match the
+    /// filters. `at` is in the stream object's coordinates.
+    Malformed { detail: &'static str, at: ByteSpan },
+    /// The declaration could not be read (budget, unresolvable reference).
+    Incomplete(IncompleteReason),
+}
+
+/// A stream object and its declared filters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamAccess {
+    pub object: Arc<ResolvedObject>,
+    /// The encoded data in the file.
+    pub data: ByteSpan,
+    pub filters: FilterChain,
+}
+
+/// Decoded stream data and where it came from.
+#[derive(Debug)]
+pub struct DecodedStream<'a> {
+    pub stream: ObjRef,
+    /// Borrowed from the input when the stream is unfiltered.
+    pub bytes: Cow<'a, [u8]>,
+    /// The encoded data in the file.
+    pub data: ByteSpan,
+    _charge: Option<RetainedCharge>,
+}
+
+impl DecodedStream<'_> {
+    /// True when at least one filter was applied.
+    pub fn is_filtered(&self) -> bool {
+        matches!(self.bytes, Cow::Owned(_))
+    }
+
+    /// Provenance of `span` in the decoded bytes. The file span is the
+    /// whole encoded data, never a guessed offset inside it.
+    pub fn provenance_of(&self, span: ByteSpan) -> Provenance {
+        Provenance::at(self.data)
+            .with_object(self.stream)
+            .with_decoded(DecodedSpan {
+                stream: self.stream,
+                span,
+            })
+    }
+}
+
+/// The outcome of decoding a stream.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Decoded<'a> {
+    Data(DecodedStream<'a>),
+    /// A filter (by name) or another feature StrictPDF does not decode.
+    Unsupported {
+        feature: Cow<'static, str>,
+    },
+    /// The data or a declaration is invalid. Nothing is returned.
+    Invalid {
+        detail: &'static str,
+        at: Provenance,
+    },
+    Incomplete(IncompleteReason),
+}
+
+fn exhausted(kind: BudgetKind) -> IncompleteReason {
+    IncompleteReason::BudgetExhausted { resource: kind }
+}
+
+fn len_u64(len: usize) -> u64 {
+    u64::try_from(len).unwrap_or(u64::MAX)
+}
+
+impl<'a> Document<'a> {
+    /// The stream access for `object`, or `None` if it is not a stream.
+    pub fn stream(
+        &self,
+        object: &Arc<ResolvedObject>,
+        budget: &mut WorkBudget,
+    ) -> Option<StreamAccess> {
+        let stream = object.stream.as_ref()?;
+        let dictionary = object.body.as_dictionary()?;
+        let filters = self.filter_chain(dictionary, budget);
+        Some(StreamAccess {
+            object: Arc::clone(object),
+            data: stream.data,
+            filters,
+        })
+    }
+
+    /// The encoded bytes of a stream.
+    pub fn raw(&self, access: &StreamAccess) -> &'a [u8] {
+        access.data.slice(self.input).unwrap_or_default()
+    }
+
+    fn filter_chain(
+        &self,
+        dictionary: &strictpdf_parser::Dictionary,
+        budget: &mut WorkBudget,
+    ) -> FilterChain {
+        let read = |field: Field<'_>| -> Result<Option<Value>, FilterChain> {
+            match field {
+                Field::Absent => Ok(None),
+                Field::Duplicate(_, second) => Err(FilterChain::Malformed {
+                    detail: "duplicate filter declaration key",
+                    at: second.key_span,
+                }),
+                Field::Present(_, Deref::Null(_)) => Ok(None),
+                Field::Present(_, Deref::Value(value)) => Ok(Some(value.value().clone())),
+                Field::Present(_, Deref::Incomplete(reason)) | Field::Incomplete(reason) => {
+                    Err(FilterChain::Incomplete(reason))
+                }
+            }
+        };
+        let filter = match read(self.field(dictionary, b"Filter", budget)) {
+            Ok(filter) => filter,
+            Err(chain) => return chain,
+        };
+        let params = match read(self.field(dictionary, b"DecodeParms", budget)) {
+            Ok(params) => params,
+            Err(chain) => return chain,
+        };
+        let malformed = |detail, at| FilterChain::Malformed { detail, at };
+        // Normalise to (name value, params value) pairs.
+        let mut stages: Vec<(Value, Option<Value>)> = Vec::new();
+        match (filter, params) {
+            (None, None) => {}
+            (None, Some(params)) => {
+                return malformed("decode parameters without a filter", params.span);
+            }
+            (Some(filter), params) => match filter.kind {
+                ValueKind::Array(names) => {
+                    let params = match params {
+                        None => vec![None; names.len()],
+                        Some(Value {
+                            kind: ValueKind::Array(items),
+                            span,
+                        }) => {
+                            if items.len() != names.len() {
+                                return malformed(
+                                    "filter and parameter arrays differ in length",
+                                    span,
+                                );
+                            }
+                            items.into_iter().map(Some).collect()
+                        }
+                        Some(other) => {
+                            return malformed("a filter array needs a parameter array", other.span);
+                        }
+                    };
+                    stages.extend(names.into_iter().zip(params));
+                }
+                ValueKind::Name(_) => {
+                    if let Some(params) = &params
+                        && matches!(params.kind, ValueKind::Array(_))
+                    {
+                        return malformed(
+                            "a single filter needs a parameter dictionary",
+                            params.span,
+                        );
+                    }
+                    stages.push((filter, params));
+                }
+                _ => return malformed("filter must be a name or an array", filter.span),
+            },
+        }
+        let mut declared = Vec::with_capacity(stages.len());
+        for (name, params) in stages {
+            let name = match self.deref(&name, budget) {
+                Deref::Value(value) => match &value.value().kind {
+                    ValueKind::Name(bytes) => DeclaredFilter {
+                        name: bytes.clone(),
+                        params: None,
+                        span: name.span,
+                    },
+                    _ => return malformed("filter must be a name", name.span),
+                },
+                Deref::Null(_) => return malformed("filter must be a name", name.span),
+                Deref::Incomplete(reason) => return FilterChain::Incomplete(reason),
+            };
+            let params = match params.as_ref().map(|p| self.deref(p, budget)) {
+                None | Some(Deref::Null(_)) => None,
+                Some(Deref::Value(value)) => match value.value().kind {
+                    ValueKind::Dictionary(_) => Some(value.value().clone()),
+                    _ => {
+                        return malformed(
+                            "decode parameters must be a dictionary",
+                            params.map_or(name.span, |p| p.span),
+                        );
+                    }
+                },
+                Some(Deref::Incomplete(reason)) => return FilterChain::Incomplete(reason),
+            };
+            declared.push(DeclaredFilter { params, ..name });
+        }
+        FilterChain::Declared(declared)
+    }
+
+    /// Decodes a stream through its whole filter chain.
+    ///
+    /// Charges work for the encoded bytes and decoded bytes for the output,
+    /// and holds the output against the retained budget while it lives.
+    pub fn decode(&self, access: &StreamAccess, budget: &mut WorkBudget) -> Decoded<'a> {
+        let origin = access.object.origin;
+        let in_object = |span: ByteSpan| origin.provenance_of(span);
+        let stages = match &access.filters {
+            FilterChain::Declared(stages) => stages,
+            FilterChain::Malformed { detail, at } => {
+                return Decoded::Invalid {
+                    detail,
+                    at: in_object(*at),
+                };
+            }
+            FilterChain::Incomplete(reason) => return Decoded::Incomplete(reason.clone()),
+        };
+        if self.is_encrypted() {
+            return Decoded::Unsupported {
+                feature: Cow::Borrowed("stream data of an encrypted document"),
+            };
+        }
+        let raw = self.raw(access);
+        let data = DecodedStream {
+            stream: origin.id,
+            bytes: Cow::Borrowed(raw),
+            data: access.data,
+            _charge: None,
+        };
+        let [stage] = stages.as_slice() else {
+            if stages.is_empty() {
+                return Decoded::Data(data);
+            }
+            return Decoded::Unsupported {
+                feature: Cow::Borrowed("filter chains with more than one stage"),
+            };
+        };
+        if stage.name != b"FlateDecode" {
+            return Decoded::Unsupported {
+                feature: Cow::Owned(format!("{} filter", String::from_utf8_lossy(&stage.name))),
+            };
+        }
+        let mut nested = false;
+        if let Some(params) = &stage.params {
+            params.walk(&mut |v| nested |= matches!(v.kind, ValueKind::Reference(_)));
+        }
+        if nested {
+            return Decoded::Unsupported {
+                feature: Cow::Borrowed("indirect decode parameter values"),
+            };
+        }
+        let predictor =
+            match flate_predictor(without_inert_dimensions(stage.params.as_ref()).as_ref()) {
+                Ok(predictor) => predictor,
+                Err(error) if error.is_inconclusive() => {
+                    return Decoded::Unsupported {
+                        feature: Cow::Borrowed(error.detail),
+                    };
+                }
+                Err(error) => {
+                    let span = stage.params.as_ref().map_or(stage.span, |p| p.span);
+                    return Decoded::Invalid {
+                        detail: error.detail,
+                        at: in_object(span),
+                    };
+                }
+            };
+        let remaining = budget.remaining(BudgetKind::DecodedBytes);
+        let budget_limited = remaining < len_u64(self.limits.stream_bytes);
+        let limit = self
+            .limits
+            .stream_bytes
+            .min(usize::try_from(remaining).unwrap_or(usize::MAX));
+        let work = match flate::estimated_work_bytes(raw.len(), predictor, limit) {
+            Ok(work) => work,
+            Err(error) => return decode_error(error, budget_limited, &data),
+        };
+        if budget.charge(BudgetKind::Work, len_u64(work)).is_err() {
+            return Decoded::Incomplete(exhausted(BudgetKind::Work));
+        }
+        let bytes = match flate::decode(raw, predictor, limit) {
+            Ok(bytes) => bytes,
+            Err(error) => return decode_error(error, budget_limited, &data),
+        };
+        if budget
+            .charge(BudgetKind::DecodedBytes, len_u64(bytes.len()))
+            .is_err()
+        {
+            return Decoded::Incomplete(exhausted(BudgetKind::DecodedBytes));
+        }
+        let Ok(charge) = budget.retain(bytes.len()) else {
+            return Decoded::Incomplete(exhausted(BudgetKind::RetainedBytes));
+        };
+        Decoded::Data(DecodedStream {
+            bytes: Cow::Owned(bytes),
+            _charge: Some(charge),
+            ..data
+        })
+    }
+
+    /// Every stream object in effect in the selected revision, reachable
+    /// from the Catalog or not, in object-number order. Object streams and
+    /// xref streams are included; streams are never compressed.
+    pub fn stream_objects(&self, budget: &mut WorkBudget) -> Result<Vec<ObjRef>, IncompleteReason> {
+        let mut streams = Vec::new();
+        for effective in self.entries(budget)?.values() {
+            let EntryKind::InUse { offset } = effective.entry.kind else {
+                continue;
+            };
+            if self
+                .inventory
+                .object_at(offset)
+                .is_some_and(|object| object.stream_data.is_some())
+            {
+                streams.push(effective.id());
+            }
+        }
+        Ok(streams)
+    }
+}
+
+fn decode_error(
+    error: DecodeError,
+    budget_limited: bool,
+    data: &DecodedStream<'_>,
+) -> Decoded<'static> {
+    match error {
+        DecodeError::ResourceLimit(_) if budget_limited => {
+            Decoded::Incomplete(exhausted(BudgetKind::DecodedBytes))
+        }
+        DecodeError::ResourceLimit(detail) => Decoded::Unsupported {
+            feature: Cow::Borrowed(detail),
+        },
+        DecodeError::InvalidFlate(detail) | DecodeError::InvalidPredictor(detail) => {
+            Decoded::Invalid {
+                detail,
+                at: Provenance::at(data.data).with_object(data.stream),
+            }
+        }
+        _ => Decoded::Unsupported {
+            feature: Cow::Borrowed("unknown decode failure"),
+        },
+    }
+}
+
+/// Table 8 says `/Colors`, `/BitsPerComponent` and `/Columns` may be used
+/// only with a `/Predictor` greater than 1. Without one they cannot change
+/// the decoded bytes, so they do not block decoding here; the declaration
+/// itself stays visible in [`FilterChain::Declared`] for checks that care.
+fn without_inert_dimensions(params: Option<&Value>) -> Option<Value> {
+    let params = params?;
+    let Some(dictionary) = params.as_dictionary() else {
+        return Some(params.clone());
+    };
+    let predictor = dictionary
+        .get(b"Predictor")
+        .unique()
+        .and_then(Value::as_integer);
+    let has_predictor_key = dictionary.iter().any(|e| e.key == b"Predictor");
+    if predictor.is_some_and(|p| p > 1) || (has_predictor_key && predictor.is_none()) {
+        return Some(params.clone());
+    }
+    let mut kept = dictionary.clone();
+    kept.entries.retain(|e| {
+        !matches!(
+            e.key.as_slice(),
+            b"Colors" | b"BitsPerComponent" | b"Columns"
+        )
+    });
+    Some(Value {
+        span: params.span,
+        kind: ValueKind::Dictionary(kept),
+    })
+}
