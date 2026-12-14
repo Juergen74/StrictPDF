@@ -84,6 +84,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &graphics::NoReferenceXObjects,
     &graphics::NoPostScriptXObjects,
     &graphics::BlendModes,
+    &colour::PageGroupColourSpace,
     &fonts::FontType,
     &fonts::FontSubtype,
     &fonts::FontBaseFont,
