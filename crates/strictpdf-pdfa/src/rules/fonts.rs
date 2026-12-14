@@ -10,9 +10,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use strictpdf_core::{Completeness, IncompleteReason};
 
 use strictpdf_verification::{
-    CMapProgram, CffCharset, CffFacts, CidSet, CidToGidMap, EvidenceRequest, EvidenceSet, FactKind,
-    FontEncoding, FontFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, ReferencedCMap,
-    SfntFacts,
+    CMapProgram, CffCharset, CffFacts, CidSet, CidToGidMap, Differences, EvidenceRequest,
+    EvidenceSet, FactKind, FontEncoding, FontFact, FontFileKey, FontKey, FontProgram, FontRole,
+    NameEntry, ReferencedCMap, SfntFacts, in_adobe_glyph_list,
 };
 
 use super::{each, only_if};
@@ -440,6 +440,91 @@ rule!(
 );
 
 rule!(
+    /// R-6.2.11.6-2: a non-symbolic TrueType font uses MacRomanEncoding or
+    /// WinAnsiEncoding, and Differences only with Adobe Glyph List names
+    /// and, for an embedded program, a (3,1) cmap subtable.
+    NonSymbolicTrueTypeEncoding,
+    "R-6.2.11.6-2",
+    "6.2.11.6",
+    "A non-symbolic TrueType font has MacRomanEncoding or WinAnsiEncoding, and Differences only with Adobe Glyph List names and a (3,1) cmap.",
+    FONTS,
+    |evidence| on_fonts(evidence, true_type, |f| {
+        if symbolic(f) {
+            return None;
+        }
+        let encoding = simple_encoding(&f.encoding);
+        if !matches!(encoding, Some(b"MacRomanEncoding" | b"WinAnsiEncoding")) {
+            return Some(match encoding {
+                Some(name) => format!(
+                    "non-symbolic, with Encoding /{}",
+                    String::from_utf8_lossy(name)
+                ),
+                None => "non-symbolic, without an Encoding name".to_owned(),
+            });
+        }
+        let FontEncoding::Dictionary { differences, .. } = &f.encoding else {
+            return None;
+        };
+        if !differences.present() {
+            return None;
+        }
+        differences_problem(f, differences)
+    })
+);
+
+/// veraPDF's `Encoding` of a simple font: a name, or an encoding
+/// dictionary's BaseEncoding name.
+fn simple_encoding(encoding: &FontEncoding) -> Option<&[u8]> {
+    match encoding {
+        FontEncoding::Name(name) => Some(name),
+        FontEncoding::Dictionary {
+            base_encoding: NameEntry::Name(name),
+            ..
+        } => Some(name),
+        _ => None,
+    }
+}
+
+/// Why Differences are not Unicode compliant (veraPDF's
+/// `differencesAreUnicodeCompliant`): with no embedded program they are;
+/// otherwise the program must parse, have a (3,1) cmap subtable, and
+/// every name must be in the Adobe Glyph List.
+fn differences_problem(font: &FontFact, differences: &Differences) -> Option<String> {
+    match program(font) {
+        None | Some(FontProgram::None | FontProgram::Unread) => return None,
+        Some(FontProgram::TrueType(sfnt)) => {
+            if !sfnt.has_cmap(3, 1) {
+                return Some(
+                    "non-symbolic, with Differences and no (3,1) cmap subtable".to_owned(),
+                );
+            }
+        }
+        Some(FontProgram::Cff(_)) => {
+            return Some(
+                "non-symbolic, with Differences and a CFF program without a (3,1) cmap subtable"
+                    .to_owned(),
+            );
+        }
+        Some(_) => {
+            return Some(
+                "non-symbolic, with Differences and a font program that cannot be read".to_owned(),
+            );
+        }
+    }
+    let unlisted: Vec<String> = differences
+        .names()
+        .filter(|name| !in_adobe_glyph_list(name))
+        .map(|name| format!("/{}", String::from_utf8_lossy(name)))
+        .collect();
+    (!unlisted.is_empty()).then(|| {
+        format!(
+            "non-symbolic, with Differences names not in the Adobe Glyph List: {}",
+            unlisted.join(" ")
+        )
+    })
+}
+
+rule!(
     /// R-6.2.11.6-3: a symbolic TrueType font has no encoding.
     SymbolicTrueTypeEncoding,
     "R-6.2.11.6-3",
@@ -450,17 +535,8 @@ rule!(
         if !f.descriptor.as_ref().is_some_and(|d| d.symbolic()) {
             return None;
         }
-        // veraPDF's Encoding: a name, or an encoding dictionary's
-        // BaseEncoding name.
-        let encoding = match &f.encoding {
-            FontEncoding::Name(name) => Some(name),
-            FontEncoding::Dictionary {
-                base_encoding: NameEntry::Name(name),
-                ..
-            } => Some(name),
-            _ => None,
-        };
-        encoding.map(|name| format!("symbolic, with Encoding /{}", String::from_utf8_lossy(name)))
+        simple_encoding(&f.encoding)
+            .map(|name| format!("symbolic, with Encoding /{}", String::from_utf8_lossy(name)))
     })
 );
 
