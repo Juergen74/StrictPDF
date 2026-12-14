@@ -134,8 +134,7 @@ fn index(
             pairs
                 .try_reserve_exact(items.len() / 2)
                 .map_err(|_| SyntaxError::allocation(offset, "xref Index allocation failed"))?;
-            for pair in items.chunks_exact(2) {
-                let [first, count] = pair else { continue };
+            for [first, count] in items.as_chunks::<2>().0 {
                 let first = non_negative(first, Kind::InvalidIndex)?;
                 let count = non_negative(count, Kind::InvalidIndex)?;
                 let end = first.checked_add(count);

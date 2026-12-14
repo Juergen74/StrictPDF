@@ -428,7 +428,7 @@ fn flate_with_png_predictor_decodes() {
     // PNG Up predictor (tag 2) over 7-byte rows.
     let mut predicted = Vec::new();
     let mut previous = [0u8; 7];
-    for row in rows.chunks(7) {
+    for row in rows.as_chunks::<7>().0 {
         predicted.push(2);
         for (i, byte) in row.iter().enumerate() {
             predicted.push(byte.wrapping_sub(previous[i]));
