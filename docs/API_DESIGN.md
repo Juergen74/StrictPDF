@@ -122,8 +122,8 @@ precision and implementation-limit checks can be exact later.
 
 ## 5. strictpdf-document
 
-Implemented so far (PR #8): opening, effective xref, resolution, effective
-trailer, Catalog. Stream access, page tree and resources follow.
+Implemented so far: opening, effective xref, resolution, effective trailer,
+Catalog (PR #8), stream access (PR #10). Page tree and resources follow.
 
 ```rust
 pub enum RevisionPolicy { Latest, Exact(RevisionId) }
@@ -148,7 +148,13 @@ impl<'a> Document<'a> {
     pub fn field<'v>(&self, d: &'v Dictionary, key: &[u8], budget: &mut WorkBudget) -> Field<'v>;
 
     pub fn catalog(&self, budget: &mut WorkBudget) -> Result<Catalog, CatalogError>;
-    // next: stream(), pages(), resources, effective version
+
+    // Streams (PR #10)
+    pub fn stream(&self, object: &Arc<ResolvedObject>, budget: &mut WorkBudget) -> Option<StreamAccess>;
+    pub fn raw(&self, access: &StreamAccess) -> &'a [u8];
+    pub fn decode(&self, access: &StreamAccess, budget: &mut WorkBudget) -> Decoded<'a>;
+    pub fn stream_objects(&self, budget: &mut WorkBudget) -> Result<Vec<ObjRef>, IncompleteReason>;
+    // next: pages(), resources, effective version
 }
 
 pub enum Resolution {
@@ -164,6 +170,13 @@ pub struct ObjectOrigin { pub id, pub selected, pub entry_revision, pub location
 pub enum Location {
     File { span, revision },
     Compressed { container, container_span, container_revision, index, decoded },
+}
+
+pub struct StreamAccess { pub object, pub data: ByteSpan, pub filters: FilterChain }
+pub enum FilterChain { Declared(Vec<DeclaredFilter>), Malformed { detail, at }, Incomplete(..) }
+pub enum Decoded<'a> {
+    Data(DecodedStream<'a>),                    // Cow: borrowed when unfiltered
+    Unsupported { feature }, Invalid { detail, at }, Incomplete(IncompleteReason),
 }
 ```
 

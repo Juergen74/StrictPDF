@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 20 |
+| rewritten | 21 |
 | in progress | 3 |
-| pending | 45 |
+| pending | 44 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -36,7 +36,7 @@ those of MIGRATION_PLAN §6.
 | Work and retained-size budgets | `retained_budget`, `fallible_collection`, per-stage limits | core | rewritten | #1 | One `WorkBudget` + `RetainedBudget` instead of ~10 separate budgets |
 | Bounded zlib/Flate decoding with checksum and trailing-data rejection | `src/pdf/filters/flate.rs` | filters | ported | #1 | Thread-local test probe removed |
 | PNG and TIFF predictors | `src/pdf/filters/flate.rs`, `flate` | filters | ported | #1 | Zero-row edge case fixed (`308e160`) |
-| DecodeParms reading (→ predictor parameters) | `flate` | parser | rewritten | #4 | Single `FlateDecode` only; other filters Unsupported |
+| DecodeParms reading (→ predictor parameters) | `flate` | parser | rewritten | #4, #10 | Single `FlateDecode` only; other filters Unsupported. #10 exports `flate_predictor` for the document layer |
 | Other filters (LZW, ASCIIHex, ASCII85, RunLength, CCITT, DCT, JBIG2, JPX) | none in owned code (PdfCraft only) | filters | pending | – | Needed for content and image checks (M4); decode only what rules need |
 
 ## 2. Parser (M1)
@@ -75,7 +75,7 @@ those of MIGRATION_PLAN §6.
 | Inherited page attributes | `inherited_attributes` | document | pending | – | |
 | Page attributes and boxes | `page_attributes`, `page_boxes` | document | pending | – | `page_boxes` imported rule types |
 | Resource entries and resource model | `resource_entries`, `resource_model` | document | pending | – | |
-| Stream access and decoding | `stream_evidence` (access part) | document | pending | – | |
+| Stream access and decoding | `stream_evidence` (access part) | document | rewritten | #10 | `Document::stream`/`raw`/`decode`/`stream_objects`; whole-chain or nothing; Flate only (others Unsupported, raw bytes kept); dimension keys without a predictor no longer block decoding |
 
 ## 4. Verification facts (M4, by family)
 

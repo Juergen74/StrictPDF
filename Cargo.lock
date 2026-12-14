@@ -81,6 +81,7 @@ version = "0.1.0"
 name = "strictpdf-document"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "strictpdf-core",
  "strictpdf-filters",
  "strictpdf-parser",

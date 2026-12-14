@@ -68,6 +68,14 @@ pub(crate) fn field<'d>(dictionary: &'d Dictionary, key: &[u8]) -> Option<&'d Va
     }
 }
 
+/// The Flate predictor described by a `/DecodeParms` value: absent, `null`
+/// or a dictionary of direct values (ISO 32000-1 §7.4.4.4, Table 8).
+/// Unknown keys are unsupported; duplicate keys and invalid values are
+/// errors at the offending value.
+pub fn flate_predictor(params: Option<&Value>) -> Result<Predictor, SyntaxError> {
+    predictor(params, params.map_or(0, |value| value.span.start))
+}
+
 fn predictor(value: Option<&Value>, offset: usize) -> Result<Predictor, SyntaxError> {
     let mut result = Predictor::NONE;
     let Some(value) = value else {
