@@ -1,0 +1,11 @@
+[package]
+name = "layer-check"
+description = "Asserts StrictPDF's one-way crate layering and bans PdfCraft from the dependency graph."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

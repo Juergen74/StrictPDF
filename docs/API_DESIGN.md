@@ -1,0 +1,296 @@
+# StrictPDF API design
+
+**Status:** draft, 2026-12-14. Signatures are sketches to fix the *shape* of
+each boundary; names and details will move while the parser crate is built.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the layers.
+
+## 1. Design rules for every crate
+
+- Small public surface. Everything is `pub(crate)` until a higher crate needs it.
+- Inputs are borrowed bytes (`&'a [u8]`); outputs borrow from them where cheap.
+- Problems in the PDF are data (diagnostics, `Completeness`), not `Err`.
+- Every output that describes the file carries `Provenance` or a `ByteSpan`.
+- Every potentially expensive call takes `&mut WorkBudget`.
+- No type from a higher layer appears in a lower layer's signature.
+- `#[non_exhaustive]` on public enums and option structs.
+
+## 2. strictpdf-core
+
+```rust
+pub struct ObjRef { pub num: u32, pub gen: u16 }
+pub struct RevisionId(pub u32);                 // 0 = original, n = nth update
+pub struct ByteSpan { pub start: u64, pub end: u64 }
+
+pub struct Provenance {
+    pub span: Option<ByteSpan>,                 // in the file
+    pub object: Option<ObjRef>,
+    pub revision: Option<RevisionId>,
+    pub decoded: Option<DecodedSpan>,           // inside a decoded stream
+}
+
+#[non_exhaustive]
+pub enum Completeness { Complete, Incomplete(IncompleteReason) }
+
+#[non_exhaustive]
+pub enum IncompleteReason {
+    BudgetExhausted { resource: BudgetKind },
+    Unsupported { feature: &'static str },
+    Malformed { at: Provenance },
+    Unresolvable { reference: ObjRef },
+}
+
+pub struct WorkBudget { /* operations, decoded bytes, retained bytes, depth */ }
+impl WorkBudget {
+    pub fn new(limits: Limits) -> Self;
+    pub fn charge(&mut self, kind: BudgetKind, amount: u64) -> Result<(), Exhausted>;
+}
+```
+
+## 3. strictpdf-filters
+
+```rust
+pub enum Filter { Flate, AsciiHex, Ascii85, Lzw, RunLength /* … */ }
+pub struct DecodeParams { pub predictor: Predictor, /* EarlyChange, … */ }
+
+pub fn decode(
+    filter: Filter,
+    params: &DecodeParams,
+    input: &[u8],
+    budget: &mut WorkBudget,
+) -> Result<Vec<u8>, DecodeError>;
+```
+
+`DecodeError` distinguishes corrupt data, unsupported parameters and budget
+exhaustion. Building `DecodeParams` from a PDF dictionary is the parser's job,
+so this crate never sees PDF objects.
+
+## 4. strictpdf-parser
+
+```rust
+pub struct ParseOptions { pub limits: Limits }
+
+/// Whole-file physical parse: header, revisions, xref sections, inventory.
+pub fn parse_file<'a>(
+    bytes: &'a [u8],
+    options: &ParseOptions,
+    budget: &mut WorkBudget,
+) -> FileStructure<'a>;
+
+pub struct FileStructure<'a> {
+    pub header: Option<Header>,
+    pub revisions: Vec<PhysicalRevision>,       // oldest first
+    pub inventory: ObjectInventory,             // object spans, compressed members
+    pub linearization: Option<Linearization>,
+    pub diagnostics: Vec<SyntaxDiagnostic>,
+    pub completeness: Completeness,
+    bytes: &'a [u8],
+}
+
+impl<'a> FileStructure<'a> {
+    /// Parse the indirect object at a known location.
+    pub fn object_at(&self, location: ObjectLocation, budget: &mut WorkBudget)
+        -> Result<IndirectObject<'a>, SyntaxDiagnostic>;
+}
+
+pub struct Located<T> { pub value: T, pub span: ByteSpan }
+
+pub enum Object<'a> {
+    Null, Bool(bool), Integer(i64), Real(Real),
+    Name(Name<'a>), String(PdfString<'a>),
+    Array(Vec<Located<Object<'a>>>),
+    Dict(Dict<'a>),
+    Ref(ObjRef),
+}
+
+pub struct IndirectObject<'a> {
+    pub id: ObjRef,
+    pub body: Located<Object<'a>>,
+    pub stream: Option<StreamData<'a>>,         // dict + raw data span, undecoded
+}
+
+pub mod content {
+    /// Tokenizer for content streams: operands and operators with spans.
+    pub fn tokens<'a>(data: &'a [u8]) -> ContentTokens<'a>;
+}
+```
+
+The parser does not follow references. `Real` keeps its source text so that
+precision and implementation-limit checks can be exact later.
+
+## 5. strictpdf-document
+
+```rust
+pub enum RevisionPolicy { Latest, Exact(RevisionId) }
+
+pub struct Document<'a> { /* borrows FileStructure */ }
+
+impl<'a> Document<'a> {
+    pub fn open(file: &FileStructure<'a>, policy: RevisionPolicy,
+                budget: &mut WorkBudget) -> Opened<'a>;
+
+    pub fn revision(&self) -> RevisionId;
+    pub fn version(&self) -> EffectiveVersion;
+    pub fn trailer(&self) -> &EffectiveTrailer<'a>;
+
+    pub fn resolve(&self, r: ObjRef, budget: &mut WorkBudget) -> Resolution<'a>;
+    pub fn resolve_value(&self, v: &Located<Object<'a>>, budget: &mut WorkBudget)
+        -> Resolution<'a>;
+
+    pub fn stream(&self, r: ObjRef, budget: &mut WorkBudget) -> StreamAccess<'a>;
+
+    pub fn catalog(&self) -> Result<Catalog<'a>, Incomplete>;
+    pub fn pages(&self, budget: &mut WorkBudget) -> PageTree<'a>;
+}
+
+pub struct Opened<'a> { pub document: Option<Document<'a>>, pub completeness: Completeness }
+
+pub enum Resolution<'a> {
+    Resolved { object: Arc<IndirectObject<'a>>, provenance: Provenance },
+    Free, Missing, GenerationMismatch { found: u16 }, Cycle,
+    Incomplete(IncompleteReason),
+}
+
+pub struct Page<'a> {
+    pub index: usize,
+    pub object: ObjRef,
+    pub attributes: InheritedAttributes<'a>,   // Resources, MediaBox, CropBox, Rotate
+    pub boxes: PageBoxes,
+}
+
+pub struct StreamAccess<'a> {
+    pub declared_filters: Vec<DeclaredFilter>,
+    pub raw: ByteSpan,
+    pub decode: fn(&mut WorkBudget) -> Decoded,  // lazy, sketch only
+}
+```
+
+`Document` holds no font cache, content-interpreter limits or other
+higher-layer state. Those live in verification.
+
+## 6. strictpdf-verification
+
+The engine collects facts on request.
+
+```rust
+pub struct EvidenceRequest { /* bit set of FactKind */ }
+
+#[non_exhaustive]
+pub enum FactKind {
+    PhysicalStructure, StreamDeclarations, ObjectLimits,
+    Metadata, MetadataHistory, OutputIntents,
+    PageContent, ColourUsage, Transparency, Fonts, Images,
+    Annotations, Actions, Forms, Signatures, Permissions, EmbeddedFiles,
+}
+
+pub struct Verifier<'d, 'a> { /* document + caches */ }
+
+impl<'d, 'a> Verifier<'d, 'a> {
+    pub fn new(document: &'d Document<'a>) -> Self;
+    pub fn collect(&mut self, request: &EvidenceRequest, budget: &mut WorkBudget)
+        -> EvidenceSet;
+}
+
+pub struct Observation<T> { pub fact: T, pub provenance: Provenance }
+
+pub struct Facts<T> {
+    pub observations: Vec<Observation<T>>,
+    pub completeness: Completeness,             // did we see everything?
+}
+
+pub struct EvidenceSet {
+    pub fonts: Option<Facts<FontFact>>,         // None = not requested
+    pub colour: Option<Facts<ColourFact>>,
+    pub metadata: Option<Facts<MetadataFact>>,
+    // …one field per FactKind
+}
+```
+
+Hard rule: no type here contains "pass", "fail", "violation" or a PDF/A clause
+number. A fact is something like `ColourFact::DeviceColourUsed { space, context }`
+or `FontFact::ProgramNotEmbedded { font }`.
+
+`Facts::completeness` is what lets a rule say `Indeterminate` honestly: an
+empty observation list with `Incomplete` means "we don't know", with
+`Complete` it means "there are none".
+
+## 7. strictpdf-pdfa
+
+```rust
+pub struct RuleId(&'static str);                // e.g. "6.2.4.3-2"
+pub struct Clause(&'static str);                // ISO 19005-3 clause
+
+pub trait Rule: Sync {
+    fn id(&self) -> RuleId;
+    fn clause(&self) -> Clause;
+    fn requires(&self) -> EvidenceRequest;
+    fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome;
+}
+
+#[non_exhaustive]
+pub enum RuleOutcome {
+    Passed,
+    Failed(Vec<Violation>),                     // each with Provenance
+    Indeterminate(IncompleteReason),
+    NotApplicable,
+    Unsupported,
+}
+
+pub struct Profile { /* ordered list of &'static dyn Rule */ }
+impl Profile { pub fn pdfa3b() -> &'static Profile; }
+
+pub fn evaluate(profile: &Profile, verifier: &mut Verifier, budget: &mut WorkBudget)
+    -> ConformanceReport;
+```
+
+**Status aggregation** (carried over unchanged from 0.8.x):
+
+- any `Failed` → `NonCompliant` (a confirmed violation is never lost)
+- else, parsing `Complete` *and* every applicable rule `Passed` and the
+  profile fully implemented → `Compliant`
+- else → `Indeterminate`
+
+## 8. strictpdf (facade)
+
+```rust
+pub fn validate_pdfa3b(bytes: &[u8]) -> ValidationReport;
+
+pub struct Validator { /* profile, limits */ }
+impl Validator {
+    pub fn pdfa3b() -> Self;
+    pub fn with_limits(self, limits: Limits) -> Self;
+    pub fn validate(&self, bytes: &[u8]) -> ValidationReport;
+}
+
+pub enum ValidationStatus { Compliant, NonCompliant, Indeterminate }
+pub enum Severity { Error, Warning, Information }
+
+pub struct ValidationReport {
+    pub status: ValidationStatus,
+    pub findings: Vec<Finding>,
+    pub coverage: Coverage,                     // rules passed/failed/indeterminate/unsupported
+}
+
+pub struct Finding {
+    pub rule_id: String,
+    pub clause: Option<String>,
+    pub description: String,
+    pub severity: Severity,
+    pub location: Option<Location>,             // typed, replaces object_reference: Option<String>
+}
+
+pub struct Location { pub object: Option<ObjRef>, pub span: Option<ByteSpan>, pub page: Option<usize> }
+```
+
+Compared with 0.8.192 the function name, the three-state status, `Severity`
+and `is_compliant()` stay. `object_reference: Option<String>` becomes a typed
+`Location`, and `coverage` is new. Rule ids change from `pdfcraft.pdfa.*` to
+the profile's own ids. Since the old public route was PdfCraft-backed and never
+returned `Compliant`, I recommend not preserving exact 0.8 compatibility.
+
+## 9. Not decided yet
+
+- Whether `Real` is a decimal type or `f64` plus source text.
+- Whether `EvidenceSet` is a struct of options (above) or a type-map.
+- Async/streaming input: not planned; whole-file `&[u8]` only.
+- A CLI binary (`strictpdf-cli`): useful for the corpus harness, can come
+  with the vertical slice.
