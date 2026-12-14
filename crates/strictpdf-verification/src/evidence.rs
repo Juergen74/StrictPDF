@@ -10,7 +10,7 @@ use crate::{
     InteractiveFormFact, ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact,
     OutputIntentFact, PermanentIdChange, PresentationStepsFact, RenderingIntentFact,
     StreamDeclarationFact, StreamFramingFact, SyntaxNote, UndefinedOperatorFact, XObjectFact,
-    XrefKeywordFact,
+    XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -82,6 +82,8 @@ pub enum FactKind {
     ExtGStates,
     /// Rendering intent names in graphics states, content and images.
     RenderingIntents,
+    /// Every XMP metadata stream, read as XMP.
+    XmpPackets,
 }
 
 impl FactKind {
@@ -192,6 +194,7 @@ pub struct EvidenceSet {
     pub xobjects: Option<Facts<XObjectFact>>,
     pub ext_gstates: Option<Facts<ExtGStateFact>>,
     pub rendering_intents: Option<Facts<RenderingIntentFact>>,
+    pub xmp_packets: Option<Facts<XmpPacketFact>>,
 }
 
 /// Collects facts about one file.
@@ -227,6 +230,8 @@ impl<'d, 'a> Verifier<'d, 'a> {
             with(FactKind::FileIdentifier).map(|d| on(d, |d| file_id::collect(d, budget)));
         set.catalog_metadata =
             with(FactKind::CatalogMetadata).map(|d| on(d, |d| crate::metadata::collect(d, budget)));
+        set.xmp_packets =
+            with(FactKind::XmpPackets).map(|d| on(d, |d| crate::xmp::collect(d, budget)));
         set.file_end = with(FactKind::FileEnd).map(|d| on(d, file_end::collect));
         set.xref_keywords = with(FactKind::XrefKeywords).map(|d| on(d, xref::collect));
         set.object_framing =

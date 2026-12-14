@@ -311,6 +311,28 @@ settled interpretation source. Items with Part 3 effect:
 - A content stream that fails to scan is still expanded, so its resources
   still give graphics facts; only an exhausted budget makes them incomplete.
 
+### XMP packets in the rewrite (#22)
+
+- Packets: every `/Type /Metadata /Subtype /XML` stream of the selected
+  revision. veraPDF reads the Catalog's and any reached dictionary's
+  `/Metadata`; an orphan metadata stream is read here too.
+- Reading follows veraPDF's XMP parser: a strict pass honouring the XML
+  declaration, then, if that is not well-formed, a lenient pass (stray UTF-8
+  bytes as Windows-1252, control characters as spaces, declaration ignored).
+  So invalid UTF-8 bytes alone do not fail R-6.6.2.1-5 (0.8 failed them; no
+  corpus file has them). `XmpPacket::repaired` records the second pass.
+- RDF problems are the XMP Toolkit's: duplicate properties (across
+  `rdf:Description`s too), comments directly in `rdf:RDF`, `parseType`
+  Literal/Collection, mismatched `rdf:about`, unqualified attributes.
+- R-6.6.2.1-5 fails a packet that does not read or has no `rdf:RDF`
+  (veraPDF's actual encoding is then null). Changed from 0.8 on two Isartor
+  files, both `fail` files (explained in corpus-diff).
+- R-6.6.2.1-2/-3 take the first `bytes=`/`encoding=` in the last `xpacket`
+  instruction before `rdf:RDF`, as veraPDF's regular expression does.
+- R-6.6.4-2..7 apply when the Catalog's packet has a property in the
+  pdfaid namespace; `part` must parse as an integer 3. The prefix rules
+  are not applicable when their property is absent (as 0.8; veraPDF passes).
+
 ## 5. Supplementary checks (not profile rules)
 
 0.8 also had four failure-only checks with ISO clause ids. They never count

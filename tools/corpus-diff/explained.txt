@@ -3,3 +3,5 @@
 #   file relative to the corpus root | rule id | why the new result is right
 # A change without a line here fails the corpus-diff test.
 Isartor test files/PDFA-1b/6.3 Fonts/6.3.4 Embedded font programs/isartor-6-3-4-t01-fail-h.pdf | R-6.1.13-8 | the only q is inside a tiling pattern, which 0.8 did not reach; veraPDF counts q in pattern content (Op_q_gsave), nesting 1 passes
+Isartor test files/PDFA-1b/6.7 Metadata/6.7.2 Properties/isartor-6-7-2-t02-fail-a.pdf | R-6.6.2.1-5 | the packet is not well-formed XML; veraPDF then has no actual encoding (null), which fails actualEncoding == "UTF-8"; 0.8 passed it
+Isartor test files/PDFA-1b/6.7 Metadata/6.7.9 Validation/isartor-6-7-9-t01-fail-a.pdf | R-6.6.2.1-5 | the packet is not valid XMP; veraPDF then has no actual encoding (null), which fails actualEncoding == "UTF-8"; 0.8 passed it

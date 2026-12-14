@@ -83,6 +83,17 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
             ("R-6.5.2-1", RuleOutcomeKind::Passed),
             ("R-6.5.2-2", RuleOutcomeKind::Passed),
             ("R-6.6.2.1-1", RuleOutcomeKind::Passed),
+            ("R-6.6.2.1-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.1-3", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.1-4", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.1-5", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-1", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-3", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-4", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-5", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-6", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.4-7", RuleOutcomeKind::NotApplicable),
             ("R-6.8-1", RuleOutcomeKind::NotApplicable),
             ("R-6.8-2", RuleOutcomeKind::NotApplicable),
             ("R-6.8-3", RuleOutcomeKind::NotApplicable),
@@ -108,7 +119,7 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
     // claimed. The supplementary check is not counted as a profile rule.
     assert_eq!(report.status, ValidationStatus::Indeterminate);
     assert!(report.findings.is_empty());
-    assert_eq!(report.coverage.implemented, 69);
+    assert_eq!(report.coverage.implemented, 80);
     assert_eq!(report.coverage.total_rules, 146);
     assert_eq!(report.coverage.passed, 27);
 }

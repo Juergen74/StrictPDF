@@ -16,6 +16,7 @@ mod metadata;
 mod optional_content;
 mod physical;
 mod syntax;
+mod xmp;
 
 pub use colour::icc::IccHeader;
 pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
@@ -52,3 +53,4 @@ pub use physical::streams::{
 };
 pub use physical::xref::XrefKeywordFact;
 pub use syntax::SyntaxNote;
+pub use xmp::{XmpArrayKind, XmpNode, XmpPacket, XmpPacketFact, XmpReading, XmpValue};
