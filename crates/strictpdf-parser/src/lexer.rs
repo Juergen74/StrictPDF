@@ -13,8 +13,14 @@ use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 pub enum StringForm {
     Literal,
     /// `odd_digits` is true when the last digit was implicitly padded with 0.
+    /// `non_hex` counts the characters between the delimiters that are
+    /// neither whitespace nor hexadecimal digits; they are skipped, as
+    /// veraPDF and common readers do, so that a conformance check can
+    /// report them (ISO 32000-1 §7.3.4.3 allows only digits and
+    /// whitespace).
     Hex {
         odd_digits: bool,
+        non_hex: usize,
     },
 }
 
@@ -402,6 +408,7 @@ impl<'a> Lexer<'a> {
     fn hex_string(&mut self, start: usize) -> Result<TokenKind, SyntaxError> {
         let mut out = Vec::new();
         let mut high = None;
+        let mut non_hex = 0;
         while let Some(byte) = self.advance(start)? {
             if byte == b'>' {
                 let odd_digits = high.is_some();
@@ -410,18 +417,18 @@ impl<'a> Lexer<'a> {
                 }
                 return Ok(TokenKind::String {
                     bytes: out,
-                    form: StringForm::Hex { odd_digits },
+                    form: StringForm::Hex {
+                        odd_digits,
+                        non_hex,
+                    },
                 });
             }
             if is_whitespace(byte) {
                 continue;
             }
             let Some(n) = hex_value(byte) else {
-                return Err(SyntaxError::new(
-                    Kind::InvalidHexString,
-                    self.pos - 1,
-                    "invalid hexadecimal digit",
-                ));
+                non_hex += 1;
+                continue;
             };
             match high.take() {
                 Some(h) => self.push_string(&mut out, h * 16 + n)?,
