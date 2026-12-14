@@ -78,7 +78,30 @@ pub struct ExtGStateFact {
     /// The blend mode: `/BM` as a name, or the first name of a `/BM`
     /// array (as veraPDF reads it for PDF/A-3).
     pub blend_mode: Option<Vec<u8>>,
+    /// `/HT` when a name, dictionary or stream, and for a type 5 halftone
+    /// each component halftone after it, recursively, as veraPDF reads
+    /// them.
+    pub halftones: Vec<HalftoneFact>,
 }
+
+/// A halftone (§10.6.5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HalftoneFact {
+    /// The key a type 5 halftone gives this component under; `None` for
+    /// the `/HT` value itself.
+    pub colorant: Option<Vec<u8>>,
+    /// `/HalftoneType`, when a number; 1 for the name `/Default`, `None`
+    /// for another name.
+    pub halftone_type: Option<i64>,
+    /// `/HalftoneName` (a string or name), or the name `/HT` gives other
+    /// than `/Default`.
+    pub name: Option<Vec<u8>>,
+    /// The halftone has a non-null `/TransferFunction`.
+    pub transfer_function: bool,
+}
+
+/// Type 5 halftones nested deeper than this are not followed.
+const MAX_HALFTONE_DEPTH: usize = 8;
 
 /// Where a rendering intent name is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -318,6 +341,10 @@ impl GraphicsOutput {
                 provenance: at,
             });
         }
+        let mut halftones = Vec::new();
+        if let Some(value) = self.read(document, dictionary, b"HT", at, budget)? {
+            self.halftone(document, value, None, 0, at, &mut halftones, budget)?;
+        }
         self.ext_gstates.push(Observation {
             fact: ExtGStateFact {
                 object,
@@ -325,9 +352,69 @@ impl GraphicsOutput {
                 transfer2,
                 halftone_phase: has_key(dictionary, b"HTP"),
                 blend_mode,
+                halftones,
             },
             provenance: at,
         });
+        Ok(())
+    }
+
+    /// A halftone, and the components of a type 5 halftone.
+    #[allow(clippy::too_many_arguments)]
+    fn halftone(
+        &mut self,
+        document: &Document<'_>,
+        value: ValueKind,
+        colorant: Option<Vec<u8>>,
+        depth: usize,
+        at: Provenance,
+        out: &mut Vec<HalftoneFact>,
+        budget: &mut WorkBudget,
+    ) -> Result<(), IncompleteReason> {
+        let dictionary = match value {
+            ValueKind::Name(name) => {
+                let default = name == b"Default";
+                out.push(HalftoneFact {
+                    colorant,
+                    halftone_type: default.then_some(1),
+                    name: (!default).then_some(name),
+                    transfer_function: false,
+                });
+                return Ok(());
+            }
+            ValueKind::Dictionary(dictionary) => dictionary,
+            _ => return Ok(()),
+        };
+        let halftone_type = match self.read(document, &dictionary, b"HalftoneType", at, budget)? {
+            Some(ValueKind::Integer(n)) => n.as_i64(),
+            #[allow(clippy::cast_possible_truncation)]
+            Some(ValueKind::Real(n)) => n.as_f64().map(|r| r as i64),
+            _ => None,
+        };
+        let name = match self.read(document, &dictionary, b"HalftoneName", at, budget)? {
+            Some(ValueKind::String(s)) => Some(s.bytes),
+            Some(ValueKind::Name(n)) => Some(n),
+            _ => None,
+        };
+        let transfer_function = self
+            .read(document, &dictionary, b"TransferFunction", at, budget)?
+            .is_some();
+        out.push(HalftoneFact {
+            colorant,
+            halftone_type,
+            name,
+            transfer_function,
+        });
+        if halftone_type != Some(5) || depth >= MAX_HALFTONE_DEPTH {
+            return Ok(());
+        }
+        for entry in dictionary.iter() {
+            let value = self.read(document, &dictionary, &entry.key, at, budget)?;
+            if let Some(value @ ValueKind::Dictionary(_)) = value {
+                let colorant = Some(entry.key.clone());
+                self.halftone(document, value, colorant, depth + 1, at, out, budget)?;
+            }
+        }
         Ok(())
     }
 }
