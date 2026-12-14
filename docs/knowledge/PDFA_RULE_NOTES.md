@@ -337,6 +337,8 @@ has no inline image.
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
 - Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.
+  The rewrite (#16) compares the written decimal exactly with 3.403 × 10^38
+  and 1.175 × 10^-38, as the profile states them.
 - `/AFRelationship` vocabulary and file-spec vs stream `/Subtype` placement for
   MIME (R-6.8-*), beyond A027.
 - `null` and missing-object semantics for optional entries (§7.3.9) in each

@@ -230,7 +230,8 @@ stream in the file (PR #14, using `Document::read_physical`);
 `ContentStreams`, `UndefinedOperators` and `InlineImages` (PR #15), collected
 together in one pass over every content stream reachable from the pages
 (`content::discovery` finds the streams with their resources, `content::scan`
-tokenizes each once with the parser's `ContentParser`). Facts about the file as a whole (every revision's
+tokenizes each once with the parser's `ContentParser`). `ObjectSyntax` (PR #16) merges a census of every
+object and trailer value with the operands the content scan sees. Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the

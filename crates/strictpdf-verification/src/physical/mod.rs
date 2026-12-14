@@ -60,3 +60,31 @@ pub(crate) fn eol_before(input: &[u8], offset: usize) -> bool {
 pub(crate) fn eol_at(input: &[u8], offset: usize) -> Option<Eol> {
     input.get(offset..).and_then(Eol::at_start)
 }
+
+/// Documents opened at each revision on demand, for reading an object in
+/// the cross-reference view of the revision whose bytes hold it.
+pub(crate) struct RevisionViews<'d, 'a> {
+    document: &'d strictpdf_document::Document<'a>,
+    views: std::collections::BTreeMap<usize, Option<strictpdf_document::Document<'a>>>,
+}
+
+impl<'d, 'a> RevisionViews<'d, 'a> {
+    pub(crate) fn new(document: &'d strictpdf_document::Document<'a>) -> Self {
+        Self {
+            document,
+            views: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// The document at revision `index`; `None` if it cannot be opened.
+    pub(crate) fn get(&mut self, index: usize) -> Option<&strictpdf_document::Document<'a>> {
+        let document = self.document;
+        self.views
+            .entry(index)
+            .or_insert_with(|| {
+                let id = strictpdf_core::RevisionId(u32::try_from(index).unwrap_or(u32::MAX));
+                document.at_revision(id).ok()
+            })
+            .as_ref()
+    }
+}

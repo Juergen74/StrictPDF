@@ -18,6 +18,7 @@ use strictpdf_parser::content::{
 use super::discovery::Unit;
 use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
 use crate::Observation;
+use crate::syntax::Census;
 
 /// Inline image data larger than this (decoded) is not followed.
 const INLINE_INFLATE_LIMIT: usize = 16 * 1024 * 1024;
@@ -27,6 +28,8 @@ pub(super) struct Output {
     pub streams: Vec<Observation<ContentStreamFact>>,
     pub undefined: Vec<Observation<UndefinedOperatorFact>>,
     pub inline_images: Vec<Observation<InlineImageFact>>,
+    /// Notable operand values (Annex C limits, odd hexadecimal strings).
+    pub syntax: Census,
 }
 
 /// A stream's place in the scanned bytes.
@@ -173,6 +176,9 @@ pub(super) fn scan(
         operations += 1;
         match item {
             ContentItem::Operation(operation) => {
+                for operand in &operation.operands {
+                    out.syntax.value(operand, &|span| bytes.provenance(span));
+                }
                 match operation.operator.as_slice() {
                     b"q" => {
                         depth += 1;
@@ -197,6 +203,12 @@ pub(super) fn scan(
                 }
             }
             ContentItem::InlineImage(header) => {
+                for entry in header.entries.iter() {
+                    out.syntax
+                        .name(&entry.key, bytes.provenance(entry.key_span));
+                    out.syntax
+                        .value(&entry.value, &|span| bytes.provenance(span));
+                }
                 out.inline_images.push(Observation {
                     fact: inline::fact(&header),
                     provenance: bytes.provenance(header.span),

@@ -6,7 +6,7 @@ use strictpdf_document::Document;
 use crate::{
     CatalogMetadataFact, ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact,
     HeaderCommentFact, HeaderFact, InlineImageFact, ObjectCountFact, ObjectFramingFact,
-    PermanentIdChange, StreamDeclarationFact, StreamFramingFact, UndefinedOperatorFact,
+    PermanentIdChange, StreamDeclarationFact, StreamFramingFact, SyntaxNote, UndefinedOperatorFact,
     XrefKeywordFact,
 };
 
@@ -45,6 +45,10 @@ pub enum FactKind {
     UndefinedOperators,
     /// Inline images in content streams.
     InlineImages,
+    /// Values in objects, trailers and content-stream operands beyond ISO
+    /// 32000-1 Annex C limits,
+    /// odd hexadecimal strings, names that are not UTF-8.
+    ObjectSyntax,
 }
 
 impl FactKind {
@@ -139,6 +143,7 @@ pub struct EvidenceSet {
     pub content_streams: Option<Facts<ContentStreamFact>>,
     pub undefined_operators: Option<Facts<UndefinedOperatorFact>>,
     pub inline_images: Option<Facts<InlineImageFact>>,
+    pub object_syntax: Option<Facts<SyntaxNote>>,
 }
 
 /// Collects facts about one file.
@@ -205,6 +210,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::ContentStreams,
             FactKind::UndefinedOperators,
             FactKind::InlineImages,
+            FactKind::ObjectSyntax,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -215,8 +221,13 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     streams: Facts::unknown(reason.clone()),
                     undefined_operators: Facts::unknown(reason.clone()),
                     inline_images: Facts::unknown(reason.clone()),
+                    syntax: Facts::unknown(reason.clone()),
                 },
             };
+            if request.contains(FactKind::ObjectSyntax) {
+                let objects = on(document, |d| crate::syntax::collect(d, budget));
+                set.object_syntax = Some(merge(objects, facts.syntax));
+            }
             set.content_streams = request
                 .contains(FactKind::ContentStreams)
                 .then_some(facts.streams);
@@ -229,6 +240,15 @@ impl<'d, 'a> Verifier<'d, 'a> {
         }
         set
     }
+}
+
+/// Both families' observations; complete only when both are.
+fn merge<T>(mut first: Facts<T>, second: Facts<T>) -> Facts<T> {
+    first.observations.extend(second.observations);
+    if first.completeness.is_complete() {
+        first.completeness = second.completeness;
+    }
+    first
 }
 
 /// Runs `collect` on the document, or reports why there is none.

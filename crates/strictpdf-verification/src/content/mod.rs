@@ -101,6 +101,8 @@ pub(crate) struct ContentFacts {
     pub streams: Facts<ContentStreamFact>,
     pub undefined_operators: Facts<UndefinedOperatorFact>,
     pub inline_images: Facts<InlineImageFact>,
+    /// Notable operand values; merged into the object syntax census.
+    pub syntax: Facts<crate::SyntaxNote>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -142,6 +144,10 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         },
         inline_images: Facts {
             observations: out.inline_images,
+            completeness: completeness.clone(),
+        },
+        syntax: Facts {
+            observations: out.syntax.notes,
             completeness: completeness.clone(),
         },
     }
