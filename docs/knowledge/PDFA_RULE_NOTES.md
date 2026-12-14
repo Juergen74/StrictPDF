@@ -183,7 +183,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.3.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L873) | CMap name is on the predefined list or the model finds an embedded file | `PDCMap`; font program+glyph use | none | – |
 | [R-6.2.11.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L887) | CMap WMode matches its dictionary WMode | `CMapFile`; font program+glyph use | none | – |
 | [R-6.2.11.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L900) | referenced CMap name is on the predefined list | `PDReferencedCMap`; font program+glyph use | none | – |
-| [R-6.2.11.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L914) | font is Type3 or Type0, uses rendering mode 3, or has a font file | `PDFont`; font program+glyph use | partial | Evaluated for fonts used by reached text-showing operators; unsupported/incomplete content remains Indeterminate. |
+| [R-6.2.11.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L914) | font is Type3 or Type0, uses rendering mode 3, or has a font file | `PDFont`; font program+glyph use | full | text shows (Tf/Tr/gs, per content stream) and program parse (#30) |
 | [R-6.2.11.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L926) | glyph uses rendering mode 3, or presence is unknown or true | `Glyph`; font program+glyph use | none | – |
 | [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | full | Type 1 and CFF program charsets (#29) |
 | [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | full | CFF and TrueType program CIDs, CIDSet bits (#29) |
@@ -451,8 +451,19 @@ settled interpretation source. Items with Part 3 effect:
   default) 0 up to numberOfHMetrics. A CIDSet that cannot be decoded fails.
   The PDF/A-1 pass file TWG A008 fails it: its CIDSet lists only CID 0,
   which PDF/A-1's used-glyphs check accepts.
-- Not yet: R-6.2.11.4.1-1 (needs text rendering modes), R-6.2.11.6-2 (the
-  Adobe Glyph List), glyph rules.
+- Text shows (#30): the content scan follows `Tf`, `Tr`, a `gs` whose
+  ExtGState sets `/Font`, and `q`/`Q`, and records each (font, rendering
+  mode) a text-showing operator (`Tj`, `TJ`, `'`, `"`) uses, per content
+  stream. Each stream starts from the initial state: a form XObject,
+  appearance stream or Type 3 glyph does not inherit the state of the
+  content that paints it (veraPDF does), so text there without its own
+  `Tf` is not attributed to a font.
+- R-6.2.11.4.1-1 (#30): every font used for text in a rendering mode
+  other than 3 that is not Type 3 or Type 0 has a program that parses
+  (`containsFontFile`); for a Type 0 font its descendant CIDFont must.
+  Fonts never used for text are not subjects, as in veraPDF. Corpus:
+  all Isartor 6.3.2 and 6.3.4 fail files fail it.
+- Not yet: R-6.2.11.6-2 (the Adobe Glyph List), glyph rules.
 
 ## 5. Supplementary checks (not profile rules)
 
