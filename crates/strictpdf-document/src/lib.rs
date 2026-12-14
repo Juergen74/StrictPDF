@@ -14,8 +14,10 @@ mod deref;
 mod document;
 mod pages;
 mod resolve;
+mod resources;
 mod stream;
 mod trailer;
+mod version;
 mod xref;
 
 pub use attributes::{Attribute, AttributeLookup, BoxValue, Inheritable, PageBox, Rect};
@@ -24,12 +26,22 @@ pub use deref::{Deref, Field, NullCause, ValueRef};
 pub use document::{Document, OpenError, OpenOptions, RevisionPolicy};
 pub use pages::{NodeKind, PageNode, PageTree, PageTreeLimits, PageTreeProblem};
 pub use resolve::{Location, ObjectOrigin, Resolution, ResolvedObject};
+pub use resources::{
+    CategoryEntries, CategoryLookup, CategoryValue, Discriminator, EntryProblem, ObjectKind,
+    ProcSetItem, ResourceCategory, ResourceEntry, Resources, ResourcesError,
+};
 pub use stream::{DeclaredFilter, Decoded, DecodedStream, FilterChain, StreamAccess};
 pub use trailer::{EffectiveTrailer, TrailerEntry, TrailerField};
+pub use version::{
+    CatalogVersion, DeveloperExtension, EffectiveVersion, ExtensionField, Extensions,
+    ExtensionsProblem, PdfVersion,
+};
 pub use xref::{EffectiveEntry, FreeListCheck, FreeListProblem};
 
 #[cfg(test)]
 mod pages_tests;
+#[cfg(test)]
+mod resources_tests;
 #[cfg(test)]
 mod stream_tests;
 #[cfg(test)]

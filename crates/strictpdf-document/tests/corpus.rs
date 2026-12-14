@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 
 use strictpdf_core::{RevisionId, WorkBudget};
 use strictpdf_document::{
-    BoxValue, CatalogType, Decoded, Document, OpenOptions, PageBox, PageTreeLimits, Resolution,
-    RevisionPolicy,
+    AttributeLookup, BoxValue, CatalogType, CategoryEntries, CategoryLookup, Decoded, Document,
+    Extensions, Inheritable, OpenOptions, PageBox, PageTree, PageTreeLimits, Resolution,
+    ResourceCategory, RevisionPolicy,
 };
 use strictpdf_parser::{EntryKind, StructureLimits, build_inventory};
 
@@ -48,6 +49,60 @@ struct Summary {
     streams: BTreeMap<String, usize>,
     trees: BTreeMap<String, usize>,
     pages: usize,
+    resources: BTreeMap<String, usize>,
+}
+
+fn count(map: &mut BTreeMap<String, usize>, key: String) {
+    *map.entry(key).or_default() += 1;
+}
+
+/// Reads every page's resources down to the named entries.
+fn page_resources(document: &Document<'_>, tree: &PageTree, out: &mut BTreeMap<String, usize>) {
+    let mut budget = WorkBudget::unlimited();
+    for page in 0..tree.pages.len() {
+        let attribute =
+            match document.page_attribute(tree, page, Inheritable::Resources, &mut budget) {
+                AttributeLookup::Found(attribute) => attribute,
+                other => {
+                    count(out, format!("page resources {other:?}"));
+                    continue;
+                }
+            };
+        let resources = match document.resources(&attribute.value, attribute.origin) {
+            Ok(resources) => resources,
+            Err(error) => {
+                count(out, format!("page resources {error:?}"));
+                continue;
+            }
+        };
+        for category in ResourceCategory::ALL {
+            let value = match document.resource_category(&resources, category, &mut budget) {
+                CategoryLookup::Present(value) => value,
+                CategoryLookup::Absent | CategoryLookup::Null(_) => continue,
+                other => {
+                    count(out, format!("{category:?} {other:?}"));
+                    continue;
+                }
+            };
+            match document.resource_entries(&value, &mut budget) {
+                CategoryEntries::Named(entries) => {
+                    for entry in entries {
+                        let outcome = match (entry.kind(), entry.problem()) {
+                            (None, _) => "incomplete".to_string(),
+                            (Some(_), None) => "ok".to_string(),
+                            (Some(_), Some(problem)) => format!("{problem:?}"),
+                        };
+                        count(out, format!("{category:?} entry {outcome}"));
+                    }
+                }
+                CategoryEntries::ProcSet(items) => {
+                    let unknown = items.iter().filter(|i| !i.known).count();
+                    count(out, format!("ProcSet with {unknown} unknown"));
+                }
+                other => count(out, format!("{category:?} {other:?}")),
+            }
+        }
+    }
 }
 
 fn run(root: &Path) -> Summary {
@@ -128,11 +183,44 @@ fn run(root: &Path) -> Summary {
                     }
                 }
             }
+            page_resources(&document, &tree, &mut summary.resources);
             let outcome = match document.catalog(&mut budget) {
-                Ok(catalog) => match catalog.kind {
-                    CatalogType::Catalog => "catalog".to_string(),
-                    other => format!("catalog with type {other:?}"),
-                },
+                Ok(catalog) => {
+                    let version = document.version(&catalog, &mut budget);
+                    let effective = version.effective().map_or("unknown".to_string(), |v| {
+                        format!("{}.{}", v.major, v.minor)
+                    });
+                    let source = if version.catalog_is_older() {
+                        "older catalog"
+                    } else if matches!(version.effective(), Some(v) if v != version.header) {
+                        "catalog"
+                    } else {
+                        "header"
+                    };
+                    count(
+                        &mut summary.resources,
+                        format!("version {effective} from {source}"),
+                    );
+                    match document.extensions(&catalog, &mut budget) {
+                        Extensions::Absent => {}
+                        Extensions::Present {
+                            declarations,
+                            problems,
+                        } => count(
+                            &mut summary.resources,
+                            format!(
+                                "extensions: {} declarations, {} problems",
+                                declarations.len(),
+                                problems.len()
+                            ),
+                        ),
+                        other => count(&mut summary.resources, format!("extensions {other:?}")),
+                    }
+                    match catalog.kind {
+                        CatalogType::Catalog => "catalog".to_string(),
+                        other => format!("catalog with type {other:?}"),
+                    }
+                }
                 Err(error) => format!("no catalog: {error:?}"),
             };
             let free_list = document.check_free_list(&mut budget);
@@ -161,6 +249,9 @@ fn run(root: &Path) -> Summary {
         println!("{count:5}  page tree {outcome}");
     }
     println!("{} pages", summary.pages);
+    for (outcome, count) in &summary.resources {
+        println!("{count:5}  {outcome}");
+    }
     for (outcome, count) in &summary.streams {
         println!("{count:5}  stream {outcome}");
     }
