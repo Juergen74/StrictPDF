@@ -6,8 +6,8 @@
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    ContentContext, ContentStreamFact, EvidenceSet, Facts, InlineFilters, InlineFlag,
-    InlineImageFact, Observation, UndefinedOperatorFact,
+    ContentContext, ContentStreamFact, EvidenceSet, Facts, InheritedResourceFact, InlineFilters,
+    InlineFlag, InlineImageFact, Observation, UndefinedOperatorFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -107,6 +107,29 @@ fn undefined_operator_rule() {
             in_compatibility_section,
         };
         assert!(eval(vec![fact], incomplete()).is_failed());
+    }
+}
+
+#[test]
+fn explicit_resources_rule() {
+    let r = rule("R-6.2.2-2");
+    let eval = |facts: Vec<InheritedResourceFact>, completeness| {
+        let mut set = EvidenceSet::default();
+        set.inherited_resources = Some(many(facts, completeness));
+        r.evaluate(&set)
+    };
+    assert_eq!(eval(vec![], Completeness::Complete), RuleOutcome::Passed);
+    assert!(matches!(
+        eval(vec![], incomplete()),
+        RuleOutcome::Indeterminate(_)
+    ));
+    for context in [ContentContext::Page { index: 0 }, ContentContext::Form] {
+        let fact = InheritedResourceFact {
+            context,
+            category: b"Font".to_vec(),
+            name: b"F1".to_vec(),
+        };
+        assert!(eval(vec![fact], Completeness::Complete).is_failed());
     }
 }
 

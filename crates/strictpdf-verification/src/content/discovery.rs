@@ -87,6 +87,12 @@ pub(super) struct Walker<'d, 'a> {
     pub appearances: Vec<(usize, ObjRef)>,
     /// The glyph procedure streams of each Type 3 font.
     pub type3_glyphs: HashMap<FontKey, Vec<ObjRef>>,
+    /// Each page's resources, and whether they are inherited from an
+    /// ancestor in the page tree.
+    pub page_resources: HashMap<usize, (Option<Arc<Scope>>, bool)>,
+    /// The resources each stream other than page content has itself: its
+    /// own `/Resources`, or for a Type 3 glyph without them the font's.
+    pub explicit: HashMap<ObjRef, Option<Arc<Scope>>>,
 }
 
 fn exhausted(e: strictpdf_core::Exhausted) -> IncompleteReason {
@@ -108,6 +114,8 @@ impl<'d, 'a> Walker<'d, 'a> {
             found_keys: HashSet::new(),
             appearances: Vec::new(),
             type3_glyphs: HashMap::new(),
+            page_resources: HashMap::new(),
+            explicit: HashMap::new(),
             problem: None,
         }
     }
@@ -152,12 +160,16 @@ impl<'d, 'a> Walker<'d, 'a> {
             let Some(page) = tree.page(index) else {
                 continue;
             };
+            let mut inherited = false;
             let resources =
                 match document.page_attribute(&tree, index, Inheritable::Resources, budget) {
-                    AttributeLookup::Found(attribute) => document
-                        .resources(&attribute.value, attribute.origin)
-                        .ok()
-                        .map(|r| scope(&r, attribute.value.value().span)),
+                    AttributeLookup::Found(attribute) => {
+                        inherited = attribute.inherited;
+                        document
+                            .resources(&attribute.value, attribute.origin)
+                            .ok()
+                            .map(|r| scope(&r, attribute.value.value().span))
+                    }
                     AttributeLookup::Absent => None,
                     AttributeLookup::Duplicate { .. } => {
                         self.malformed(&page.object.origin, "page Resources given twice");
@@ -169,6 +181,8 @@ impl<'d, 'a> Walker<'d, 'a> {
                     }
                     _ => None,
                 };
+            self.page_resources
+                .insert(index, (resources.clone(), inherited));
             let streams = self.contents(&page.object, budget)?;
             self.queue.push_back(Unit {
                 context: ContentContext::Page { index },
@@ -316,7 +330,13 @@ impl<'d, 'a> Walker<'d, 'a> {
             return Ok(());
         }
         budget.charge(BudgetKind::Work, 1).map_err(exhausted)?;
-        let resources = match self.own_resources(object, budget)? {
+        let own = self.own_resources(object, budget)?;
+        let explicit = match (&own, &context) {
+            (None, ContentContext::Type3Glyph) => inherited.cloned(),
+            _ => own.clone(),
+        };
+        self.explicit.insert(object.origin.id, explicit);
+        let resources = match own {
             Some(own) => Some(own),
             None => inherited.cloned(),
         };
@@ -556,6 +576,14 @@ impl<'d, 'a> Walker<'d, 'a> {
                             Some(resources),
                             budget,
                         )?;
+                        // Without its own /Resources, a glyph has the
+                        // font's, not those the font was found in.
+                        if own.is_none()
+                            && let Some(explicit) = self.explicit.get_mut(&object.origin.id)
+                            && explicit.as_ref().is_some_and(|s| Arc::ptr_eq(s, parent))
+                        {
+                            *explicit = None;
+                        }
                     }
                 }
                 Deref::Incomplete(reason) => self.gap(reason)?,
