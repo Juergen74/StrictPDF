@@ -5,10 +5,13 @@
 mod common;
 
 use common::collect;
+use std::collections::BTreeMap;
 use strictpdf_core::ObjRef;
+
 use strictpdf_verification::{
-    CMapProgram, CidSet, CidToGidMap, Differences, DifferencesItem, FactKind, FontEncoding,
-    FontFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, ReferencedCMap, Width,
+    CMapMappings, CMapProgram, CidRange, CidSet, CidToGidMap, CidWidths, Differences,
+    DifferencesItem, FactKind, FontEncoding, FontFact, FontFileKey, FontKey, FontProgram, FontRole,
+    NameEntry, ReferencedCMap, Width,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -304,9 +307,20 @@ fn type0_fonts_bring_their_descendant() {
          2 begincidrange <0000> <00FF> 65000 <0100> <0101> 10 endcidrange \
          1 begincidchar <01> 500 endcidchar endcmap",
         "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /FontDescriptor << /Flags 32 >> \
-         /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>",
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
+         /W [1 [500 600] 10 20 700 30 /Bad 40 41 42] /DW 900 >>",
     ]);
     assert_eq!(found.len(), 2);
+    // As in veraPDF, an item after a first CID that is neither a last CID
+    // nor an array is skipped with that CID.
+    assert_eq!(
+        found[1].cid_widths,
+        Some(CidWidths {
+            singles: BTreeMap::from([(1, Width(500.0)), (2, Width(600.0))]),
+            ranges: vec![(10, 20, Width(700.0)), (40, 41, Width(42.0))],
+        })
+    );
+    assert_eq!(found[1].default_cid_width, Some(Width(900.0)));
     assert_eq!(
         found[0].encoding,
         FontEncoding::Stream {
@@ -322,6 +336,29 @@ fn type0_fonts_bring_their_descendant() {
                 wmode: Some(1),
                 usecmap: vec![b"UniJIS-UCS2-H".to_vec()],
                 max_cid: 65_255,
+                // Mappings defined later are looked up first.
+                mappings: Box::new(CMapMappings {
+                    codespaces: vec![(vec![0], vec![0xFF])],
+                    cids: vec![
+                        CidRange {
+                            first: 1,
+                            last: 1,
+                            cid: 500
+                        },
+                        CidRange {
+                            first: 0x100,
+                            last: 0x101,
+                            cid: 10
+                        },
+                        CidRange {
+                            first: 0,
+                            last: 0xFF,
+                            cid: 65_000
+                        },
+                    ],
+                    notdefs: Vec::new(),
+                    unknown_usecmap: true,
+                }),
             },
         }
     );

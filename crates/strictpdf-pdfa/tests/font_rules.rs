@@ -53,6 +53,8 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
         cid_system_info: None,
         cid_to_gid_map: CidToGidMap::Absent,
         char_procs: None,
+        cid_widths: None,
+        default_cid_width: None,
     }
 }
 
@@ -70,6 +72,7 @@ fn cmap_stream(cmap_name: &str, cid_system_info: Option<CidSystemInfo>) -> FontE
             wmode: None,
             usecmap: Vec::new(),
             max_cid: 0,
+            mappings: Box::default(),
         },
     }
 }
@@ -285,11 +288,13 @@ fn embedded_cmap_programs() {
         wmode,
         usecmap: usecmap.into_iter().map(|n| n.as_bytes().to_vec()).collect(),
         max_cid: 0,
+        mappings: Box::default(),
     };
     let cids = |max_cid| CMapProgram::Read {
         wmode: None,
         usecmap: Vec::new(),
         max_cid,
+        mappings: Box::default(),
     };
     let limit = "R-6.1.13-10";
     assert_eq!(

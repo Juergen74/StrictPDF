@@ -230,9 +230,10 @@ fn top(data: &[u8]) -> Result<Top, Problem> {
 }
 
 /// The Private DICT entries widths need.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Private<'a> {
-    subrs: Vec<&'a [u8]>,
+    /// The local subroutines, when the DICT has `Subrs`.
+    subrs: Option<Vec<&'a [u8]>>,
     default_width: f32,
     nominal_width: f32,
 }
@@ -250,7 +251,7 @@ fn private(data: &[u8], size: usize, at: usize) -> Result<Private<'_>, Problem> 
         match operator {
             19 => {
                 let subrs = at.checked_add(offset(value.integer())?).ok_or(TRUNCATED)?;
-                private.subrs = index(data, subrs)?.0;
+                private.subrs = Some(index(data, subrs)?.0);
             }
             20 => private.default_width = value.real(),
             21 => private.nominal_width = value.real(),
@@ -272,43 +273,65 @@ fn bias(count: usize) -> i64 {
 /// veraPDF's default CFF FontMatrix.
 const DEFAULT_FONT_MATRIX: [f32; 6] = [0.001, 0.0, 0.0, 0.001, 0.0, 0.0];
 
-/// The advance width of each charstring (veraPDF's `CharStringsWidths`):
-/// the charstring's width plus nominalWidthX, else defaultWidthX, scaled
-/// by a FontMatrix other than the default. A charstring that cannot be
-/// read has width -1 before nominalWidthX is added.
+/// The advance width of each charstring (veraPDF's `CharStringsWidths`).
 fn widths(
     char_strings: &[&[u8]],
     private: &Private<'_>,
     globals: &[&[u8]],
     font_matrix: Option<[f32; 6]>,
 ) -> Vec<Width> {
-    let local_bias = if private.subrs.is_empty() {
-        0
-    } else {
-        bias(private.subrs.len())
-    };
+    char_strings
+        .iter()
+        .map(|code| charstring_width(code, private, globals, font_matrix))
+        .collect()
+}
+
+/// A charstring's width plus nominalWidthX, else defaultWidthX, scaled
+/// by a FontMatrix other than the default. A charstring that cannot be
+/// read has width -1 before nominalWidthX is added.
+fn charstring_width(
+    code: &[u8],
+    private: &Private<'_>,
+    globals: &[&[u8]],
+    font_matrix: Option<[f32; 6]>,
+) -> Width {
+    let local = private.subrs.as_deref().unwrap_or_default();
     let subrs = Subrs {
-        local: &private.subrs,
-        local_bias,
+        local,
+        local_bias: if private.subrs.is_some() {
+            bias(local.len())
+        } else {
+            0
+        },
         global: globals,
         global_bias: bias(globals.len()),
     };
     let matrix = font_matrix.unwrap_or(DEFAULT_FONT_MATRIX);
-    char_strings
-        .iter()
-        .map(|code| {
-            let mut width = match type2_width(code, &subrs) {
-                Ok(Some(w)) => w + private.nominal_width,
-                Ok(None) => private.default_width,
-                Err(()) => -1.0 + private.nominal_width,
-            };
-            #[allow(clippy::float_cmp)]
-            if matrix != DEFAULT_FONT_MATRIX {
-                width *= matrix[0] * 1000.0;
-            }
-            Width(f64::from(width))
-        })
-        .collect()
+    let mut width = match type2_width(code, &subrs) {
+        Ok(Some(w)) => w + private.nominal_width,
+        Ok(None) => private.default_width,
+        Err(()) => -1.0 + private.nominal_width,
+    };
+    #[allow(clippy::float_cmp)]
+    if matrix != DEFAULT_FONT_MATRIX {
+        width *= matrix[0] * 1000.0;
+    }
+    Width(f64::from(width))
+}
+
+/// veraPDF's product of the Top DICT and a Font DICT FontMatrix.
+fn font_matrix(top: Option<[f32; 6]>, font: Option<[f32; 6]>) -> Option<[f32; 6]> {
+    match (top, font) {
+        (Some(a), Some(b)) => Some([
+            a[0] * b[0] + a[1] * b[2],
+            a[0] * b[1] + a[1] * b[3],
+            a[2] * b[0] + a[3] * b[2],
+            a[2] * b[1] + a[3] * b[3],
+            a[4] * b[0] + a[5] * b[2] + b[4],
+            a[4] * b[1] + a[5] * b[3] + b[5],
+        ]),
+        (a, b) => a.or(b),
+    }
 }
 
 struct Subrs<'a> {
@@ -420,11 +443,12 @@ pub(crate) fn read(data: &[u8]) -> Result<CffFacts, Problem> {
     let (char_strings, _) = index(data, top.char_strings)?;
     let glyphs = char_strings.len();
     if top.ros {
+        let (charset, widths) = cid_font(data, &top, &char_strings, &globals)?;
         return Ok(CffFacts {
             glyphs: u32::try_from(glyphs).unwrap_or(u32::MAX),
-            charset: cid_font(data, &top, glyphs)?,
+            charset,
             encoding: None,
-            widths: None,
+            widths,
         });
     }
     let private = match top.private {
@@ -575,37 +599,75 @@ fn ranges(
     Ok(true)
 }
 
-/// The CIDs of a CID-keyed font, after reading FDSelect and the Font
-/// DICTs for their errors.
-fn cid_font(data: &[u8], top: &Top, glyphs: usize) -> Result<CffCharset, Problem> {
+/// The CIDs of a CID-keyed font and, for Type 2 charstrings and a known
+/// charset format, the width of each GID through FDSelect and the Font
+/// DICTs. As in veraPDF, a Font DICT without `Private`, or a Private DICT
+/// without `Subrs`, keeps those of the Font DICT before it.
+fn cid_font(
+    data: &[u8],
+    top: &Top,
+    char_strings: &[&[u8]],
+    globals: &[&[u8]],
+) -> Result<(CffCharset, Option<Vec<Width>>), Problem> {
+    let glyphs = char_strings.len();
     let mut cids = BTreeMap::new();
     cids.insert(0u32, 0u32);
     let mut gid = 0u32;
     // An unknown format leaves the default charset (only CID 0).
-    ranges(data, top.charset, glyphs, true, &mut |cid| {
+    let known = ranges(data, top.charset, glyphs, true, &mut |cid| {
         gid += 1;
         cids.insert(u32::from(cid), gid);
     })?;
+    let mut fd_select = vec![0u8; glyphs];
     match card8(data, top.fd_select)? {
         0 => {
-            if glyphs > 0 {
-                card8(data, top.fd_select + glyphs)?;
+            for (gid, fd) in fd_select.iter_mut().enumerate() {
+                *fd = card8(data, top.fd_select + 1 + gid)?;
             }
         }
         3 => {
             let n = usize::from(card16(data, top.fd_select + 1)?);
-            card16(data, top.fd_select + 3 + 3 * n)?;
+            let mut first = usize::from(card16(data, top.fd_select + 3)?);
+            for i in 0..n {
+                let at = top.fd_select + 5 + 3 * i;
+                let fd = card8(data, at)?;
+                let after = usize::from(card16(data, at + 1)?);
+                for slot in fd_select.iter_mut().take(after).skip(first) {
+                    *slot = fd;
+                }
+                first = after;
+            }
         }
         _ => return Err("the CFF FDSelect format is unknown"),
     }
     let (font_dicts, _) = index(data, top.fd_array)?;
+    let mut fds = Vec::with_capacity(font_dicts.len());
+    let mut location = None;
+    let mut subrs = None;
     for font_dict in font_dicts {
         let fd = self::top(font_dict)?;
-        if let Some((size, at)) = fd.private {
-            private(data, size, at)?;
+        location = fd.private.or(location);
+        let mut private = match location {
+            Some((size, at)) => private(data, size, at)?,
+            None => Private::default(),
+        };
+        if private.subrs.is_none() {
+            private.subrs.clone_from(&subrs);
         }
+        subrs.clone_from(&private.subrs);
+        fds.push((private, font_matrix(top.font_matrix, fd.font_matrix)));
     }
-    Ok(CffCharset::Cids(cids.into_iter().collect()))
+    let widths = (known && top.charstring_type == 2).then(|| {
+        char_strings
+            .iter()
+            .zip(&fd_select)
+            .map(|(code, &fd)| match fds.get(usize::from(fd)) {
+                Some((private, matrix)) => charstring_width(code, private, globals, *matrix),
+                None => Width(-1.0),
+            })
+            .collect()
+    });
+    Ok((CffCharset::Cids(cids.into_iter().collect()), widths))
 }
 
 #[cfg(test)]
@@ -726,7 +788,7 @@ mod tests {
     #[test]
     fn font_matrices_scale_widths() {
         let subrs = Private {
-            subrs: Vec::new(),
+            subrs: None,
             default_width: 1000.0,
             nominal_width: 0.0,
         };
