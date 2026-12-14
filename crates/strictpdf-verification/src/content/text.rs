@@ -8,11 +8,11 @@
 //! not inherit the state of the content that paints it, as it would when
 //! rendered.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use strictpdf_core::{IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::{CategoryLookup, Deref, Document, Field, ResourceCategory};
-use strictpdf_parser::Value;
+use strictpdf_parser::{Value, ValueKind};
 
 use super::ContentContext;
 use super::discovery::Scope;
@@ -28,6 +28,9 @@ pub struct TextShowFact {
     pub font: FontKey,
     /// The text rendering mode (`Tr`), 0 unless set.
     pub rendering_mode: i64,
+    /// The distinct strings shown, as bytes (the font's encoding splits
+    /// them into character codes).
+    pub strings: BTreeSet<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -46,7 +49,8 @@ pub(super) struct TextTracker<'u, 'd, 'a> {
     saved: Vec<State>,
     /// Fonts by resource name, as read.
     fonts: HashMap<Vec<u8>, Option<FontKey>>,
-    seen: HashSet<(FontKey, i64)>,
+    /// The index in the output of each (font, mode) fact.
+    seen: HashMap<(FontKey, i64), usize>,
 }
 
 impl<'u, 'd, 'a> TextTracker<'u, 'd, 'a> {
@@ -62,7 +66,7 @@ impl<'u, 'd, 'a> TextTracker<'u, 'd, 'a> {
             state: State::default(),
             saved: Vec::new(),
             fonts: HashMap::new(),
-            seen: HashSet::new(),
+            seen: HashMap::new(),
         }
     }
 
@@ -106,17 +110,36 @@ impl<'u, 'd, 'a> TextTracker<'u, 'd, 'a> {
                 }
             }
             b"Tj" | b"TJ" | b"'" | b"\"" => {
-                if let Some(font) = &self.state.font
-                    && self.seen.insert((font.clone(), self.state.mode))
-                {
-                    out.push(Observation {
-                        fact: TextShowFact {
-                            context: self.context.clone(),
-                            font: font.clone(),
-                            rendering_mode: self.state.mode,
-                        },
-                        provenance: at,
-                    });
+                if let Some(font) = &self.state.font {
+                    let index = *self
+                        .seen
+                        .entry((font.clone(), self.state.mode))
+                        .or_insert_with(|| {
+                            out.push(Observation {
+                                fact: TextShowFact {
+                                    context: self.context.clone(),
+                                    font: font.clone(),
+                                    rendering_mode: self.state.mode,
+                                    strings: BTreeSet::new(),
+                                },
+                                provenance: at,
+                            });
+                            out.len() - 1
+                        });
+                    let strings = &mut out[index].fact.strings;
+                    match operands.last().map(|v| &v.kind) {
+                        Some(ValueKind::String(s)) => {
+                            strings.insert(s.bytes.clone());
+                        }
+                        Some(ValueKind::Array(items)) if operator == b"TJ" => {
+                            for item in items {
+                                if let ValueKind::String(s) = &item.kind {
+                                    strings.insert(s.bytes.clone());
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
             _ => {}

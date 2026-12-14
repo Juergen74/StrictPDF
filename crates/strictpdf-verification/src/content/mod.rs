@@ -19,9 +19,11 @@ mod cff;
 mod cff_predefined;
 pub(crate) mod colour;
 mod discovery;
+mod encodings;
 pub(crate) mod fonts;
 pub(crate) mod glyph_list;
 mod glyph_list_names;
+pub(crate) mod glyphs;
 pub(crate) mod graphics;
 pub(crate) mod inherited;
 mod inline;
@@ -129,6 +131,7 @@ pub(crate) struct ContentFacts {
     pub page_transparency: Facts<transparency::PageTransparencyFact>,
     pub cmyk_overprint: Facts<overprint::CmykOverprintFact>,
     pub inherited_resources: Facts<inherited::InheritedResourceFact>,
+    pub glyphs: Facts<glyphs::GlyphFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -219,6 +222,18 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
         _ => completeness.clone(),
     };
+    let fonts = Facts {
+        observations: fonts.fonts,
+        completeness: fonts_completeness,
+    };
+    let text_shows = Facts {
+        observations: out.text_shows,
+        completeness: match out.text_gap {
+            Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
+            _ => completeness.clone(),
+        },
+    };
+    let glyphs = glyphs::collect(&fonts, &text_shows);
     let facts = |observations: Vec<Observation<_>>| Facts {
         observations,
         completeness: completeness.clone(),
@@ -257,19 +272,11 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
             observations: out.intents,
             completeness: graphics_completeness,
         },
-        fonts: Facts {
-            observations: fonts.fonts,
-            completeness: fonts_completeness,
-        },
+        fonts,
         page_transparency,
         cmyk_overprint,
         inherited_resources,
-        text_shows: Facts {
-            observations: out.text_shows,
-            completeness: match out.text_gap {
-                Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
-                _ => completeness.clone(),
-            },
-        },
+        glyphs,
+        text_shows,
     }
 }

@@ -8,8 +8,8 @@ use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
     CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, ContentContext,
     Differences, DifferencesItem, EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact,
-    FontFileFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, Observation,
-    ReferencedCMap, SfntFacts, TextShowFact, Type1Facts,
+    FontFileFact, FontFileKey, FontKey, FontProgram, FontRole, GlyphFact, NameEntry, Observation,
+    ReferencedCMap, SfntFacts, TextShowFact, Type1Facts, Width,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -33,7 +33,7 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
         base_font: name(base_font),
         first_char: Some(32),
         last_char: Some(34),
-        widths: Some(3),
+        widths: Some(vec![None; 3]),
         encoding: FontEncoding::Absent,
         descriptor: Some(FontDescriptorFact {
             flags: Some(32),
@@ -48,9 +48,11 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
             program: FontProgram::None,
             char_set: None,
             cid_set: CidSet::Absent,
+            missing_width: None,
         }),
         cid_system_info: None,
         cid_to_gid_map: CidToGidMap::Absent,
+        char_procs: None,
     }
 }
 
@@ -106,6 +108,7 @@ fn evaluate_with(id: &str, fonts: Vec<FontFact>, shows: &[(u32, i64)]) -> RuleOu
                 context: ContentContext::Page { index: 0 },
                 font: FontKey::Object(ObjRef { num, generation: 0 }),
                 rendering_mode,
+                strings: std::collections::BTreeSet::new(),
             })
             .collect(),
     ));
@@ -162,7 +165,7 @@ fn dictionary_problems_fail() {
     f.last_char = None;
     assert!(failed(&evaluate("R-6.2.11.2-5", vec![f])));
     let mut f = font("TrueType", "Arial");
-    f.widths = Some(2);
+    f.widths = Some(vec![None; 2]);
     assert!(failed(&evaluate("R-6.2.11.2-6", vec![f])));
     let mut f = font("Type1", "X");
     f.descriptor.as_mut().unwrap().font_file = Some(FontFileFact {
@@ -347,6 +350,10 @@ fn sfnt(cmaps: &[(u16, u16)]) -> FontProgram {
         cmaps: cmaps.to_vec(),
         num_glyphs: Some(3),
         h_metrics: 3,
+        units_per_em: 1000,
+        advances: vec![500; 3],
+        subtables: Vec::new(),
+        post_names: None,
     })
 }
 
@@ -685,4 +692,82 @@ fn fonts_used_for_visible_text_are_embedded() {
         evaluate_with(id, vec![unread], &[(10, 0)]),
         RuleOutcome::Indeterminate(_)
     ));
+}
+
+fn glyph(
+    code: u32,
+    mode: i64,
+    present: Option<bool>,
+    widths: Option<(f64, f64)>,
+    name: &str,
+) -> GlyphFact {
+    GlyphFact {
+        font: FontKey::Object(ObjRef {
+            num: 5,
+            generation: 0,
+        }),
+        code,
+        rendering_mode: mode,
+        present,
+        width_dictionary: widths.map(|(d, _)| Width(d)),
+        width_program: widths.map(|(_, p)| Width(p)),
+        name: (!name.is_empty()).then(|| name.as_bytes().to_vec()),
+    }
+}
+
+fn evaluate_glyphs(id: &str, glyphs: Vec<GlyphFact>) -> RuleOutcome {
+    let rule = Profile::pdfa3b()
+        .rules()
+        .iter()
+        .find(|rule| rule.id().0 == id)
+        .unwrap();
+    let mut set = EvidenceSet::default();
+    set.glyphs = Some(observed(glyphs));
+    rule.evaluate(&set)
+}
+
+#[test]
+fn glyph_rules() {
+    let fine = glyph(65, 0, Some(true), Some((500.0, 500.4)), "A");
+    for id in ["R-6.2.11.4.1-2", "R-6.2.11.5-1", "R-6.2.11.8-1"] {
+        assert_eq!(
+            evaluate_glyphs(id, vec![fine.clone()]),
+            RuleOutcome::Passed,
+            "{id}"
+        );
+        assert_eq!(
+            evaluate_glyphs(id, vec![]),
+            RuleOutcome::NotApplicable,
+            "{id}"
+        );
+    }
+    // Missing glyphs and width mismatches count outside rendering mode 3.
+    let missing = glyph(66, 0, Some(false), Some((500.0, 502.0)), "B");
+    assert!(failed(&evaluate_glyphs(
+        "R-6.2.11.4.1-2",
+        vec![missing.clone()]
+    )));
+    assert!(failed(&evaluate_glyphs("R-6.2.11.5-1", vec![missing])));
+    let invisible = glyph(66, 3, Some(false), Some((500.0, 502.0)), "B");
+    assert_eq!(
+        evaluate_glyphs("R-6.2.11.4.1-2", vec![invisible.clone()]),
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        evaluate_glyphs("R-6.2.11.5-1", vec![invisible]),
+        RuleOutcome::Passed
+    );
+    // Unknown presence or widths pass.
+    let unknown = glyph(67, 0, None, None, "");
+    assert_eq!(
+        evaluate_glyphs("R-6.2.11.4.1-2", vec![unknown.clone()]),
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        evaluate_glyphs("R-6.2.11.5-1", vec![unknown]),
+        RuleOutcome::Passed
+    );
+    // .notdef fails in every rendering mode.
+    let notdef = glyph(0, 3, None, None, ".notdef");
+    assert!(failed(&evaluate_glyphs("R-6.2.11.8-1", vec![notdef])));
 }
