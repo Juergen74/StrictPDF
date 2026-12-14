@@ -8,11 +8,16 @@
 //! See `docs/ARCHITECTURE.md` section 4.5.
 
 mod evidence;
-mod file_id;
-mod header;
 mod metadata;
+mod physical;
 
 pub use evidence::{EvidenceRequest, EvidenceSet, FactKind, Facts, Observation, Verifier};
-pub use file_id::{FileId, FileIdFact};
-pub use header::HeaderFact;
 pub use metadata::CatalogMetadataFact;
+pub use physical::Eol;
+pub use physical::census::ObjectCountFact;
+pub use physical::file_end::FileEndFact;
+pub use physical::file_id::{FileId, FileIdFact};
+pub use physical::framing::{Gap, ObjectFramingFact};
+pub use physical::header::{HeaderCommentFact, HeaderFact};
+pub use physical::history::{EncryptionFact, PermanentIdChange};
+pub use physical::xref::XrefKeywordFact;

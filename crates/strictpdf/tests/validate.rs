@@ -26,16 +26,27 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
         outcomes(&report),
         [
             ("R-6.1.2-1", RuleOutcomeKind::Passed),
+            ("R-6.1.2-2", RuleOutcomeKind::Passed),
             ("R-6.1.3-1", RuleOutcomeKind::Passed),
+            ("R-6.1.3-2", RuleOutcomeKind::Passed),
+            ("R-6.1.3-3", RuleOutcomeKind::Passed),
+            ("R-6.1.4-2", RuleOutcomeKind::Passed),
+            ("R-6.1.9-1", RuleOutcomeKind::Passed),
+            ("R-6.1.13-7", RuleOutcomeKind::Passed),
             ("R-6.6.2.1-1", RuleOutcomeKind::Passed),
+            (
+                "ISO-32000-1:2008/14.4/permanent-file-identifier",
+                RuleOutcomeKind::Passed
+            ),
         ]
     );
-    // Three of 146 rules are implemented: compliance cannot be claimed.
+    // Only part of the 146 rules are implemented: compliance cannot be
+    // claimed. The supplementary check is not counted as a profile rule.
     assert_eq!(report.status, ValidationStatus::Indeterminate);
     assert!(report.findings.is_empty());
-    assert_eq!(report.coverage.implemented, 3);
+    assert_eq!(report.coverage.implemented, 9);
     assert_eq!(report.coverage.total_rules, 146);
-    assert_eq!(report.coverage.passed, 3);
+    assert_eq!(report.coverage.passed, 10);
 }
 
 #[test]
@@ -58,16 +69,15 @@ fn an_unparsable_body_keeps_the_header_verdict_and_nothing_else() {
     pdf.bytes[..8].copy_from_slice(b"%PDF-2.0");
     pdf.raw(b"trailing junk");
     let report = validate_pdfa3b(&pdf.bytes);
-    assert_eq!(
-        outcomes(&report),
-        [
-            ("R-6.1.2-1", RuleOutcomeKind::Failed),
-            ("R-6.1.3-1", RuleOutcomeKind::Indeterminate),
-            ("R-6.6.2.1-1", RuleOutcomeKind::Indeterminate),
-        ]
-    );
+    let outcomes = outcomes(&report);
+    assert_eq!(outcomes[0], ("R-6.1.2-1", RuleOutcomeKind::Failed));
+    // The header comment is read from the bytes alone too.
+    assert_eq!(outcomes[1], ("R-6.1.2-2", RuleOutcomeKind::Passed));
+    for (rule, outcome) in &outcomes[2..] {
+        assert_eq!(*outcome, RuleOutcomeKind::Indeterminate, "{rule}");
+    }
     assert_eq!(report.status, ValidationStatus::NonCompliant);
-    assert!(report.rules[1].reason.is_some());
+    assert!(report.rules[2].reason.is_some());
 }
 
 #[test]
@@ -76,7 +86,8 @@ fn exhausted_budget_is_indeterminate_never_a_pass() {
     let report = Validator::pdfa3b()
         .with_limits(Limits::default().with_work(2))
         .validate(&pdf.bytes);
-    assert_eq!(report.rules[2].outcome, RuleOutcomeKind::Indeterminate);
+    let metadata = report.rules.iter().find(|r| r.rule_id == "R-6.6.2.1-1");
+    assert_eq!(metadata.unwrap().outcome, RuleOutcomeKind::Indeterminate);
     assert_eq!(report.status, ValidationStatus::Indeterminate);
 }
 

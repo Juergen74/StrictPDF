@@ -2,11 +2,63 @@
 
 pub(crate) mod file_structure;
 pub(crate) mod metadata;
+pub(crate) mod objects;
+pub(crate) mod supplementary;
 
-use strictpdf_core::IncompleteReason;
+use strictpdf_core::{Completeness, IncompleteReason};
 use strictpdf_verification::Facts;
 
-use crate::RuleOutcome;
+use crate::{RuleOutcome, Violation};
+
+/// Checks every observation of a fact family.
+///
+/// - Any observation `check` objects to: `Failed`, even when the family is
+///   incomplete (a confirmed violation survives, DESIGN_RATIONALE §1.4);
+/// - otherwise an incomplete family: `Indeterminate`;
+/// - otherwise no observation at all: `NotApplicable` (the subject does
+///   not occur);
+/// - otherwise `Passed`.
+pub(crate) fn each<T>(
+    facts: Option<&Facts<T>>,
+    check: impl Fn(&T) -> Option<String>,
+) -> RuleOutcome {
+    let Some(facts) = facts else {
+        return RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+            feature: "evidence was not collected",
+        });
+    };
+    let violations: Vec<Violation> = facts
+        .observations
+        .iter()
+        .filter_map(|o| check(&o.fact).map(|message| Violation::new(message, o.provenance)))
+        .collect();
+    if !violations.is_empty() {
+        return RuleOutcome::Failed(violations);
+    }
+    match &facts.completeness {
+        Completeness::Complete if facts.observations.is_empty() => RuleOutcome::NotApplicable,
+        Completeness::Complete => RuleOutcome::Passed,
+        Completeness::Incomplete(reason) => RuleOutcome::Indeterminate(reason.clone()),
+        _ => RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+            feature: "unknown completeness",
+        }),
+    }
+}
+
+/// Like [`each`], for families that always have exactly one observation
+/// when complete: an empty complete family is `Indeterminate`, not
+/// `NotApplicable`.
+pub(crate) fn single<T>(
+    facts: Option<&Facts<T>>,
+    check: impl Fn(&T) -> Option<String>,
+) -> RuleOutcome {
+    match each(facts, check) {
+        RuleOutcome::NotApplicable => RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+            feature: "no observation for a single-fact rule",
+        }),
+        outcome => outcome,
+    }
+}
 
 /// The facts of a kind, or the outcome to return when they are missing or
 /// incomplete. A requested fact family is always present; `None` would be

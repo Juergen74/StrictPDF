@@ -75,5 +75,11 @@ pub trait Rule: Sync {
     fn description(&self) -> &'static str;
     /// The facts the rule needs. Only these are collected.
     fn requires(&self) -> EvidenceRequest;
+    /// True for checks outside the normative profile (ids starting with
+    /// `ISO-`). They are evaluated, but do not count towards
+    /// [`Profile::total_rules`](crate::Profile).
+    fn supplementary(&self) -> bool {
+        false
+    }
     fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome;
 }

@@ -222,8 +222,13 @@ object streams, held against the retained budget.
 
 ## 6. strictpdf-verification
 
-Implemented so far (PR #9): `FileHeader`, `FileIdentifier` and
-`CatalogMetadata` facts. `Verifier::new(input, document)` takes the
+Implemented so far: `FileHeader`, `FileIdentifier` and
+`CatalogMetadata` facts (PR #9); physical and history facts `HeaderComment`,
+`FileEnd`, `XrefKeywords`, `ObjectFraming`, `ObjectCount`, `Encryption` and
+`FileIdHistory` (PR #13). Facts about the file as a whole (every revision's
+xref tables and objects) are read from the parser's inventory; facts about
+the document use the selected revision, and history facts open earlier
+revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the
 document as a `Result`, so facts from bytes alone (the header) are still
 collected when the parser could not account for the whole file.
 

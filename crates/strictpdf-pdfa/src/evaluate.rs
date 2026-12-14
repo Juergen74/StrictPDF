@@ -20,6 +20,8 @@ pub struct RuleResult {
     pub id: RuleId,
     pub clause: Clause,
     pub description: &'static str,
+    /// A check outside the normative profile.
+    pub supplementary: bool,
     pub outcome: RuleOutcome,
 }
 
@@ -73,6 +75,7 @@ pub fn evaluate(
             id: rule.id(),
             clause: rule.clause(),
             description: rule.description(),
+            supplementary: rule.supplementary(),
             outcome: rule.evaluate(&evidence),
         })
         .collect();
