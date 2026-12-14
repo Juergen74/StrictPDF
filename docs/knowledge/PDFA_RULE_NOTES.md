@@ -304,6 +304,13 @@ settled interpretation source. Items with Part 3 effect:
   resource dictionary that content discovery reaches, not only those a `Do` or
   `gs` invokes. That is a superset of veraPDF's objects; an unused resource can
   therefore fail a rule. No corpus file changed outcome because of it.
+- Content that nothing runs (#46): discovery still scans every Form, pattern
+  and glyph stream a resource dictionary names, but undefined operators
+  (R-6.2.2-1) and colour use (R-6.2.4.2-1, R-6.2.4.3-2..4, R-6.2.4.4-1/2)
+  count only in streams reached from page content and annotation
+  appearances through `Do`, pattern colour, Type 3 text and soft masks
+  (`content::reached`; TN0010 A010, as veraPDF). Without it the veraPDF
+  pass files 6-2-2-t01-pass-a and 6-2-4-3-t02-pass-b failed.
 - Image `/Mask` and `/SMask` streams are facts with a role. R-6.2.8-4 checks
   only the XObject role (veraPDF exempts masks); R-6.2.8-5 checks only the
   Mask role (`PDMaskImage`).

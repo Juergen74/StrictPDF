@@ -93,6 +93,26 @@ fn colour_operators_use_device_spaces_once_per_stream() {
 }
 
 #[test]
+fn forms_nothing_paints_use_no_colour() {
+    // Form 5 sits in the page's resources, but the page never paints it
+    // (TN0010 A010; veraPDF 6-2-4-3-t02-pass-b).
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /XObject << /X0 5 0 R >> >>",
+        vec![
+            O::S("", b"0 g".to_vec()),
+            O::S(
+                "/Type /XObject /Subtype /Form /BBox [0 0 1 1]",
+                b"0 0 0 1 k".to_vec(),
+            ),
+        ],
+    );
+    assert_eq!(
+        uses(&bytes),
+        vec![(device(DeviceFamily::Gray), ColourSource::ColourOperator)]
+    );
+}
+
+#[test]
 fn default_colour_spaces_replace_device_spaces() {
     let bytes = file(
         "/Contents 4 0 R /Resources << /ColorSpace << /DefaultRGB [/ICCBased 5 0 R] >> >>",
