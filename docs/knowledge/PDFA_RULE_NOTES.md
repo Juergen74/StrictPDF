@@ -159,11 +159,11 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L563) | image Alternates is absent | `PDXImage`; image/JPX | partial | Failure-only evaluation scans verified selected-effective indexed streams, identifies image dictionaries from a unique direct `/Subtype /Image` and optional unique direct `/Type /XObject`, then reports any top-level decoded `/Alternates` key regardless of value. |
 | [R-6.2.8-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L573) | image OPI is absent | `PDXImage`; image/JPX | partial | Uses the same verified selected-effective indexed-stream and direct image-identification evidence as `R-6.2.8-1`. |
 | [R-6.2.8-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L583) | image Interpolate is false | `PDXImage`; image/JPX | partial | Failure-only evaluation reports a direct true or non-Boolean value, or a supported once-resolved indirect true, non-Boolean, or stream target. Findings point to the original direct value or declaring reference span … |
-| [R-6.2.8.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L621) | JPEG 2000 has one, three or four colour channels | `JPEG2000`; image/JPX | partial | Failure-only evaluation accepts a unique direct `/JPXDecode` filter with no preceding filter and null/absent `/DecodeParms`, then parses a contiguous JPX box stream with `jpxb` compatibility, one codestream, at most one codestream header and one layer header, … |
-| [R-6.2.8.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L633) | JPEG 2000 has an overriding colour space or satisfies the profile's colour-specification count alternatives | `JPEG2000`; image/JPX | none | – |
-| [R-6.2.8.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L645) | JPEG 2000 has an overriding colour space or method 1, 2 or 3 | `JPEG2000`; image/JPX | none | – |
-| [R-6.2.8.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L657) | JPEG 2000 has an overriding colour space, no enum colour space, or enum value other than 19 | `JPEG2000`; image/JPX | none | – |
-| [R-6.2.8.3-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L667) | JPEG 2000 has no bpcc box and bit depth is 1 through 38 | `JPEG2000`; image/JPX | none | – |
+| [R-6.2.8.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L621) | JPEG 2000 has one, three or four colour channels | `JPEG2000`; image/JPX | full | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
+| [R-6.2.8.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L633) | JPEG 2000 has an overriding colour space or satisfies the profile's colour-specification count alternatives | `JPEG2000`; image/JPX | full | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
+| [R-6.2.8.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L645) | JPEG 2000 has an overriding colour space or method 1, 2 or 3 | `JPEG2000`; image/JPX | full | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
+| [R-6.2.8.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L657) | JPEG 2000 has an overriding colour space, no enum colour space, or enum value other than 19 | `JPEG2000`; image/JPX | full | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
+| [R-6.2.8.3-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L667) | JPEG 2000 has no bpcc box and bit depth is 1 through 38 | `JPEG2000`; image/JPX | full | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
 | [R-6.2.8-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L593) | image is a mask, has no bit depth, or has depth 1, 2, 4, 8 or 16 | `PDXImage`; image/JPX | partial | Applies ISO 32000-1:2008 §8.9.5.1 Table 89 through ISO 19005-3:2012 §5.1. |
 | [R-6.2.8-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L607) | mask bit depth is absent or 1 | `PDMaskImage`; image/JPX | partial | Applies ISO 32000-1:2008 §8.9.5.1 Table 89 through ISO 19005-3:2012 §5.1. |
 | [R-6.2.9-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L680) | Form excludes PS Subtype2, PS entry and OPI | `PDXForm`; content+resources | none | – |
@@ -319,6 +319,22 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### JPEG 2000 in the rewrite (#35)
+
+- Every image (XObject, Mask, SMask) whose filters include `/JPXDecode`
+  carries a `JpxHeader`, read as veraPDF's `JPEG2000.fromStream`: the JP2
+  signature box, then `ihdr` (NC; BPC read as a signed byte plus one, so
+  255 "varying" gives 0), `bpcc` presence and every `colr` box (METH,
+  APPROX, EnumCS) of the `jp2h` super box. The chosen colour
+  specification is the first with APPROX 1, or the only one; without a
+  signature every value keeps veraPDF's default (0 channels, depth 0).
+- Only data whose single filter is `/JPXDecode` is read. Other filters
+  before it, an encrypted document or external data leave the rules
+  Indeterminate.
+- R-6.2.8.3-2..4 pass when the image has a non-null `/ColorSpace`
+  (`hasColorSpace`); -1 and -5 always apply.
+- Corpus: no file in the 312-file set has JPEG 2000 images.
 
 ### Limits in the rewrite (#34)
 

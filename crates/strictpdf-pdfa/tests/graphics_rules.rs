@@ -7,7 +7,7 @@ use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenanc
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
     EvidenceSet, ExtGStateFact, Facts, FormEntries, HalftoneFact, ImageEntries, ImageRole,
-    IntentSource, NameEntry, Observation, RenderingIntentFact, XObjectFact,
+    IntentSource, JpxData, JpxHeader, NameEntry, Observation, RenderingIntentFact, XObjectFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -54,6 +54,8 @@ fn image(role: ImageRole) -> XObjectFact {
             role,
             interpolate: false,
             bits_per_component: Some(8),
+            has_colour_space: false,
+            jpx: None,
         }),
         form: None,
     }
@@ -208,6 +210,8 @@ fn image_entries() {
             role: ImageRole::SoftMask,
             interpolate: true,
             bits_per_component: Some(8),
+            has_colour_space: false,
+            jpx: None,
         })
     ));
     assert!(!xobject_passes(
@@ -216,6 +220,8 @@ fn image_entries() {
             role: ImageRole::XObject,
             interpolate: false,
             bits_per_component: Some(3),
+            has_colour_space: false,
+            jpx: None,
         })
     ));
     // The bit-depth rule is about image XObjects, not their masks.
@@ -225,6 +231,8 @@ fn image_entries() {
             role: ImageRole::SoftMask,
             interpolate: false,
             bits_per_component: Some(3),
+            has_colour_space: false,
+            jpx: None,
         })
     ));
     // Forms alone make image rules not applicable.
@@ -241,6 +249,8 @@ fn stencil_masks() {
             role: ImageRole::Mask,
             interpolate: false,
             bits_per_component: bpc,
+            has_colour_space: false,
+            jpx: None,
         }),
         ..image(ImageRole::Mask)
     };
@@ -375,4 +385,100 @@ fn halftones() {
     ] {
         assert!(!state_passes("R-6.2.5-6", with_halftones(vec![bad])));
     }
+}
+
+#[test]
+fn jpeg2000_rules() {
+    let good = JpxHeader {
+        colour_channels: 3,
+        colour_space_specs: 1,
+        approximate_specs: 0,
+        colr_method: 1,
+        colr_enum_cs: Some(16),
+        bit_depth: 8,
+        bpcc_box: false,
+    };
+    let jpx = |header: JpxHeader, has_colour_space: bool| {
+        let mut x = image(ImageRole::XObject);
+        if let Some(entries) = x.image.as_mut() {
+            entries.jpx = Some(JpxData::Read(header));
+            entries.has_colour_space = has_colour_space;
+        }
+        x
+    };
+    for id in [
+        "R-6.2.8.3-1",
+        "R-6.2.8.3-2",
+        "R-6.2.8.3-3",
+        "R-6.2.8.3-4",
+        "R-6.2.8.3-5",
+    ] {
+        assert!(xobject_passes(id, jpx(good, false)), "{id}");
+        assert_eq!(
+            on_xobjects(id, vec![image(ImageRole::XObject)], Completeness::Complete),
+            RuleOutcome::NotApplicable,
+            "{id}"
+        );
+    }
+    let fails = |id, header, has_cs| !xobject_passes(id, jpx(header, has_cs));
+    assert!(fails(
+        "R-6.2.8.3-1",
+        JpxHeader {
+            colour_channels: 2,
+            ..good
+        },
+        true
+    ));
+    let specs = JpxHeader {
+        colour_space_specs: 2,
+        approximate_specs: 0,
+        ..good
+    };
+    assert!(fails("R-6.2.8.3-2", specs, false));
+    assert!(!fails("R-6.2.8.3-2", specs, true));
+    let method = JpxHeader {
+        colr_method: 4,
+        ..good
+    };
+    assert!(fails("R-6.2.8.3-3", method, false));
+    assert!(!fails("R-6.2.8.3-3", method, true));
+    let jab = JpxHeader {
+        colr_enum_cs: Some(19),
+        ..good
+    };
+    assert!(fails("R-6.2.8.3-4", jab, false));
+    assert!(!fails("R-6.2.8.3-4", jab, true));
+    assert!(fails(
+        "R-6.2.8.3-5",
+        JpxHeader {
+            bpcc_box: true,
+            ..good
+        },
+        true
+    ));
+    assert!(fails(
+        "R-6.2.8.3-5",
+        JpxHeader {
+            bit_depth: 39,
+            ..good
+        },
+        true
+    ));
+    assert!(fails(
+        "R-6.2.8.3-5",
+        JpxHeader {
+            bit_depth: 0,
+            ..good
+        },
+        true
+    ));
+    // Unread data leaves the rules undecided.
+    let mut unread = image(ImageRole::XObject);
+    if let Some(entries) = unread.image.as_mut() {
+        entries.jpx = Some(JpxData::Unread);
+    }
+    assert!(matches!(
+        on_xobjects("R-6.2.8.3-1", vec![unread], Completeness::Complete),
+        RuleOutcome::Indeterminate(_)
+    ));
 }
