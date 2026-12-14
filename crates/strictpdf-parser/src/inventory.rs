@@ -404,6 +404,40 @@ impl Inventory {
     }
 }
 
+impl Inventory {
+    /// Parses the located object `object` again from `input`, resolving an
+    /// indirect `/Length` through the cross-reference view of the revision
+    /// that contains it, exactly as [`build_inventory`] did.
+    ///
+    /// `input` must be the bytes the inventory was built from.
+    pub fn parse_object(
+        &self,
+        input: &[u8],
+        object: &PhysicalObject,
+        limits: StructureLimits,
+    ) -> Result<IndirectObject, SyntaxError> {
+        let at = object.span.start;
+        let parsed = parse_indirect_object_with_length(input, at, limits, |target| {
+            resolve_length(input, &self.index, object.revision, target, limits)
+        })?;
+        let ObjectParse::Complete(parsed) = parsed else {
+            return Err(fail(
+                Kind::UnsupportedSyntax,
+                at,
+                "indirect stream length could not be resolved",
+            ));
+        };
+        if parsed.id != object.id || parsed.span != object.span {
+            return Err(fail(
+                Kind::ObjectNumberMismatch,
+                at,
+                "object differs from the inventoried object at this offset",
+            ));
+        }
+        Ok(parsed)
+    }
+}
+
 fn lookup(
     index: &[BTreeMap<u32, XrefEntry>],
     revision: usize,

@@ -380,6 +380,21 @@ fn indirect_stream_lengths_are_resolved_through_the_xref() {
     let inv = inventory(&pdf).unwrap();
     let object = inv.object_at(stream).unwrap();
     assert_eq!(object.stream_data.unwrap().len(), 5);
+    // Re-parsing an inventoried object resolves its length the same way.
+    let parsed = inv
+        .parse_object(&pdf.bytes, object, StructureLimits::default())
+        .unwrap();
+    assert_eq!(parsed.span, object.span);
+    assert_eq!(parsed.stream.unwrap().data, object.stream_data.unwrap());
+    // An object the inventory does not hold at that offset is refused.
+    let mut moved = *object;
+    moved.id = ObjRef::new(1, 0);
+    assert_eq!(
+        inv.parse_object(&pdf.bytes, &moved, StructureLimits::default())
+            .unwrap_err()
+            .kind,
+        Kind::ObjectNumberMismatch
+    );
 
     // A wrong length value is a boundary error, not a guess.
     let mut pdf = Pdf::new();
