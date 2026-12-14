@@ -1,7 +1,7 @@
 //! Profiles: ordered rule lists.
 
 use crate::Rule;
-use crate::rules::{file_structure, metadata};
+use crate::rules::{file_structure, metadata, objects, supplementary};
 
 /// An ordered set of rules and how much of the normative profile they cover.
 pub struct Profile {
@@ -15,21 +15,28 @@ impl std::fmt::Debug for Profile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Profile")
             .field("name", &self.name)
-            .field("implemented", &self.rules.len())
+            .field("implemented", &self.implemented())
             .field("total_rules", &self.total_rules)
             .finish()
     }
 }
 
-static PDFA3B_RULES: [&dyn Rule; 3] = [
+static PDFA3B_RULES: &[&dyn Rule] = &[
     &file_structure::HeaderVersion,
+    &file_structure::BinaryComment,
     &file_structure::FileIdentifier,
+    &file_structure::NotEncrypted,
+    &file_structure::NothingAfterEof,
+    &file_structure::XrefKeywordEol,
+    &objects::ObjectSpacing,
+    &objects::IndirectObjectCount,
     &metadata::CatalogMetadataPresent,
+    &supplementary::PermanentFileIdentifier,
 ];
 
 static PDFA3B: Profile = Profile {
     name: "PDF/A-3b",
-    rules: &PDFA3B_RULES,
+    rules: PDFA3B_RULES,
     // Unique rule ids in the pinned veraPDF PDFA-3B.xml (fc5a92f2).
     total_rules: 146,
 };
@@ -41,13 +48,20 @@ impl Profile {
         &PDFA3B
     }
 
+    /// Profile rules and supplementary checks, in evaluation order.
     pub fn rules(&self) -> &'static [&'static dyn Rule] {
         self.rules
+    }
+
+    /// Implemented rules of the normative profile (supplementary checks
+    /// not counted).
+    pub fn implemented(&self) -> usize {
+        self.rules.iter().filter(|r| !r.supplementary()).count()
     }
 
     /// True when every rule of the normative profile is implemented. Only
     /// then can a file be found compliant.
     pub fn is_complete(&self) -> bool {
-        self.rules.len() >= self.total_rules
+        self.implemented() >= self.total_rules
     }
 }

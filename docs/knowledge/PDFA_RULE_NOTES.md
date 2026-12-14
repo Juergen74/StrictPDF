@@ -309,6 +309,13 @@ toward the 146 and can never produce a pass.
 | `ISO-19005-3:2012/6.6.2.1/page-metadata-stream-dictionary` | Page `/Metadata` stream without the required `/Type /Metadata /Subtype /XML` | Not the Catalog profile rule |
 | `ISO-32000-1:2008/12.5.3/annotation-flags-reserved-bits` | Annotation `/F` ≥ 1024 | Values ≤ 1023 prove nothing; negative values unresolved |
 
+The rewrite adds one more (#13). Its evidence is complete, so unlike the four
+above it passes when nothing changed:
+
+| Id | What fails | Notes |
+|---|---|---|
+| `ISO-32000-1:2008/14.4/permanent-file-identifier` | The first `/ID` string of an update differs from the closest earlier revision that has a pair of strings | In 0.8 this was a trailer gate that stopped every later stage (DESIGN_RATIONALE §2.5); now a fact plus this check |
+
 ## 6. Open questions carried over
 
 - Whether the catalog `/Version` lower than the header downgrades the version

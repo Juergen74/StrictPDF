@@ -1,8 +1,8 @@
 //! The file identifier in the file trailer (ISO 32000-1 §14.4, Table 15).
 
-use strictpdf_core::{Completeness, IncompleteReason, ObjRef, Provenance, RevisionId, WorkBudget};
+use strictpdf_core::{IncompleteReason, ObjRef, Provenance, RevisionId, WorkBudget};
 use strictpdf_document::{Deref, Document, TrailerField};
-use strictpdf_parser::ValueKind;
+use strictpdf_parser::{Value, ValueKind};
 
 use crate::Facts;
 
@@ -65,17 +65,28 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
         }
     };
     let provenance = Provenance::at(entry.value.span).with_revision(revision);
-    let fact = |id, indirect| FileIdFact {
-        revision,
-        id,
-        indirect,
-    };
-    let Some([first, second]) = entry
-        .value
-        .as_array()
-        .and_then(|a| <&[_; 2]>::try_from(a).ok())
-    else {
-        return Facts::one(fact(FileId::NotAPairOfStrings, Vec::new()), provenance);
+    match read(document, &entry.value, budget) {
+        Ok((id, indirect)) => Facts::one(
+            FileIdFact {
+                revision,
+                id,
+                indirect,
+            },
+            provenance,
+        ),
+        Err(reason) => Facts::unknown(reason),
+    }
+}
+
+/// Reads an `/ID` value: a pair of strings or not, and the references
+/// followed to get there. References are resolved in `document`'s view.
+pub(crate) fn read(
+    document: &Document<'_>,
+    value: &Value,
+    budget: &mut WorkBudget,
+) -> Result<(FileId, Vec<ObjRef>), IncompleteReason> {
+    let Some([first, second]) = value.as_array().and_then(|a| <&[_; 2]>::try_from(a).ok()) else {
+        return Ok((FileId::NotAPairOfStrings, Vec::new()));
     };
     let mut indirect = Vec::new();
     let mut strings = Vec::new();
@@ -86,21 +97,12 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
         match document.deref(element, budget) {
             Deref::Value(value) => match &value.value().kind {
                 ValueKind::String(string) => strings.push(string.bytes.clone()),
-                _ => {
-                    return Facts::one(fact(FileId::NotAPairOfStrings, indirect), provenance);
-                }
+                _ => return Ok((FileId::NotAPairOfStrings, indirect)),
             },
-            Deref::Null(_) => {
-                return Facts::one(fact(FileId::NotAPairOfStrings, indirect), provenance);
-            }
-            Deref::Incomplete(reason) => {
-                return Facts {
-                    observations: Vec::new(),
-                    completeness: Completeness::Incomplete(reason),
-                };
-            }
+            Deref::Null(_) => return Ok((FileId::NotAPairOfStrings, indirect)),
+            Deref::Incomplete(reason) => return Err(reason),
             _ => {
-                return Facts::unknown(IncompleteReason::Unsupported {
+                return Err(IncompleteReason::Unsupported {
                     feature: "unknown dereference outcome",
                 });
             }
@@ -108,5 +110,5 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
     }
     let second = strings.pop().unwrap_or_default();
     let first = strings.pop().unwrap_or_default();
-    Facts::one(fact(FileId::Pair { first, second }, indirect), provenance)
+    Ok((FileId::Pair { first, second }, indirect))
 }

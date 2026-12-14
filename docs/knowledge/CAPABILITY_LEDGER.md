@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 28 |
+| rewritten | 31 |
 | in progress | 2 |
-| pending | 38 |
+| pending | 36 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -54,7 +54,7 @@ those of MIGRATION_PLAN §6.
 | Content-stream tokenizer | `content` | parser | pending | – | M4 (content family) |
 | Linearization dictionary and layout | `linearization`, `linearized_layout` | parser | pending | – | M6; at least detect linearization early (EDGE_CASES §8) |
 | Linearization hint tables | `linearization_hints` | parser | pending | – | M6 |
-| Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | pending | – | M4 |
+| Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | in progress | #13 | #13: indirect-object count of the effective view (`ObjectCountFact`, R-6.1.13-7). Number, string and name limits follow with the syntax census |
 | Filter declaration census | `filter_declaration` | verification | pending | – | M4 |
 | Encryption detection | `whole_file`, trailer | parser + document | rewritten | #8 | `Document::is_encrypted` from the effective trailer |
 | Hybrid-reference files, PDF 2.0 syntax | not supported | parser | pending | – | 0.8 returned Incomplete |
@@ -64,7 +64,7 @@ those of MIGRATION_PLAN §6.
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
 | Effective xref per revision | `effective_xref` | document | rewritten | #8 | `Document::entry`/`entries` over `Inventory::entry_as_of`; free-list check reports problems as data instead of failing the snapshot |
-| Effective trailer with carry-forward and ID rules | `effective_trailer` | document | in progress | #8 | #8: Size, Root, Info, ID, Encrypt carried forward with source revision. The ID equality check becomes a verification fact (M2 slice), never a gate |
+| Effective trailer with carry-forward and ID rules | `effective_trailer` | document + verification | rewritten | #8, #13 | #8: Size, Root, Info, ID, Encrypt carried forward with source revision. #13: the permanent-ID equality check is the verification fact `PermanentIdChange` (references resolved in each revision's own view), evaluated by the supplementary check `ISO-32000-1:2008/14.4/permanent-file-identifier`; it never gates other stages |
 | Effective PDF version (header vs catalog) | `effective_version` | document | rewritten | #12 | `Document::version`: header and `/Version` as facts, `effective()` takes the later one. Indirect `/Version` is followed (0.8: unsupported); any `n.m` name is read, judging which versions are allowed is left to verification/pdfa |
 | Extensions dictionary | `extensions` | document | rewritten | #12 | `Document::extensions`: declarations (Type, BaseVersion, ExtensionLevel, other keys) and structural problems as data; PDF 2.0 arrays per prefix read; indirect fields followed. BaseVersion-vs-header comparison moves to verification |
 | Reference resolver (direct and compressed) | `resolver` | document | rewritten | #8 | Explicit `Resolution` outcomes; compressed members in any revision (0.8: revision 0 only); decoded object streams cached against the retained budget; `null`/free/missing/stale references decided once as `Deref::Null` with cause |
@@ -82,7 +82,8 @@ those of MIGRATION_PLAN §6.
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
 | Stream evidence (lengths, EOLs, `/F` keys) | `stream_evidence` (evidence part) | verification | pending | – | R-6.1.7.x |
-| Object spacing and other physical occurrence censuses | `whole_file` (census part) | verification | pending | – | R-6.1.9-1 |
+| Object spacing and other physical occurrence censuses | `whole_file` (census part) | verification | rewritten | #13 | `ObjectFramingFact` for every directly written object of every revision (R-6.1.9-1); object-stream members have no framing. 0.8's two-revision census and its special cases are not needed: the inventory covers the whole file |
+| File-level physical facts: header comment, bytes after `%%EOF`, `xref` keyword line, encryption | `native_validation` (inline evaluators) | verification | rewritten | #13 | `HeaderCommentFact`, `FileEndFact`, `XrefKeywordFact` (every classic revision), `EncryptionFact` (R-6.1.2-2, R-6.1.3-3, R-6.1.4-2, R-6.1.3-2). Read from bytes the inventory owns; stream-only files have no xref keyword facts, so R-6.1.4-2 is not applicable there |
 | Content interpretation (page, Form, Type 3 CharProcs) | `content_interpreter` (13.5k lines) | verification | pending | – | Rebuild as a fact producer |
 | q/Q nesting | `graphics_nesting` | verification | pending | – | |
 | Colour spaces (device, Cal, Lab, Indexed, Separation, DeviceN) | `colorspace`, `colorspace_semantics`, `devicen` | verification | pending | – | |
@@ -113,7 +114,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9 | `Rule` trait, `Profile::pdfa3b` (3 of 146 rules), demand-driven `EvidenceRequest`; rules never read bytes or objects |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (9 of 146 rules after #13), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |
