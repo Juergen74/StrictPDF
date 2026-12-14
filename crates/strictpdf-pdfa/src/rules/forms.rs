@@ -22,9 +22,10 @@ rule!(
                 (false, false) => return None,
             };
             widget(a).then(|| {
-                let at = a
-                    .object
-                    .map_or_else(|| "direct".to_owned(), |o| format!("{} {}", o.num, o.generation));
+                let at = a.object.map_or_else(
+                    || "direct".to_owned(),
+                    |o| format!("{} {}", o.num, o.generation),
+                );
                 format!("widget {at} on page {} has {key}", a.page + 1)
             })
         });

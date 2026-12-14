@@ -41,7 +41,8 @@ rule!(
     "Actions are GoTo, GoToR, GoToE, Thread, URI, Named or SubmitForm.",
     EvidenceRequest::of(FactKind::Actions),
     |evidence| each(evidence.actions.as_ref(), |a| {
-        let permitted = matches!(&a.subtype, NameEntry::Name(n) if PERMITTED.contains(&n.as_slice()));
+        let permitted =
+            matches!(&a.subtype, NameEntry::Name(n) if PERMITTED.contains(&n.as_slice()));
         (!permitted).then(|| format!("{}: type S is {}", subject(a), name(&a.subtype)))
     })
 );
@@ -84,10 +85,12 @@ rule!(
     "6.5.2",
     "No page dictionary has an AA (additional actions) entry.",
     EvidenceRequest::of(FactKind::AdditionalActions),
-    |evidence| always_applies(each(evidence.additional_actions.as_ref(), |f| match f.holder {
-        AdditionalActionsHolder::Page { index } => {
-            Some(format!("page {} has an AA entry", index + 1))
+    |evidence| always_applies(each(evidence.additional_actions.as_ref(), |f| {
+        match f.holder {
+            AdditionalActionsHolder::Page { index } => {
+                Some(format!("page {} has an AA entry", index + 1))
+            }
+            _ => None,
         }
-        _ => None,
     }))
 );

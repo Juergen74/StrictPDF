@@ -77,7 +77,8 @@ rule!(
     "Annotation types are those ISO 32000-1 defines, without 3D, Sound, Screen and Movie.",
     REQUEST,
     |evidence| each(evidence.annotations.as_ref(), |a| {
-        let permitted = matches!(&a.subtype, NameEntry::Name(n) if PERMITTED.contains(&n.as_slice()));
+        let permitted =
+            matches!(&a.subtype, NameEntry::Name(n) if PERMITTED.contains(&n.as_slice()));
         (!permitted).then(|| format!("{}: Subtype is {}", subject(a), name(&a.subtype)))
     })
 );
