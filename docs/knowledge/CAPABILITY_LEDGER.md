@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 21 |
-| in progress | 3 |
-| pending | 44 |
+| rewritten | 25 |
+| in progress | 2 |
+| pending | 41 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -70,10 +70,10 @@ those of MIGRATION_PLAN §6.
 | Reference resolver (direct and compressed) | `resolver` | document | rewritten | #8 | Explicit `Resolution` outcomes; compressed members in any revision (0.8: revision 0 only); decoded object streams cached against the retained budget; `null`/free/missing/stale references decided once as `Deref::Null` with cause |
 | Document session / analysis context | `document_context`, `OwnedAnalysis` | document | rewritten | #8 | Thin `Document<'a>` borrowing input and inventory; lifetimes replace 0.8's runtime identity tokens |
 | Revision selection and validation environment | `revision_validation_environment` | document | rewritten | #8 | `RevisionPolicy::{Latest, Exact}` |
-| Catalog | `catalog` | document | in progress | #8 | Indirect `/Type` allowed; a wrong `/Type` is reported, not fatal. Required-entry checks (`/Pages` indirect) come with the page tree |
-| Page tree | `page_tree` | document | pending | – | |
-| Inherited page attributes | `inherited_attributes` | document | pending | – | |
-| Page attributes and boxes | `page_attributes`, `page_boxes` | document | pending | – | `page_boxes` imported rule types |
+| Catalog | `catalog` | document | rewritten | #8, #11 | Indirect `/Type` allowed; a wrong `/Type` is reported, not fatal. `/Pages` must be indirect (page-tree problem in #11) |
+| Page tree | `page_tree` | document | rewritten | #11 | Iterative, bounded walk; problems (Count, Parent, Kids, types, revisits) recorded as data and the walk goes on where the page list stays defined; `/Parent` compared, never resolved (was quadratic on wide trees) |
+| Inherited page attributes | `inherited_attributes` | document | rewritten | #11 | `page_attribute`: nearest holder first, `null` = absent, holder and `inherited` flag reported (TN0010 A002/A003) |
+| Page attributes and boxes | `page_attributes`, `page_boxes` | document | rewritten | #11 | `page_box`: declared value kept, effective value clipped to MediaBox, defaults per §14.11.2. The size-limit rule (R-6.1.13-11) belongs to verification/pdfa |
 | Resource entries and resource model | `resource_entries`, `resource_model` | document | pending | – | |
 | Stream access and decoding | `stream_evidence` (access part) | document | rewritten | #10 | `Document::stream`/`raw`/`decode`/`stream_objects`; whole-chain or nothing; Flate only (others Unsupported, raw bytes kept); dimension keys without a predictor no longer block decoding |
 
