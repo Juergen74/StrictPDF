@@ -103,7 +103,8 @@ fn type0_fonts_bring_their_descendant() {
         "<< /Type /Font /Subtype /Type0 /BaseFont /X-Identity-H /Encoding 6 0 R \
          /DescendantFonts [7 0 R] >>",
         "stream /Type /CMap /CMapName /Custom-H",
-        "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /FontDescriptor << /Flags 32 >> >>",
+        "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /FontDescriptor << /Flags 32 >> \
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>",
     ]);
     assert_eq!(found.len(), 2);
     assert_eq!(
@@ -113,10 +114,17 @@ fn type0_fonts_bring_their_descendant() {
                 num: 6,
                 generation: 0
             },
-            cmap_name: name("Custom-H")
+            cmap_name: name("Custom-H"),
+            cid_system_info: None
         }
     );
     assert_eq!(found[1].role, FontRole::Descendant);
+    let info = found[1].cid_system_info.clone().unwrap();
+    assert_eq!(info.registry.as_deref(), Some(b"Adobe".as_slice()));
+    assert_eq!(info.ordering.as_deref(), Some(b"Identity".as_slice()));
+    assert_eq!(info.supplement, Some(0));
+    // The Type 0 font carries its descendant's CIDSystemInfo.
+    assert_eq!(found[0].cid_system_info, Some(info));
     assert_eq!(found[1].subtype, name("CIDFontType2"));
     let descriptor = found[1].descriptor.as_ref().unwrap();
     assert!(!descriptor.symbolic());

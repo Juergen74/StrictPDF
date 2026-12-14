@@ -74,6 +74,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &fonts::FontLastChar,
     &fonts::FontWidths,
     &fonts::FontFileSubtype,
+    &fonts::Type0CharacterCollection,
     &fonts::Type0CMap,
     &fonts::SymbolicTrueTypeEncoding,
     &annotations::PermittedSubtype,
