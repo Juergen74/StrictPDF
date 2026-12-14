@@ -6,12 +6,14 @@ mod common;
 
 use common::collect;
 use strictpdf_core::ObjRef;
-use strictpdf_verification::{FactKind, FontEncoding, FontFact, FontFileKey, FontRole, NameEntry};
+use strictpdf_verification::{
+    CMapProgram, FactKind, FontEncoding, FontFact, FontFileKey, FontRole, NameEntry, ReferencedCMap,
+};
 use test_pdf::{E, Pdf, zero};
 
 /// One page (3) with `/Resources << /Font << /F1 5 0 R >> >>`; objects from
 /// 5; a body starting with `stream ` is a stream with the rest as its
-/// dictionary entries.
+/// dictionary entries, then ` | ` and its data.
 fn fonts(objects: &[&str]) -> Vec<FontFact> {
     let mut pdf = Pdf::new();
     let mut entries = vec![
@@ -33,7 +35,10 @@ fn fonts(objects: &[&str]) -> Vec<FontFact> {
     for (i, body) in objects.iter().enumerate() {
         let number = u32::try_from(i).unwrap() + 5;
         let at = match body.strip_prefix("stream ") {
-            Some(dict) => pdf.stream_obj(number, dict, b"x"),
+            Some(rest) => {
+                let (dict, data) = rest.split_once(" | ").unwrap_or((rest, "x"));
+                pdf.stream_obj(number, dict, data.as_bytes())
+            }
             None => pdf.obj(number, body),
         };
         entries.push((number, E::Used(at)));
@@ -102,7 +107,9 @@ fn type0_fonts_bring_their_descendant() {
     let found = fonts(&[
         "<< /Type /Font /Subtype /Type0 /BaseFont /X-Identity-H /Encoding 6 0 R \
          /DescendantFonts [7 0 R] >>",
-        "stream /Type /CMap /CMapName /Custom-H",
+        "stream /Type /CMap /CMapName /Custom-H /WMode 1 /UseCMap /Identity-H | \
+         /CIDInit /ProcSet findresource begin 12 dict begin begincmap /UniJIS-UCS2-H usecmap \
+         /WMode 0 def /WMode 1 def 1 begincodespacerange <00> <FF> endcodespacerange endcmap",
         "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /FontDescriptor << /Flags 32 >> \
          /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>",
     ]);
@@ -115,7 +122,13 @@ fn type0_fonts_bring_their_descendant() {
                 generation: 0
             },
             cmap_name: name("Custom-H"),
-            cid_system_info: None
+            cid_system_info: None,
+            dict_wmode: Some(1),
+            use_cmap: ReferencedCMap::Name(b"Identity-H".to_vec()),
+            program: CMapProgram::Read {
+                wmode: Some(1),
+                usecmap: vec![b"UniJIS-UCS2-H".to_vec()],
+            },
         }
     );
     assert_eq!(found[1].role, FontRole::Descendant);

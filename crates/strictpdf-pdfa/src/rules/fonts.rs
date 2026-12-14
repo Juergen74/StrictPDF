@@ -5,8 +5,8 @@
 //! font programs and glyphs come with the font program facts.
 
 use strictpdf_verification::{
-    EvidenceRequest, EvidenceSet, FactKind, FontEncoding, FontFact, FontFileKey, FontRole,
-    NameEntry,
+    CMapProgram, EvidenceRequest, EvidenceSet, FactKind, FontEncoding, FontFact, FontFileKey,
+    FontRole, NameEntry, ReferencedCMap,
 };
 
 use super::{each, only_if};
@@ -229,6 +229,11 @@ fn simple_not_standard(font: &FontFact) -> bool {
 
 fn type0(font: &FontFact) -> bool {
     font.role == FontRole::Resource && font.subtype.is(b"Type0")
+}
+
+/// A Type 0 font with an embedded CMap stream.
+fn embedded_cmap(font: &FontFact) -> bool {
+    type0(font) && matches!(font.encoding, FontEncoding::Stream { .. })
 }
 
 fn true_type(font: &FontFact) -> bool {
@@ -502,5 +507,73 @@ rule!(
                 text(font_ordering)
             )
         })
+    })
+);
+
+rule!(
+    /// R-6.2.11.3.3-2: an embedded CMap's program and dictionary agree on
+    /// the writing mode.
+    CMapWMode,
+    "R-6.2.11.3.3-2",
+    "6.2.11.3.3",
+    "An embedded CMap's WMode in the program equals the WMode of its stream dictionary.",
+    FONTS,
+    |evidence| on_fonts(evidence, embedded_cmap, |f| {
+        let FontEncoding::Stream {
+            dict_wmode,
+            program,
+            ..
+        } = &f.encoding
+        else {
+            return None;
+        };
+        match program {
+            CMapProgram::Read { wmode, .. } => {
+                let (program, dictionary) = (wmode.unwrap_or(0), dict_wmode.unwrap_or(0));
+                (program != dictionary).then(|| {
+                    format!("CMap program WMode {program}, stream dictionary WMode {dictionary}")
+                })
+            }
+            CMapProgram::Invalid => Some("the CMap data cannot be decoded".to_owned()),
+            // Unread data leaves the font facts incomplete.
+            _ => None,
+        }
+    })
+);
+
+rule!(
+    /// R-6.2.11.3.3-3: a CMap references only predefined CMaps.
+    CMapReferences,
+    "R-6.2.11.3.3-3",
+    "6.2.11.3.3",
+    "An embedded CMap references (UseCMap, usecmap) only predefined CMaps.",
+    FONTS,
+    |evidence| on_fonts(evidence, embedded_cmap, |f| {
+        let FontEncoding::Stream {
+            use_cmap, program, ..
+        } = &f.encoding
+        else {
+            return None;
+        };
+        let mut referenced: Vec<&[u8]> = match use_cmap {
+            ReferencedCMap::Name(name) => vec![name],
+            ReferencedCMap::Stream {
+                cmap_name: NameEntry::Name(name),
+                ..
+            } => vec![name],
+            ReferencedCMap::Stream { .. } | ReferencedCMap::Malformed => vec![b""],
+            _ => vec![],
+        };
+        if let CMapProgram::Read { usecmap, .. } = program {
+            referenced.extend(usecmap.iter().map(Vec::as_slice));
+        }
+        let mut other: Vec<String> = Vec::new();
+        for name in referenced {
+            let name = format!("/{}", String::from_utf8_lossy(name));
+            if !PREDEFINED_CMAPS.contains(&&name.as_bytes()[1..]) && !other.contains(&name) {
+                other.push(name);
+            }
+        }
+        (!other.is_empty()).then(|| format!("references CMaps {}", other.join(", ")))
     })
 );
