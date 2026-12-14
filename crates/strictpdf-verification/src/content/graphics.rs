@@ -189,6 +189,7 @@ impl GraphicsOutput {
                     };
                     self.ext_gstate(document, dictionary, *object, at, budget)?;
                 }
+                FoundResource::Font { .. } => {}
             }
         }
         Ok(())

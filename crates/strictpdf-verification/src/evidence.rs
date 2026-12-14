@@ -6,11 +6,11 @@ use strictpdf_document::Document;
 use crate::{
     ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
     ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, ExtGStateFact, FileEndFact,
-    FileIdFact, FileSpecFact, FormFieldFact, HeaderCommentFact, HeaderFact, InlineImageFact,
-    InteractiveFormFact, ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact,
-    OutputIntentFact, PermanentIdChange, PresentationStepsFact, RenderingIntentFact,
-    StreamDeclarationFact, StreamFramingFact, SyntaxNote, UndefinedOperatorFact, XObjectFact,
-    XmpPacketFact, XrefKeywordFact,
+    FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
+    InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
+    OptionalContentConfigFact, OutputIntentFact, PermanentIdChange, PresentationStepsFact,
+    RenderingIntentFact, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
+    UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -84,6 +84,9 @@ pub enum FactKind {
     RenderingIntents,
     /// Every XMP metadata stream, read as XMP.
     XmpPackets,
+    /// Every font of a reachable resource dictionary, and Type 0
+    /// descendants.
+    Fonts,
 }
 
 impl FactKind {
@@ -195,6 +198,7 @@ pub struct EvidenceSet {
     pub ext_gstates: Option<Facts<ExtGStateFact>>,
     pub rendering_intents: Option<Facts<RenderingIntentFact>>,
     pub xmp_packets: Option<Facts<XmpPacketFact>>,
+    pub fonts: Option<Facts<FontFact>>,
 }
 
 /// Collects facts about one file.
@@ -347,6 +351,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::XObjects,
             FactKind::ExtGStates,
             FactKind::RenderingIntents,
+            FactKind::Fonts,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -362,6 +367,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     xobjects: Facts::unknown(reason.clone()),
                     ext_gstates: Facts::unknown(reason.clone()),
                     intents: Facts::unknown(reason.clone()),
+                    fonts: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
@@ -371,6 +377,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.xobjects = request
                 .contains(FactKind::XObjects)
                 .then(|| facts.xobjects.clone());
+            set.fonts = request
+                .contains(FactKind::Fonts)
+                .then(|| facts.fonts.clone());
             set.ext_gstates = request
                 .contains(FactKind::ExtGStates)
                 .then(|| facts.ext_gstates.clone());

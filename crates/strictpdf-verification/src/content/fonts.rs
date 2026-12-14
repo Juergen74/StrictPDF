@@ -1,0 +1,375 @@
+//! Font dictionaries (ISO 32000-1 §9.6, §9.7, §9.8): every font of a
+//! reachable resource dictionary, and the descendant CIDFont of each
+//! Type 0 font, with the entries PDF/A reads from the dictionary and its
+//! font descriptor.
+//!
+//! veraPDF reaches fonts through the `Tf` operators that select them; here
+//! every font in a reachable resource dictionary counts, used or not
+//! (TN0010 A011 treats resources as in use). Font programs are not read
+//! yet.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use strictpdf_core::{IncompleteReason, ObjRef, Provenance, WorkBudget};
+use strictpdf_document::{Deref, Document, Field, ResolvedObject, ValueRef};
+use strictpdf_parser::{Dictionary, Value, ValueKind};
+
+use super::discovery::FoundResource;
+use crate::{NameEntry, Observation};
+
+/// How a font dictionary was reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FontRole {
+    /// An entry of a `/Font` resource dictionary.
+    Resource,
+    /// The first entry of a Type 0 font's `/DescendantFonts`.
+    Descendant,
+}
+
+/// Which font descriptor key holds the embedded font program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FontFileKey {
+    FontFile,
+    FontFile2,
+    FontFile3,
+}
+
+/// The embedded font program stream (§9.9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontFileFact {
+    pub key: FontFileKey,
+    pub object: ObjRef,
+    /// The stream's `/Subtype`.
+    pub subtype: NameEntry,
+}
+
+/// Entries of a font descriptor (§9.8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontDescriptorFact {
+    /// `/Flags`, when a number (a real is truncated, as veraPDF reads it).
+    pub flags: Option<i64>,
+    /// The first of `/FontFile`, `/FontFile2` and `/FontFile3` that is a
+    /// stream.
+    pub font_file: Option<FontFileFact>,
+}
+
+impl FontDescriptorFact {
+    /// The Symbolic flag (bit 3).
+    pub fn symbolic(&self) -> bool {
+        self.flags.is_some_and(|flags| flags & 4 != 0)
+    }
+}
+
+/// A font's `/Encoding` entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FontEncoding {
+    /// Absent or null.
+    Absent,
+    /// A name: a predefined encoding, or a predefined CMap for Type 0.
+    Name(Vec<u8>),
+    /// An encoding dictionary (§9.6.6.1).
+    Dictionary {
+        base_encoding: NameEntry,
+        /// The dictionary has a `/Differences` key.
+        differences: bool,
+    },
+    /// An embedded CMap stream (Type 0, §9.7.5.3).
+    Stream {
+        object: ObjRef,
+        cmap_name: NameEntry,
+    },
+    /// Any other value.
+    Malformed,
+}
+
+/// One font dictionary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontFact {
+    /// The dictionary object; `None` for a direct dictionary.
+    pub object: Option<ObjRef>,
+    pub role: FontRole,
+    /// `/Type`.
+    pub type_entry: NameEntry,
+    pub subtype: NameEntry,
+    pub base_font: NameEntry,
+    /// `/FirstChar` and `/LastChar`, when numbers (reals truncated).
+    pub first_char: Option<i64>,
+    pub last_char: Option<i64>,
+    /// The length of `/Widths`, when an array.
+    pub widths: Option<usize>,
+    pub encoding: FontEncoding,
+    /// `/FontDescriptor`, when a dictionary.
+    pub descriptor: Option<FontDescriptorFact>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct FontsOutput {
+    pub fonts: Vec<Observation<FontFact>>,
+    pub gap: Option<IncompleteReason>,
+}
+
+impl FontsOutput {
+    fn note(&mut self, reason: IncompleteReason) -> Result<(), IncompleteReason> {
+        if matches!(reason, IncompleteReason::BudgetExhausted { .. }) {
+            return Err(reason);
+        }
+        self.gap.get_or_insert(reason);
+        Ok(())
+    }
+
+    /// A key's value through references; `None` absent, null or a gap.
+    fn field<'v>(
+        &mut self,
+        document: &'v Document<'_>,
+        dictionary: &'v Dictionary,
+        key: &[u8],
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<ValueRef<'v>>, IncompleteReason> {
+        match document.field(dictionary, key, budget) {
+            Field::Present(_, Deref::Value(value)) => Ok(Some(value)),
+            Field::Absent | Field::Present(_, Deref::Null(_)) => Ok(None),
+            Field::Duplicate(..) => {
+                self.note(IncompleteReason::Malformed {
+                    at,
+                    detail: "dictionary key given twice",
+                })?;
+                Ok(None)
+            }
+            Field::Incomplete(reason) | Field::Present(_, Deref::Incomplete(reason)) => {
+                self.note(reason)?;
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn kind(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        key: &[u8],
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<ValueKind>, IncompleteReason> {
+        Ok(self
+            .field(document, dictionary, key, at, budget)?
+            .map(|v| v.value().kind.clone()))
+    }
+
+    fn name(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        key: &[u8],
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<NameEntry, IncompleteReason> {
+        Ok(match self.kind(document, dictionary, key, at, budget)? {
+            None => NameEntry::Absent,
+            Some(ValueKind::Name(name)) => NameEntry::Name(name),
+            Some(_) => NameEntry::Malformed,
+        })
+    }
+
+    fn number(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        key: &[u8],
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<i64>, IncompleteReason> {
+        Ok(match self.kind(document, dictionary, key, at, budget)? {
+            Some(ValueKind::Integer(n)) => n.as_i64(),
+            #[allow(clippy::cast_possible_truncation)]
+            Some(ValueKind::Real(n)) => n.as_f64().map(|r| r as i64),
+            _ => None,
+        })
+    }
+
+    /// Facts of every found font, and of Type 0 descendants.
+    pub fn collect(
+        &mut self,
+        document: &Document<'_>,
+        found: &[FoundResource],
+        budget: &mut WorkBudget,
+    ) -> Result<(), IncompleteReason> {
+        let mut descendants = HashSet::new();
+        for resource in found {
+            if let FoundResource::Font {
+                dictionary,
+                object,
+                origin,
+                span,
+            } = resource
+            {
+                let at = match object {
+                    Some(_) => origin.provenance(),
+                    None => origin.provenance_of(*span),
+                };
+                let fact = self.font(
+                    document,
+                    dictionary,
+                    *object,
+                    FontRole::Resource,
+                    at,
+                    budget,
+                )?;
+                let type0 = fact.subtype.is(b"Type0");
+                self.fonts.push(Observation {
+                    fact,
+                    provenance: at,
+                });
+                if type0 {
+                    self.descendant(document, dictionary, at, &mut descendants, budget)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn descendant(
+        &mut self,
+        document: &Document<'_>,
+        font: &Dictionary,
+        at: Provenance,
+        seen: &mut HashSet<ObjRef>,
+        budget: &mut WorkBudget,
+    ) -> Result<(), IncompleteReason> {
+        let Some(array) = self.field(document, font, b"DescendantFonts", at, budget)? else {
+            return Ok(());
+        };
+        let Some(first) = array.value().as_array().and_then(|a| a.first()) else {
+            return Ok(());
+        };
+        let first = first.clone();
+        let resolved = match document.deref(&first, budget) {
+            Deref::Value(value) => (value.value().clone(), value.object().cloned()),
+            Deref::Incomplete(reason) => return self.note(reason),
+            _ => return Ok(()),
+        };
+        let (value, object): (Value, Option<Arc<ResolvedObject>>) = resolved;
+        let Some(dictionary) = value.as_dictionary() else {
+            return Ok(());
+        };
+        let id = object.as_ref().map(|o| o.origin.id);
+        if let Some(id) = id
+            && !seen.insert(id)
+        {
+            return Ok(());
+        }
+        let at = object.as_ref().map_or(at, |o| o.origin.provenance());
+        let fact = self.font(document, dictionary, id, FontRole::Descendant, at, budget)?;
+        self.fonts.push(Observation {
+            fact,
+            provenance: at,
+        });
+        Ok(())
+    }
+
+    fn font(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        object: Option<ObjRef>,
+        role: FontRole,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<FontFact, IncompleteReason> {
+        let widths = match self.kind(document, dictionary, b"Widths", at, budget)? {
+            Some(ValueKind::Array(items)) => Some(items.len()),
+            _ => None,
+        };
+        let encoding = self.encoding(document, dictionary, at, budget)?;
+        let descriptor = self.descriptor(document, dictionary, at, budget)?;
+        Ok(FontFact {
+            object,
+            role,
+            type_entry: self.name(document, dictionary, b"Type", at, budget)?,
+            subtype: self.name(document, dictionary, b"Subtype", at, budget)?,
+            base_font: self.name(document, dictionary, b"BaseFont", at, budget)?,
+            first_char: self.number(document, dictionary, b"FirstChar", at, budget)?,
+            last_char: self.number(document, dictionary, b"LastChar", at, budget)?,
+            widths,
+            encoding,
+            descriptor,
+        })
+    }
+
+    fn encoding(
+        &mut self,
+        document: &Document<'_>,
+        font: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<FontEncoding, IncompleteReason> {
+        let Some(value) = self.field(document, font, b"Encoding", at, budget)? else {
+            return Ok(FontEncoding::Absent);
+        };
+        let stream = value
+            .object()
+            .filter(|o| o.stream.is_some())
+            .map(|o| o.origin.id);
+        let value = value.value().clone();
+        Ok(match (&value.kind, stream) {
+            (ValueKind::Name(name), _) => FontEncoding::Name(name.clone()),
+            (ValueKind::Dictionary(dictionary), Some(object)) => FontEncoding::Stream {
+                object,
+                cmap_name: self.name(document, dictionary, b"CMapName", at, budget)?,
+            },
+            (ValueKind::Dictionary(dictionary), None) => FontEncoding::Dictionary {
+                base_encoding: self.name(document, dictionary, b"BaseEncoding", at, budget)?,
+                differences: !matches!(
+                    dictionary.get(b"Differences"),
+                    strictpdf_parser::Lookup::Missing
+                ),
+            },
+            _ => FontEncoding::Malformed,
+        })
+    }
+
+    fn descriptor(
+        &mut self,
+        document: &Document<'_>,
+        font: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<FontDescriptorFact>, IncompleteReason> {
+        let Some(value) = self.field(document, font, b"FontDescriptor", at, budget)? else {
+            return Ok(None);
+        };
+        let Some(descriptor) = value.value().as_dictionary().cloned() else {
+            return Ok(None);
+        };
+        let flags = self.number(document, &descriptor, b"Flags", at, budget)?;
+        let mut font_file = None;
+        for (key, which) in [
+            (b"FontFile".as_slice(), FontFileKey::FontFile),
+            (b"FontFile2", FontFileKey::FontFile2),
+            (b"FontFile3", FontFileKey::FontFile3),
+        ] {
+            let Some(value) = self.field(document, &descriptor, key, at, budget)? else {
+                continue;
+            };
+            let Some(stream) = value.object().filter(|o| o.stream.is_some()).cloned() else {
+                continue;
+            };
+            let subtype = match stream.body.as_dictionary() {
+                Some(d) => self.name(document, d, b"Subtype", at, budget)?,
+                None => NameEntry::Absent,
+            };
+            font_file = Some(FontFileFact {
+                key: which,
+                object: stream.origin.id,
+                subtype,
+            });
+            break;
+        }
+        Ok(Some(FontDescriptorFact { flags, font_file }))
+    }
+}

@@ -46,6 +46,13 @@ impl Scope {
 pub(super) enum FoundResource {
     /// An XObject stream.
     XObject(Arc<ResolvedObject>),
+    /// A font dictionary, owned, and where it was read.
+    Font {
+        dictionary: Dictionary,
+        object: Option<ObjRef>,
+        origin: ObjectOrigin,
+        span: ByteSpan,
+    },
     /// An ExtGState dictionary, owned, and where it was read.
     ExtGState {
         dictionary: Dictionary,
@@ -420,7 +427,7 @@ impl<'d, 'a> Walker<'d, 'a> {
         Ok(())
     }
 
-    /// Keeps an XObject or ExtGState for the graphics facts.
+    /// Keeps an XObject, font or ExtGState for the resource facts.
     fn record(
         &mut self,
         category: ResourceCategory,
@@ -441,6 +448,19 @@ impl<'d, 'a> Walker<'d, 'a> {
                     && self.found_keys.insert(key)
                 {
                     self.found.push(FoundResource::XObject(Arc::clone(object)));
+                }
+            }
+            ResourceCategory::Font => {
+                if let Some(dictionary) = value.value().as_dictionary()
+                    && object.is_none_or(|o| o.stream.is_none())
+                    && self.found_keys.insert(key)
+                {
+                    self.found.push(FoundResource::Font {
+                        dictionary: dictionary.clone(),
+                        object: object.map(|o| o.origin.id),
+                        origin: object.map_or(container, |o| o.origin),
+                        span: value.value().span,
+                    });
                 }
             }
             ResourceCategory::ExtGState => {
