@@ -26,6 +26,45 @@ pub enum SyntaxErrorKind {
     /// structural keyword inside a plain object, or a number out of range).
     UnsupportedSyntax,
     InvalidOffset,
+    // File structure (ISO 32000-1 §7.5).
+    InvalidHeader,
+    UnsupportedVersion,
+    InvalidObjectNumber,
+    InvalidGeneration,
+    MissingObj,
+    MissingBody,
+    MissingEndobj,
+    TrailingToken,
+    /// Adjacent tokens that must be separated by white space are not.
+    InvalidBoundary,
+    InvalidStream,
+    /// The `stream` keyword is not followed by LF or CRLF.
+    InvalidStreamEol,
+    /// The stream data boundary cannot be established from `/Length`.
+    StreamBoundary,
+    MissingEndstream,
+    /// The stream dictionary has an `/F` key: its data lives in another file.
+    ExternalStream,
+    // Cross-reference tables and file trailer (§7.5.4, §7.5.5).
+    MissingStartxref,
+    InvalidStartxref,
+    InvalidEof,
+    MissingXref,
+    InvalidSubsection,
+    InvalidXrefRange,
+    OverlappingSubsections,
+    InvalidXrefEntry,
+    InvalidFreeEntry,
+    InvalidInUseEntry,
+    InvalidObjectOffset,
+    TruncatedXref,
+    MissingTrailer,
+    InvalidTrailer,
+    DuplicateTrailerKey,
+    InvalidRoot,
+    InvalidSize,
+    ObjectNumberMismatch,
+    GenerationMismatch,
 }
 
 /// A syntax problem at a byte offset. Never a partial result: a parse either
