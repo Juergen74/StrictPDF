@@ -184,15 +184,15 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L887) | CMap WMode matches its dictionary WMode | `CMapFile`; font program+glyph use | none | – |
 | [R-6.2.11.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L900) | referenced CMap name is on the predefined list | `PDReferencedCMap`; font program+glyph use | none | – |
 | [R-6.2.11.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L914) | font is Type3 or Type0, uses rendering mode 3, or has a font file | `PDFont`; font program+glyph use | full | text shows (Tf/Tr/gs, per content stream) and program parse (#30) |
-| [R-6.2.11.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L926) | glyph uses rendering mode 3, or presence is unknown or true | `Glyph`; font program+glyph use | partial | `content::glyphs` GlyphFact.present outside rendering mode 3 (#42); Type 1/CFF programs (#43); Type 0 fonts still Indeterminate |
+| [R-6.2.11.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L926) | glyph uses rendering mode 3, or presence is unknown or true | `Glyph`; font program+glyph use | partial | `content::glyphs` GlyphFact.present outside rendering mode 3 (#42); Type 1/CFF programs (#43); Type 0 fonts (#44); predefined CMaps other than Identity still Indeterminate |
 | [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | full | Type 1 and CFF program charsets (#29) |
 | [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | full | CFF and TrueType program CIDs, CIDSet bits (#29) |
-| [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | partial | `content::glyphs` dictionary vs program width, tolerance 1 (#42); Type 1/CFF programs (#43); Type 0 fonts still Indeterminate |
+| [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | partial | `content::glyphs` dictionary vs program width, tolerance 1 (#42); Type 1/CFF programs (#43); Type 0 fonts (#44); predefined CMaps other than Identity still Indeterminate |
 | [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
 | [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | full | non-symbolic simple TrueType fonts: Encoding name or BaseEncoding MacRoman/WinAnsi; with `/Differences`, an embedded program must parse, have a (3,1) cmap and every name must be in the Adobe Glyph List (`content::glyph_list`, #41) |
 | [R-6.2.11.6-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L995) | nonsymbolic font or no Encoding entry | `PDTrueTypeFont`; font program+glyph use | none | – |
 | [R-6.2.11.6-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1005) | nonsymbolic font, one cmap, or cmap30 present | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
-| [R-6.2.11.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1017) | glyph name is not .notdef | `Glyph`; font program+glyph use | partial | `content::glyphs` GlyphFact.name in every rendering mode (#42); Type 1/CFF programs (#43); Type 0 fonts still Indeterminate |
+| [R-6.2.11.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1017) | glyph name is not .notdef | `Glyph`; font program+glyph use | partial | `content::glyphs` GlyphFact.name in every rendering mode (#42); Type 1/CFF programs (#43); Type 0 fonts (#44); predefined CMaps other than Identity still Indeterminate |
 
 ### 6.3 Annotations
 
@@ -691,12 +691,39 @@ settled interpretation source. Items with Part 3 effect:
     read), scaled by a FontMatrix other than the default; an unknown name
     or GID takes the width of GID 0. A program width of -1 means
     MissingWidth, else 0.
-  - Not yet (Indeterminate): Type 0 fonts, CID-keyed CFF programs in
-    Type 1 fonts, CFF programs with Type 1 charstrings, OpenType CFF under
-    TrueType and TrueType programs under Type 1.
-  - Corpus: Isartor 6-3-5-t01-fail-c and -d fail 4.1-2 and 5-1;
-    6-3-6-t01-fail-a and -b and TWG A006-pdfa1-fail-a fail 5-1; no file
-    fails 8-1 yet. Only Type 0 fonts are still Indeterminate (19 files).
+  - Type 0 fonts (#44), as veraPDF's `PDType0Font`/`PDCIDFont`: codes
+    come from the CMap's codespaces (`getCodeFromStream`: the first
+    codespace a prefix falls in; a prefix none starts with gives code 0
+    and skips the rest of the shortest codespace matched before; bytes
+    past the end read as 0xFF), CIDs from its `cidrange`/`cidchar`
+    mappings (the last defined first), then `notdefrange`/`notdefchar`,
+    else 0. Identity-H and Identity-V are built in; embedded CMaps are
+    read with veraPDF's list syntax (an entry of the wrong form leaves an
+    empty CMap), and a `usecmap` or `/UseCMap` of Identity is applied.
+    The name is `.notdef` whenever the program lacks the glyph (code 0
+    still counts as present). Dictionary widths: `/W` (veraPDF's
+    `CIDWArray`, including its skipping of malformed items), else `/DW`,
+    else 1000; a program width of -1 means the same default. Programs:
+    CIDFontType2 (TrueType) through CIDToGIDMap (identity unless a
+    stream; present when the CMap maps the code, CID is not 0 and the
+    GID is below maxp numGlyphs); CID-keyed CFF through its charset, with
+    widths per Font DICT (FDSelect; a Font DICT without Private, or a
+    Private DICT without Subrs, keeps the previous one's, as veraPDF
+    does; Top DICT and Font DICT FontMatrix multiplied); name-keyed CFF
+    under CIDFontType0 with CIDs as GIDs (CID 0 by the program's own
+    encoding).
+  - Not yet (Indeterminate): predefined CMaps other than Identity-H/V
+    (veraPDF reads Adobe's CMap files), CMaps that use them or another
+    embedded CMap, CID-keyed CFF programs in Type 1 fonts, CFF programs
+    with Type 1 charstrings or an unknown CID charset format, OpenType
+    CFF under TrueType and TrueType programs under Type 1.
+  - Corpus: 4.1-2 fails Isartor 6-3-5-t01-fail-a to -d and TWG
+    A007-pdfa2-fail-a (a CID above 65535, which no CFF charset holds);
+    5-1 fails Isartor 6-3-5-t01-fail-b to -d, 6-3-6-t01-fail-a to -c and
+    TWG A006-pdfa1-fail-a; 8-1 fails Isartor 6-3-5-t01-fail-a and -b and
+    TWG A007-pdfa2-fail-a. Three files stay Indeterminate for glyphs
+    (TWG A025-pdfa2 pass-a/fail-a use a predefined CMap through
+    `usecmap`; Isartor 6-3-3-3-t01-fail-a uses UniJIS-UCS2-H).
 
 ## 5. Supplementary checks (not profile rules)
 

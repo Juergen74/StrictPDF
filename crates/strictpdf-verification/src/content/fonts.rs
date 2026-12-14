@@ -333,12 +333,308 @@ pub enum CMapProgram {
         /// The largest CID the program's own `cidrange` and `cidchar`
         /// mappings give (0 without any), as veraPDF's `getMaxCID`.
         max_cid: i64,
+        /// The codespaces and CID mappings, as veraPDF's `CMapParser`
+        /// builds them.
+        mappings: Box<CMapMappings>,
     },
     /// The stream data could not be decoded.
     Invalid,
     /// The data was not read (an unsupported filter, a gap); the font
     /// facts are incomplete.
     Unread,
+}
+
+/// How a CMap reads character codes and maps them to CIDs (veraPDF's
+/// `CMap`). Codes are numbers of their bytes, high byte first, kept to 32
+/// bits as veraPDF's `int`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CMapMappings {
+    /// The codespace ranges (low and high bytes), in order. A range
+    /// veraPDF rejects (bounds of unequal length, or a low byte above the
+    /// high one) is kept with empty bounds.
+    pub codespaces: Vec<(Vec<u8>, Vec<u8>)>,
+    /// `cidrange` and `cidchar` mappings, in lookup order: the last one
+    /// defined first, then those of a used CMap.
+    pub cids: Vec<CidRange>,
+    /// `notdefrange` and `notdefchar` mappings, in definition order.
+    pub notdefs: Vec<CidRange>,
+    /// The program applies (`usecmap`) a CMap other than Identity-H or
+    /// Identity-V, whose mappings are not known here.
+    pub unknown_usecmap: bool,
+}
+
+/// Codes `first..=last` mapped from `cid` on (`notdef`: all to `cid`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CidRange {
+    pub first: i64,
+    pub last: i64,
+    pub cid: i64,
+}
+
+impl CMapMappings {
+    /// The predefined Identity-H and Identity-V CMaps: two-byte codes,
+    /// CID = code.
+    pub fn identity() -> Self {
+        Self {
+            codespaces: vec![(vec![0, 0], vec![0xFF, 0xFF])],
+            cids: vec![CidRange {
+                first: 0,
+                last: 0xFFFF,
+                cid: 0,
+            }],
+            notdefs: Vec::new(),
+            unknown_usecmap: false,
+        }
+    }
+
+    /// Appends a used CMap's mappings (veraPDF's `useCMap`).
+    pub fn use_cmap(&mut self, other: &Self) {
+        self.cids.extend_from_slice(&other.cids);
+        self.codespaces.extend(other.codespaces.iter().cloned());
+        self.notdefs.extend_from_slice(&other.notdefs);
+        self.unknown_usecmap |= other.unknown_usecmap;
+    }
+
+    /// `toCID`: the first mapping that has the code, else 0.
+    pub fn cid(&self, code: i64) -> i64 {
+        self.lookup(code).unwrap_or(0)
+    }
+
+    /// `containsCode`: whether any mapping has the code.
+    pub fn contains_code(&self, code: i64) -> bool {
+        self.lookup(code).is_some()
+    }
+
+    fn lookup(&self, code: i64) -> Option<i64> {
+        let within = |r: &&CidRange| code >= r.first && code <= r.last;
+        self.cids
+            .iter()
+            .find(within)
+            .map(|r| r.cid + code - r.first)
+            .or_else(|| self.notdefs.iter().find(within).map(|r| r.cid))
+    }
+
+    /// The codes of a string (veraPDF's `getCodeFromStream`, repeated
+    /// while bytes are left): the first codespace a prefix falls in ends
+    /// the code; a prefix no codespace starts with gives code 0 and skips
+    /// the rest of the shortest codespace that matched before. Bytes past
+    /// the end read as 0xFF.
+    pub fn codes(&self, string: &[u8]) -> Vec<i64> {
+        let mut codes = Vec::new();
+        let mut at = 0;
+        let shortest = self.codespaces.iter().map(|(b, _)| b.len()).min();
+        while at < string.len() {
+            let mut previous = shortest;
+            let mut code = 0;
+            let mut read = Vec::with_capacity(5);
+            'bytes: for i in 0..5 {
+                read.push(string.get(at).copied().unwrap_or(0xFF));
+                at += 1;
+                let complete = self.codespaces.iter().any(|(low, high)| {
+                    low.len() == read.len()
+                        && read
+                            .iter()
+                            .zip(low.iter().zip(high))
+                            .all(|(b, (l, h))| b >= l && b <= h)
+                });
+                if complete {
+                    code = code_number(&read);
+                    break 'bytes;
+                }
+                // A codespace whose bytes all match but is shorter than
+                // the prefix (an empty one at once) throws in veraPDF and
+                // ends the search.
+                let mut matching: Option<usize> = None;
+                'spaces: for (low, high) in &self.codespaces {
+                    for (j, b) in read.iter().enumerate() {
+                        match (low.get(j), high.get(j)) {
+                            (Some(l), Some(h)) if b >= l && b <= h => {}
+                            (Some(_), Some(_)) => continue 'spaces,
+                            _ => break 'spaces,
+                        }
+                    }
+                    matching = Some(matching.map_or(low.len(), |m| m.min(low.len())));
+                }
+                if matching.is_none() && !self.codespaces.is_empty() {
+                    if let Some(previous) = previous
+                        && previous > i + 1
+                    {
+                        at += previous - i - 1;
+                    }
+                    break 'bytes;
+                }
+                previous = matching;
+            }
+            codes.push(code);
+        }
+        codes
+    }
+}
+
+/// veraPDF's `numberFromBytes`, cut to an `int`.
+#[allow(clippy::cast_possible_truncation)]
+fn code_number(bytes: &[u8]) -> i64 {
+    let n = bytes.iter().fold(0u64, |n, &b| (n << 8) | u64::from(b));
+    i64::from(n as u32 as i32)
+}
+
+/// Reads codespaces and CID mappings from a CMap program as veraPDF's
+/// `CMapParser` does: `n beginX ... endX` lists of `n` entries, and
+/// `/Name usecmap`. An entry of the wrong form makes the whole CMap
+/// empty, as veraPDF then uses an empty CMap.
+pub(crate) fn read_cmap_mappings(data: &[u8]) -> CMapMappings {
+    use strictpdf_parser::lexer::{Lexer, LexerLimits, StringForm, TokenKind};
+    let mut lexer = Lexer::new(data, LexerLimits::default());
+    let mut tokens = Vec::new();
+    while let Ok(Some(token)) = lexer.next() {
+        tokens.push(token.kind);
+    }
+    let hex = |t: Option<&TokenKind>| match t {
+        Some(TokenKind::String {
+            bytes,
+            form: StringForm::Hex { .. },
+        }) => Some(bytes.clone()),
+        _ => None,
+    };
+    let integer = |t: Option<&TokenKind>| match t {
+        Some(TokenKind::Integer(n)) => std::str::from_utf8(n).ok()?.parse::<i64>().ok(),
+        _ => None,
+    };
+    let mut map = CMapMappings::default();
+    let mut last_name: Option<&[u8]> = None;
+    let mut i = 0;
+    while let Some(token) = tokens.get(i) {
+        i += 1;
+        match token {
+            TokenKind::Integer(_) => {
+                let Some(TokenKind::Keyword(word)) = tokens.get(i) else {
+                    continue;
+                };
+                let Some(key) = word.strip_prefix(b"begin") else {
+                    continue;
+                };
+                let count = integer(Some(token)).unwrap_or(0);
+                let width = match key {
+                    b"codespacerange" | b"cidrange" | b"notdefrange" | b"bfrange" => 3,
+                    b"cidchar" | b"notdefchar" | b"bfchar" => 2,
+                    _ => continue,
+                };
+                i += 1;
+                for _ in 0..count.max(0) {
+                    let entry = |k: usize| tokens.get(i + k);
+                    match key {
+                        b"codespacerange" => {
+                            let (Some(low), Some(high)) = (hex(entry(0)), hex(entry(1))) else {
+                                return CMapMappings::default();
+                            };
+                            let valid = low.len() == high.len()
+                                && low.iter().zip(&high).all(|(l, h)| l <= h);
+                            let range = if valid {
+                                (low, high)
+                            } else {
+                                (Vec::new(), Vec::new())
+                            };
+                            let overlaps = map.codespaces.iter().any(|(l, h)| {
+                                (0..l.len().min(range.0.len())).all(|j| {
+                                    let (b1, e1, b2, e2) = (l[j], h[j], range.0[j], range.1[j]);
+                                    !((b2 > e1 && e2 > e1) || (b2 < b1 && e2 < b1))
+                                })
+                            });
+                            if !overlaps {
+                                map.codespaces.push(range);
+                            }
+                            i += 2;
+                            continue;
+                        }
+                        b"cidrange" | b"notdefrange" => {
+                            let (Some(first), Some(last), Some(cid)) =
+                                (hex(entry(0)), hex(entry(1)), integer(entry(2)))
+                            else {
+                                return CMapMappings::default();
+                            };
+                            let range = CidRange {
+                                first: code_number(&first),
+                                last: code_number(&last),
+                                cid,
+                            };
+                            if key == b"cidrange" {
+                                map.cids.insert(0, range);
+                            } else {
+                                map.notdefs.push(range);
+                            }
+                        }
+                        b"cidchar" | b"notdefchar" => {
+                            let (Some(code), Some(cid)) = (hex(entry(0)), integer(entry(1))) else {
+                                return CMapMappings::default();
+                            };
+                            let code = code_number(&code);
+                            let range = CidRange {
+                                first: code,
+                                last: code,
+                                cid,
+                            };
+                            if key == b"cidchar" {
+                                map.cids.insert(0, range);
+                            } else {
+                                map.notdefs.push(range);
+                            }
+                        }
+                        // ToUnicode lists: the source code and a
+                        // destination (a string, a name or an array).
+                        _ => {
+                            if hex(entry(0)).is_none() {
+                                return CMapMappings::default();
+                            }
+                            if width == 3 {
+                                if hex(entry(1)).is_none() {
+                                    return CMapMappings::default();
+                                }
+                                if entry(2) == Some(&TokenKind::ArrayOpen) {
+                                    let close = tokens[i + 2..]
+                                        .iter()
+                                        .position(|t| *t == TokenKind::ArrayClose)
+                                        .map_or(tokens.len(), |p| i + 2 + p);
+                                    i = close + 1;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    i += width;
+                }
+                // The `endX` keyword.
+                i += 1;
+            }
+            TokenKind::Name(name) => last_name = Some(name),
+            TokenKind::Keyword(k) if k == b"usecmap" => match last_name {
+                Some(b"Identity-H" | b"Identity-V") => map.use_cmap(&CMapMappings::identity()),
+                _ => map.unknown_usecmap = true,
+            },
+            _ => {}
+        }
+    }
+    map
+}
+
+/// A CIDFont's `/W` array as veraPDF's `CIDWArray` reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CidWidths {
+    /// Widths of single CIDs (`c [w1 w2 ...]`; a later entry wins).
+    pub singles: BTreeMap<i64, Width>,
+    /// `c_first c_last w` ranges, in order.
+    pub ranges: Vec<(i64, i64, Width)>,
+}
+
+impl CidWidths {
+    /// `getWidth`: a single width, else the first range with the CID.
+    pub fn width(&self, cid: i64) -> Option<Width> {
+        self.singles.get(&cid).copied().or_else(|| {
+            self.ranges
+                .iter()
+                .find(|(first, last, _)| cid >= *first && cid <= *last)
+                .map(|r| r.2)
+        })
+    }
 }
 
 /// An integer or real as a width.
@@ -459,6 +755,7 @@ pub(crate) fn read_cmap_program(data: &[u8]) -> CMapProgram {
         wmode,
         usecmap,
         max_cid,
+        mappings: Box::new(read_cmap_mappings(data)),
     }
 }
 
@@ -500,6 +797,10 @@ pub struct FontFact {
     pub cid_to_gid_map: CidToGidMap,
     /// A Type 3 font's `/CharProcs`, when a dictionary.
     pub char_procs: Option<BTreeMap<Vec<u8>, CharProc>>,
+    /// A CIDFont's `/W`, when an array.
+    pub cid_widths: Option<CidWidths>,
+    /// A CIDFont's `/DW`, when a number.
+    pub default_cid_width: Option<Width>,
 }
 
 /// A number of a font (a width), compared by its bits.
@@ -881,7 +1182,84 @@ impl FontsOutput {
             } else {
                 None
             },
+            cid_widths: if role == FontRole::Descendant {
+                self.cid_widths(document, dictionary, at, budget)?
+            } else {
+                None
+            },
+            default_cid_width: if role == FontRole::Descendant {
+                self.kind(document, dictionary, b"DW", at, budget)?
+                    .and_then(|kind| number_value(&kind))
+            } else {
+                None
+            },
         })
+    }
+
+    /// A CIDFont's `/W`: reading stops at an item veraPDF rejects.
+    fn cid_widths(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<CidWidths>, IncompleteReason> {
+        let Some(value) = self.field(document, dictionary, b"W", at, budget)? else {
+            return Ok(None);
+        };
+        let Some(items) = value.value().as_array().map(<[Value]>::to_vec) else {
+            return Ok(None);
+        };
+        let mut kinds = Vec::with_capacity(items.len());
+        for item in &items {
+            kinds.push(match document.deref(item, budget) {
+                Deref::Value(v) => Some(v.value().kind.clone()),
+                Deref::Incomplete(reason) => {
+                    self.note(reason)?;
+                    return Ok(None);
+                }
+                _ => None,
+            });
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let integer = |kind: Option<&Option<ValueKind>>| match kind {
+            Some(Some(ValueKind::Integer(n))) => n.as_i64(),
+            Some(Some(ValueKind::Real(n))) => n.as_f64().map(|r| r as i64),
+            _ => None,
+        };
+        let mut widths = CidWidths::default();
+        let mut i = 0;
+        while i < kinds.len() {
+            let Some(first) = integer(kinds.get(i)) else {
+                break;
+            };
+            i += 1;
+            match kinds.get(i) {
+                Some(Some(ValueKind::Integer(last))) => {
+                    let last = last.as_i64().unwrap_or(0);
+                    i += 1;
+                    let Some(width) = kinds.get(i).and_then(|k| k.as_ref()).and_then(number_value)
+                    else {
+                        break;
+                    };
+                    widths.ranges.push((first, last, width));
+                }
+                Some(Some(ValueKind::Array(list))) => {
+                    for (j, item) in list.iter().enumerate() {
+                        let width = match document.deref(item, budget) {
+                            Deref::Value(v) => number_value(&v.value().kind),
+                            _ => None,
+                        };
+                        if let (Some(width), Ok(j)) = (width, i64::try_from(j)) {
+                            widths.singles.insert(first + j, width);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        Ok(Some(widths))
     }
 
     /// A Type 3 font's glyph procedures with the widths they set. A stream
