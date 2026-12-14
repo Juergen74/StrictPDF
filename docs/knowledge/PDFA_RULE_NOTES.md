@@ -117,7 +117,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.1.7.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L119) | stream and endstream delimiters meet the model's EOL predicates | `CosStream`; syntax/structure | partial | Reuses selected-effective indexed-stream enumeration and `BoundaryEvidence`, including graph-unreachable streams and supported xref/object-stream containers. |
 | [R-6.1.7.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L129) | profile checks F, FFilter and FDecodeParms absent; ISO text prints FDecodeParams; owner policy covers both spellings | `CosStream`; syntax/structure | partial | Direct non-null `/F`, `/FFilter`, `/FDecodeParams`, and `/FDecodeParms` occurrences fail with key provenance. The owner-approved project policy covers both decode-parameter spellings … |
 | [R-6.1.7.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L141) | stream filter is in the profile list, or Crypt uses Identity | `CosFilter`; syntax/structure | partial | Uses bounded selected-effective indexed-stream enumeration and resolved filter evidence, including ordered arrays and supported indirect values. |
-| [R-6.1.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L153) | the model's Unicode name has valid UTF-8 | `CosUnicodeName`; syntax/structure | partial | ISO 19005-3:2012 §6.1.8 makes these categories mandatory; ISO 32000-1:2008 §7.3.5 identifies their decoded name bytes as UTF-8. |
+| [R-6.1.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L153) | the model's Unicode name has valid UTF-8 | `CosUnicodeName`; syntax/structure | full | ISO 19005-3:2012 §6.1.8 makes these categories mandatory; ISO 32000-1:2008 §7.3.5 identifies their decoded name bytes as UTF-8. Rewrite (#36): font `/BaseFont`, Separation/DeviceN colorant names and structure types checked as written; see "UTF-8 names". |
 | [R-6.1.9-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L167) | indirect object spacing satisfies the model's PDF/A predicate | `CosIndirect`; syntax/structure | partial | Checks every directly serialized indexed definition retained in a complete verified inventory, including supported classic and stream-only revision histories. |
 | [R-6.1.10-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L177) | inline-image filter or abbreviation is in the profile list | `CosIIFilter`; syntax/structure | partial | Parses a validated inline-image header through `ID`, retaining the unique `/Filter` or `/F` key span and value spans. Failure-only evaluation supports direct filter names and flat arrays of names … |
 | [R-6.1.12-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L189) | permissions dictionary has only UR3 and DocMDP entries | `PDPerms`; interactive/revisions | full | Catalog `/Perms` key names (direct or indirect) (#33) |
@@ -319,6 +319,28 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### UTF-8 names in the rewrite (#36)
+
+- `CosUnicodeName` objects in veraPDF are: font `/BaseFont`
+  (`GFPDFont.getBaseFont`), the Separation colorant name and the DeviceN
+  colorant names (`GFPDSeparation`, `GFPDDeviceN`), structure element
+  `/S` (`GFPDStructElem`) and every `/RoleMap` key with its name value
+  (`GFPDStructTreeRoot.getRoleMapNames`). Other names stay plain
+  `CosName` and are not checked, though the syntax census notes them.
+- veraPDF reads `/BaseFont` through `getNameKeyUnicodeValue` (UTF-8
+  decode, broken bytes become U+FFFD) and re-encodes it as Latin-1
+  before the check, so broken bytes pass as `?` and an accented letter
+  written correctly in UTF-8 fails. The rewrite checks the decoded name
+  bytes as written, as ISO 32000-1 §7.3.5 asks.
+- The structure walk follows `/K` from `/StructTreeRoot`: a dictionary
+  child is an element when its `/Type` is absent, not a name, or
+  `/StructElem` (`TaggedPDFHelper.isStructElem`); marked-content and
+  object references are not followed. Each element is visited once.
+- Fonts and colorants come from the resource-based font and spot colour
+  facts, a superset of what veraPDF reaches.
+- Corpus: no file fails; 23 files stay Indeterminate where font or
+  content facts are incomplete.
 
 ### JPEG 2000 in the rewrite (#35)
 

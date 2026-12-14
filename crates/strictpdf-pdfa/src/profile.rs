@@ -37,6 +37,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &streams::StreamKeywords,
     &streams::NoExternalStreams,
     &streams::StreamFilters,
+    &syntax::UnicodeNames,
     &objects::ObjectSpacing,
     &content::InlineImageFilters,
     &signatures::PermissionKeys,
