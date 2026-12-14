@@ -4,11 +4,12 @@ use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::Document;
 
 use crate::{
-    ActionFact, AdditionalActionsFact, AnnotationFact, CatalogMetadataFact, ColourUseFact,
-    ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact, FormFieldFact, HeaderCommentFact,
-    HeaderFact, InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
-    OutputIntentFact, PermanentIdChange, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
-    UndefinedOperatorFact, XrefKeywordFact,
+    ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
+    ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, FileEndFact, FileIdFact,
+    FileSpecFact, FormFieldFact, HeaderCommentFact, HeaderFact, InlineImageFact,
+    InteractiveFormFact, ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact,
+    OutputIntentFact, PermanentIdChange, PresentationStepsFact, StreamDeclarationFact,
+    StreamFramingFact, SyntaxNote, UndefinedOperatorFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -64,10 +65,20 @@ pub enum FactKind {
     FormFields,
     /// The Catalog's `/AcroForm` and `/NeedsRendering`.
     InteractiveForm,
+    /// Every reachable file specification dictionary.
+    FileSpecifications,
+    /// The embedded file streams of the file specifications.
+    EmbeddedFiles,
+    /// The optional content configuration dictionaries.
+    OptionalContentConfigs,
+    /// Alternate presentations and requirements in the Catalog.
+    CatalogFeatures,
+    /// Pages with presentation steps.
+    PresentationSteps,
 }
 
 impl FactKind {
-    const fn bit(self) -> u32 {
+    const fn bit(self) -> u64 {
         1 << (self as u32)
     }
 }
@@ -75,7 +86,7 @@ impl FactKind {
 /// A set of [`FactKind`]s. Only requested facts are collected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct EvidenceRequest {
-    bits: u32,
+    bits: u64,
 }
 
 impl EvidenceRequest {
@@ -166,6 +177,11 @@ pub struct EvidenceSet {
     pub additional_actions: Option<Facts<AdditionalActionsFact>>,
     pub form_fields: Option<Facts<FormFieldFact>>,
     pub interactive_form: Option<Facts<InteractiveFormFact>>,
+    pub file_specifications: Option<Facts<FileSpecFact>>,
+    pub embedded_files: Option<Facts<EmbeddedFileFact>>,
+    pub optional_content_configs: Option<Facts<OptionalContentConfigFact>>,
+    pub catalog_features: Option<Facts<CatalogFeaturesFact>>,
+    pub presentation_steps: Option<Facts<PresentationStepsFact>>,
 }
 
 /// Collects facts about one file.
@@ -229,6 +245,49 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.stream_declarations = request
                 .contains(FactKind::StreamDeclarations)
                 .then_some(declarations);
+        }
+        if request.contains(FactKind::FileSpecifications)
+            || request.contains(FactKind::EmbeddedFiles)
+        {
+            let facts = match document {
+                Ok(document) => crate::files::collect(document, budget),
+                Err(reason) => crate::files::FileFacts {
+                    specs: Facts::unknown(reason.clone()),
+                    embedded: Facts::unknown(reason.clone()),
+                },
+            };
+            set.file_specifications = request
+                .contains(FactKind::FileSpecifications)
+                .then_some(facts.specs);
+            set.embedded_files = request
+                .contains(FactKind::EmbeddedFiles)
+                .then_some(facts.embedded);
+        }
+        if [
+            FactKind::OptionalContentConfigs,
+            FactKind::CatalogFeatures,
+            FactKind::PresentationSteps,
+        ]
+        .into_iter()
+        .any(|kind| request.contains(kind))
+        {
+            let facts = match document {
+                Ok(document) => crate::optional_content::collect(document, budget),
+                Err(reason) => crate::optional_content::FeatureFacts {
+                    configs: Facts::unknown(reason.clone()),
+                    catalog: Facts::unknown(reason.clone()),
+                    presentation_steps: Facts::unknown(reason.clone()),
+                },
+            };
+            set.optional_content_configs = request
+                .contains(FactKind::OptionalContentConfigs)
+                .then_some(facts.configs);
+            set.catalog_features = request
+                .contains(FactKind::CatalogFeatures)
+                .then_some(facts.catalog);
+            set.presentation_steps = request
+                .contains(FactKind::PresentationSteps)
+                .then_some(facts.presentation_steps);
         }
         if [
             FactKind::Annotations,

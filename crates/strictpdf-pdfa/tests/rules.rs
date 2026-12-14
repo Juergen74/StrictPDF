@@ -102,12 +102,23 @@ fn profile_lists_the_slice_rules_and_is_not_complete() {
             "R-6.5.2-1",
             "R-6.5.2-2",
             "R-6.6.2.1-1",
+            "R-6.8-1",
+            "R-6.8-2",
+            "R-6.8-3",
+            "R-6.8-4",
+            "R-6.9-1",
+            "R-6.9-2",
+            "R-6.9-3",
+            "R-6.9-4",
+            "R-6.10-1",
+            "R-6.10-2",
+            "R-6.11-1",
             "ISO-32000-1:2008/14.4/permanent-file-identifier",
             "ISO-19005-3:2012/6.2.8.1/inline-image-interpolate",
         ]
     );
     // Supplementary checks are evaluated but not counted.
-    assert_eq!(profile.implemented(), 45);
+    assert_eq!(profile.implemented(), 56);
     assert_eq!(profile.total_rules, 146);
     assert!(!profile.is_complete());
 }
