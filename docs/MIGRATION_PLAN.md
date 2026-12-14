@@ -160,6 +160,22 @@ Harness output per file and rule: `same`, `new-better` (was indeterminate,
 now decided correctly), `regression` (was decided, now indeterminate or
 different). CI fails on unexplained regressions.
 
+Option A is `tools/conformance` (`STRICTPDF_VERAPDF_CORPUS=<veraPDF-corpus
+checkout> cargo run --release -p conformance`). It reads the PDF_A-2b and
+PDF_A-3b folders (998 files at the pinned corpus commit `bb75f4f`; the 3b
+profile shares the 2b rules except clause 6.8) and gives each file a verdict:
+`Caught` (a fail file fails a rule of its clause), `Clean` (a pass file with
+nothing failed or undecided), or a deviation: `CaughtElsewhere`, `Missed`,
+`FalseFailure`, `Undecided`. Test numbers in the names are not rule numbers,
+so a fail file only has to fail some rule of its clause. Every deviation is
+listed in `tools/conformance/expected.txt`, and the run fails when a verdict
+differs from that list in either direction. Unlike option B this *is* an
+oracle: a deviation is a bug until shown otherwise.
+
+Getting the files: `git clone --depth 1 --filter=blob:none --sparse
+https://github.com/veraPDF/veraPDF-corpus`, then `git sparse-checkout set
+PDF_A-2b PDF_A-3b`.
+
 ## 6. Milestones
 
 | # | Milestone | Done when |
@@ -183,6 +199,13 @@ R-6.1.2-1, R-6.1.3-1 and R-6.6.2.1-1 run end to end, and `tools/corpus-diff`
 compares every implemented rule with the 0.8 baseline (no regressions on
 310 corpus files; R-6.6.2.1-1 is newly decided on 172 files, R-6.1.3-1 on 2).
 The rest of the document crate (M3) follows.
+
+M5 status: all 146 rules are evaluated since #42, and `tools/corpus-diff`
+reports no regressions against baseline B on 308 corpus files. The pdfa
+milestone now measures correctness with oracle A (`tools/conformance`): at
+introduction 916 of 998 PDF_A-2b/3b test files get the expected verdict, and
+the 82 deviations are listed in `tools/conformance/expected.txt` as `open`
+until each is fixed or explained.
 
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
