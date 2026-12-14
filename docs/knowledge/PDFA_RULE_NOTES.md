@@ -334,6 +334,11 @@ has no inline image.
   passes when every reached content stream was read and none has an
   undefined operator (#15).
 
+- R-6.2.3-1 to -3 (#17) are not applicable when no output intent has a
+  profile. A profile stream that is not a well-formed ICC profile (Isartor
+  6-2-2-t02-fail-a) stays indeterminate, as in 0.8; veraPDF would likely
+  fail R-6.2.3-1 there. ICC version 4 passes (PDF/A-1 allowed only 2).
+
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
 - Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.
