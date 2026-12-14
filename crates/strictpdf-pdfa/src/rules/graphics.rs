@@ -3,10 +3,12 @@
 //! form XObjects.
 
 use strictpdf_verification::{
-    EvidenceRequest, ExtGStateFact, FactKind, ImageEntries, ImageRole, XObjectFact,
+    EvidenceRequest, EvidenceSet, ExtGStateFact, FactKind, HalftoneFact, ImageEntries, ImageRole,
+    XObjectFact,
 };
 
 use super::{each, only_if};
+use crate::RuleOutcome;
 
 const XOBJECTS: EvidenceRequest = EvidenceRequest::of(FactKind::XObjects);
 const STATES: EvidenceRequest = EvidenceRequest::of(FactKind::ExtGStates);
@@ -95,6 +97,81 @@ rule!(
     STATES,
     |evidence| each(evidence.ext_gstates.as_ref(), |s| {
         s.halftone_phase.then(|| format!("{} has HTP", state(s)))
+    })
+);
+
+/// `check` on every halftone of every ExtGState; not applicable without
+/// one.
+fn on_halftones(
+    evidence: &EvidenceSet,
+    check: impl Fn(&HalftoneFact) -> Option<String>,
+) -> RuleOutcome {
+    let facts = evidence.ext_gstates.as_ref();
+    let outcome = each(facts, |s| {
+        let problems: Vec<String> = s
+            .halftones
+            .iter()
+            .filter_map(|h| {
+                check(h).map(|problem| match &h.colorant {
+                    Some(c) => format!("its /{} halftone {problem}", String::from_utf8_lossy(c)),
+                    None => format!("its halftone {problem}"),
+                })
+            })
+            .collect();
+        (!problems.is_empty()).then(|| format!("{}: {}", state(s), problems.join("; ")))
+    });
+    only_if(facts, |s| !s.halftones.is_empty(), outcome)
+}
+
+rule!(
+    /// R-6.2.5-4: halftones are type 1 or 5 (`/Default` counts as 1).
+    HalftoneTypes,
+    "R-6.2.5-4",
+    "6.2.5",
+    "A halftone has HalftoneType 1 or 5.",
+    STATES,
+    |evidence| on_halftones(evidence, |h| match h.halftone_type {
+        Some(1 | 5) => None,
+        Some(other) => Some(format!("has HalftoneType {other}")),
+        None => Some("has no HalftoneType".to_owned()),
+    })
+);
+
+rule!(
+    /// R-6.2.5-5: halftones have no `/HalftoneName`.
+    NoHalftoneName,
+    "R-6.2.5-5",
+    "6.2.5",
+    "A halftone has no HalftoneName.",
+    STATES,
+    |evidence| on_halftones(evidence, |h| h
+        .name
+        .as_ref()
+        .map(|name| { format!("is named {}", String::from_utf8_lossy(name)) }))
+);
+
+/// The process colorants whose halftones take no transfer function.
+const PROCESS_COLORANTS: [&[u8]; 4] = [b"Cyan", b"Magenta", b"Yellow", b"Black"];
+
+rule!(
+    /// R-6.2.5-6: a transfer function only in the halftone of a colorant
+    /// other than the process colorants, and there always.
+    HalftoneTransferFunctions,
+    "R-6.2.5-6",
+    "6.2.5",
+    "A halftone has a TransferFunction exactly when it is for a non-primary colorant.",
+    STATES,
+    |evidence| on_halftones(evidence, |h| {
+        let colorant = h.colorant.as_deref();
+        if colorant == Some(b"Default".as_slice()) {
+            return None;
+        }
+        let primary = colorant.is_none_or(|c| PROCESS_COLORANTS.contains(&c));
+        match (primary, h.transfer_function) {
+            (true, true) => Some("has a TransferFunction".to_owned()),
+            (false, false) => Some("has no TransferFunction".to_owned()),
+            _ => None,
+        }
     })
 );
 

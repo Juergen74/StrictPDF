@@ -27,8 +27,8 @@ pub use content::fonts::{
     ReferencedCMap, SfntFacts, Type1Facts,
 };
 pub use content::graphics::{
-    ExtGStateFact, FormEntries, ImageEntries, ImageRole, IntentSource, RenderingIntentFact,
-    XObjectFact,
+    ExtGStateFact, FormEntries, HalftoneFact, ImageEntries, ImageRole, IntentSource,
+    RenderingIntentFact, XObjectFact,
 };
 pub use content::text::TextShowFact;
 pub use content::{
