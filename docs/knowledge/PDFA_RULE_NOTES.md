@@ -395,8 +395,15 @@ settled interpretation source. Items with Part 3 effect:
 - R-6.2.11.6-3: symbolic is Flags bit 3; veraPDF's Encoding is the name,
   or an encoding dictionary's BaseEncoding, so a dictionary without
   BaseEncoding passes.
-- Not yet: R-6.2.11.3.1-1 (needs the predefined CMaps' CIDSystemInfo),
-  R-6.2.11.3.2-1 and R-6.2.11.4.x (need parsed font programs), the CMap
+- R-6.2.11.3.1-1 (#26): Identity-H/V pass. Otherwise the CMap's
+  Registry, Ordering and Supplement come from veraPDF's
+  `CharacterCollections` for a predefined name (the ISO 32000-1 column,
+  e.g. UniJIS-UCS2-H is Adobe-Japan1-4), or from an embedded CMap's
+  `/CIDSystemInfo` (a dictionary, or an array whose first item is one).
+  The CIDFont side is the descendant's `/CIDSystemInfo`. Registry and
+  Ordering must be present and equal, a missing Supplement counts as 0,
+  and the CIDFont's Supplement must not exceed the CMap's.
+- Not yet: R-6.2.11.3.2-1 and R-6.2.11.4.x (need parsed font programs), the CMap
   file rules R-6.2.11.3.3-2/-3, glyph rules.
 
 ## 5. Supplementary checks (not profile rules)

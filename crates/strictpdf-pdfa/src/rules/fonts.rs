@@ -97,6 +97,72 @@ const PREDEFINED_CMAPS: &[&[u8]] = &[
     b"UniKS-UTF16-V",
 ];
 
+/// Ordering and supplement of the predefined CMaps for ISO 32000-1, as
+/// veraPDF's `CharacterCollections` gives them (Registry is Adobe).
+const PREDEFINED_CMAP_SYSTEMS: &[(&[u8], &[u8], i64)] = &[
+    (b"GB-EUC-H", b"GB1", 0),
+    (b"GB-EUC-V", b"GB1", 0),
+    (b"GBpc-EUC-H", b"GB1", 0),
+    (b"GBpc-EUC-V", b"GB1", 0),
+    (b"GBK-EUC-H", b"GB1", 2),
+    (b"GBK-EUC-V", b"GB1", 2),
+    (b"GBKp-EUC-H", b"GB1", 2),
+    (b"GBKp-EUC-V", b"GB1", 2),
+    (b"GBK2K-H", b"GB1", 4),
+    (b"GBK2K-V", b"GB1", 4),
+    (b"UniGB-UCS2-H", b"GB1", 4),
+    (b"UniGB-UCS2-V", b"GB1", 4),
+    (b"UniGB-UTF16-H", b"GB1", 4),
+    (b"UniGB-UTF16-V", b"GB1", 4),
+    (b"B5pc-H", b"CNS1", 0),
+    (b"B5pc-V", b"CNS1", 0),
+    (b"HKscs-B5-H", b"CNS1", 3),
+    (b"HKscs-B5-V", b"CNS1", 3),
+    (b"ETen-B5-H", b"CNS1", 0),
+    (b"ETen-B5-V", b"CNS1", 0),
+    (b"ETenms-B5-H", b"CNS1", 0),
+    (b"ETenms-B5-V", b"CNS1", 0),
+    (b"CNS-EUC-H", b"CNS1", 0),
+    (b"CNS-EUC-V", b"CNS1", 0),
+    (b"UniCNS-UCS2-H", b"CNS1", 3),
+    (b"UniCNS-UCS2-V", b"CNS1", 3),
+    (b"UniCNS-UTF16-H", b"CNS1", 4),
+    (b"UniCNS-UTF16-V", b"CNS1", 4),
+    (b"83pv-RKSJ-H", b"Japan1", 1),
+    (b"90ms-RKSJ-H", b"Japan1", 2),
+    (b"90ms-RKSJ-V", b"Japan1", 2),
+    (b"90msp-RKSJ-H", b"Japan1", 2),
+    (b"90msp-RKSJ-V", b"Japan1", 2),
+    (b"90pv-RKSJ-H", b"Japan1", 1),
+    (b"Add-RKSJ-H", b"Japan1", 1),
+    (b"Add-RKSJ-V", b"Japan1", 1),
+    (b"EUC-H", b"Japan1", 1),
+    (b"EUC-V", b"Japan1", 1),
+    (b"Ext-RKSJ-H", b"Japan1", 2),
+    (b"Ext-RKSJ-V", b"Japan1", 2),
+    (b"H", b"Japan1", 1),
+    (b"V", b"Japan1", 1),
+    (b"UniJIS-UCS2-H", b"Japan1", 4),
+    (b"UniJIS-UCS2-V", b"Japan1", 4),
+    (b"UniJIS-UCS2-HW-H", b"Japan1", 4),
+    (b"UniJIS-UCS2-HW-V", b"Japan1", 4),
+    (b"UniJIS-UTF16-H", b"Japan1", 5),
+    (b"UniJIS-UTF16-V", b"Japan1", 5),
+    (b"KSC-EUC-H", b"Korea1", 0),
+    (b"KSC-EUC-V", b"Korea1", 0),
+    (b"KSCms-UHC-H", b"Korea1", 1),
+    (b"KSCms-UHC-V", b"Korea1", 1),
+    (b"KSCms-UHC-HW-H", b"Korea1", 1),
+    (b"KSCms-UHC-HW-V", b"Korea1", 1),
+    (b"KSCpc-EUC-H", b"Korea1", 0),
+    (b"UniKS-UCS2-H", b"Korea1", 1),
+    (b"UniKS-UCS2-V", b"Korea1", 1),
+    (b"UniKS-UTF16-H", b"Korea1", 2),
+    (b"UniKS-UTF16-V", b"Korea1", 2),
+    (b"Identity-H", b"Identity", 0),
+    (b"Identity-V", b"Identity", 0),
+];
+
 fn label(font: &FontFact) -> String {
     let kind = match font.role {
         FontRole::Descendant => "descendant font",
@@ -337,5 +403,104 @@ rule!(
             _ => None,
         };
         encoding.map(|name| format!("symbolic, with Encoding /{}", String::from_utf8_lossy(name)))
+    })
+);
+
+/// The CMap name, registry, ordering and supplement veraPDF reads for a
+/// Type 0 font's Encoding.
+struct CmapSystem<'f> {
+    name: &'f [u8],
+    registry: Option<&'f [u8]>,
+    ordering: Option<&'f [u8]>,
+    supplement: i64,
+}
+
+fn cmap_system(encoding: &FontEncoding) -> CmapSystem<'_> {
+    let system = |name, registry, ordering, supplement| CmapSystem {
+        name,
+        registry,
+        ordering,
+        supplement,
+    };
+    match encoding {
+        FontEncoding::Name(name) => {
+            match PREDEFINED_CMAP_SYSTEMS
+                .iter()
+                .find(|(n, _, _)| *n == name.as_slice())
+            {
+                Some((_, ordering, supplement)) => system(
+                    name,
+                    Some(b"Adobe".as_slice()),
+                    Some(*ordering),
+                    *supplement,
+                ),
+                None => system(name, None, None, 0),
+            }
+        }
+        FontEncoding::Stream {
+            cmap_name,
+            cid_system_info,
+            ..
+        } => {
+            let name = match cmap_name {
+                NameEntry::Name(name) => name.as_slice(),
+                _ => b"",
+            };
+            match cid_system_info {
+                Some(info) => system(
+                    name,
+                    info.registry.as_deref(),
+                    info.ordering.as_deref(),
+                    info.supplement.unwrap_or(0),
+                ),
+                None => system(name, None, None, 0),
+            }
+        }
+        _ => system(b"", None, None, 0),
+    }
+}
+
+rule!(
+    /// R-6.2.11.3.1-1: the CMap and the CIDFont use compatible character
+    /// collections.
+    Type0CharacterCollection,
+    "R-6.2.11.3.1-1",
+    "6.2.11.3.1",
+    "A Type 0 font's CMap is Identity-H or Identity-V, or has the CIDFont's Registry and Ordering and a Supplement at least the CIDFont's.",
+    FONTS,
+    |evidence| on_fonts(evidence, type0, |f| {
+        let CmapSystem {
+            name,
+            registry,
+            ordering,
+            supplement,
+        } = cmap_system(&f.encoding);
+        if matches!(name, b"Identity-H" | b"Identity-V") {
+            return None;
+        }
+        let font = f.cid_system_info.as_ref();
+        let font_registry = font.and_then(|i| i.registry.as_deref());
+        let font_ordering = font.and_then(|i| i.ordering.as_deref());
+        let font_supplement = font.and_then(|i| i.supplement).unwrap_or(0);
+        let text = |v: Option<&[u8]>| {
+            v.map_or_else(
+                || "none".to_owned(),
+                |v| String::from_utf8_lossy(v).into_owned(),
+            )
+        };
+        let compatible = font_ordering.is_some()
+            && font_ordering == ordering
+            && font_registry.is_some()
+            && font_registry == registry
+            && font_supplement <= supplement;
+        (!compatible).then(|| {
+            format!(
+                "CMap {}-{}-{supplement} does not cover the CIDFont's {}-{}-{font_supplement}",
+                text(registry),
+                text(ordering),
+                text(font_registry),
+                text(font_ordering)
+            )
+        })
     })
 );
