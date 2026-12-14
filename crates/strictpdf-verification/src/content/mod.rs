@@ -22,6 +22,7 @@ pub(crate) mod graphics;
 mod inline;
 mod operators;
 mod scan;
+pub(crate) mod sfnt;
 
 use strictpdf_core::{Completeness, IncompleteReason, ObjRef, WorkBudget};
 use strictpdf_document::Document;

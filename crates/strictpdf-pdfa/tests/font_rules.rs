@@ -1,13 +1,14 @@
-//! Rules over font dictionaries (§6.2.11.2, §6.2.11.3.3, §6.2.11.6), on
-//! hand-made font facts.
+//! Rules over font dictionaries and TrueType programs (§6.2.11.2,
+//! §6.2.11.3, §6.2.11.6), on hand-made font facts.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    CMapProgram, CidSystemInfo, EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact,
-    FontFileFact, FontFileKey, FontRole, NameEntry, Observation, ReferencedCMap,
+    CMapProgram, CidSystemInfo, CidToGidMap, EvidenceSet, Facts, FontDescriptorFact, FontEncoding,
+    FontFact, FontFileFact, FontFileKey, FontProgram, FontRole, NameEntry, Observation,
+    ReferencedCMap, SfntFacts,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -37,9 +38,11 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
                     generation: 0,
                 },
                 subtype: NameEntry::Absent,
+                program: FontProgram::NotRead,
             }),
         }),
         cid_system_info: None,
+        cid_to_gid_map: CidToGidMap::Absent,
     }
 }
 
@@ -140,6 +143,7 @@ fn dictionary_problems_fail() {
             generation: 0,
         },
         subtype: name("Type1"),
+        program: FontProgram::NotRead,
     });
     assert!(failed(&evaluate("R-6.2.11.2-7", vec![f])));
 }
@@ -290,4 +294,104 @@ fn embedded_cmap_programs() {
             RuleOutcome::NotApplicable
         );
     }
+}
+
+fn with_program(mut f: FontFact, program: FontProgram) -> FontFact {
+    f.descriptor
+        .as_mut()
+        .unwrap()
+        .font_file
+        .as_mut()
+        .unwrap()
+        .program = program;
+    f
+}
+
+fn sfnt(cmaps: &[(u16, u16)]) -> FontProgram {
+    FontProgram::Sfnt(SfntFacts {
+        cff: false,
+        cmaps: cmaps.to_vec(),
+        num_glyphs: Some(3),
+    })
+}
+
+fn true_type(flags: i64, cmaps: &[(u16, u16)]) -> FontFact {
+    let mut f = with_program(font("TrueType", "Arial"), sfnt(cmaps));
+    f.descriptor.as_mut().unwrap().flags = Some(flags);
+    f
+}
+
+#[test]
+fn truetype_cmap_subtables() {
+    let (non_symbolic, symbolic) = (32, 4);
+    for (flags, cmaps, one, four) in [
+        (non_symbolic, &[(3, 1)][..], true, true),
+        (non_symbolic, &[(3, 0)][..], false, true),
+        (non_symbolic, &[(3, 0), (1, 0)][..], true, true),
+        (non_symbolic, &[][..], false, true),
+        (symbolic, &[][..], true, false),
+        (symbolic, &[(1, 0)][..], true, true),
+        (symbolic, &[(1, 0), (3, 1)][..], true, false),
+        (symbolic, &[(1, 0), (3, 0)][..], true, true),
+    ] {
+        let f = true_type(flags, cmaps);
+        assert_eq!(
+            evaluate("R-6.2.11.6-1", vec![f.clone()]) == RuleOutcome::Passed,
+            one,
+            "{flags} {cmaps:?}"
+        );
+        assert_eq!(
+            evaluate("R-6.2.11.6-4", vec![f]) == RuleOutcome::Passed,
+            four,
+            "{flags} {cmaps:?}"
+        );
+    }
+    // No program object: unread, malformed, or not TrueType.
+    for f in [
+        font("TrueType", "Arial"),
+        with_program(
+            font("TrueType", "Arial"),
+            FontProgram::Malformed("no hhea table"),
+        ),
+        with_program(font("Type1", "X"), sfnt(&[])),
+    ] {
+        assert_eq!(
+            evaluate("R-6.2.11.6-1", vec![f]),
+            RuleOutcome::NotApplicable
+        );
+    }
+}
+
+#[test]
+fn cidfonttype2_needs_a_cid_to_gid_map() {
+    let descendant = |map, program| {
+        let mut f = with_program(font("CIDFontType2", "Batang"), program);
+        f.role = FontRole::Descendant;
+        f.cid_to_gid_map = map;
+        f
+    };
+    for (map, program, expected) in [
+        (CidToGidMap::Identity, sfnt(&[]), Some(true)),
+        (CidToGidMap::Stream, sfnt(&[]), Some(true)),
+        (CidToGidMap::Absent, sfnt(&[]), Some(false)),
+        (CidToGidMap::Malformed, sfnt(&[]), Some(false)),
+        (
+            CidToGidMap::Absent,
+            FontProgram::Malformed("no hmtx table"),
+            Some(true),
+        ),
+        (CidToGidMap::Absent, FontProgram::Undecodable, Some(true)),
+        (CidToGidMap::Absent, FontProgram::NotRead, None),
+    ] {
+        let outcome = evaluate("R-6.2.11.3.2-1", vec![descendant(map, program)]);
+        match expected {
+            Some(true) => assert_eq!(outcome, RuleOutcome::Passed, "{map:?}"),
+            Some(false) => assert!(failed(&outcome), "{map:?}"),
+            None => assert!(matches!(outcome, RuleOutcome::Indeterminate(_)), "{map:?}"),
+        }
+    }
+    assert_eq!(
+        evaluate("R-6.2.11.3.2-1", vec![font("TrueType", "Arial")]),
+        RuleOutcome::NotApplicable
+    );
 }
