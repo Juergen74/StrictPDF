@@ -3,12 +3,16 @@
 //! formed. Tag contents are not interpreted.
 
 use std::collections::HashSet;
+use std::sync::Arc;
+
+use strictpdf_core::{IncompleteReason, WorkBudget};
+use strictpdf_document::{Decoded, Document, ResolvedObject};
 
 const HEADER: usize = 128;
 const TAG_ENTRY: usize = 12;
 
 /// The header fields of an ICC profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IccHeader {
     /// Bytes 8..12: major version, minor/bug-fix version, two reserved.
     pub version: [u8; 4],
@@ -79,6 +83,34 @@ pub fn read_header(bytes: &[u8]) -> Result<IccHeader, &'static str> {
         device_class: field(bytes, 12),
         colour_space: field(bytes, 16),
         connection_space: field(bytes, 20),
+    })
+}
+
+/// The ICC header of a profile stream. A profile that cannot be decoded
+/// or whose header is malformed is unknown.
+pub(crate) fn profile_header(
+    document: &Document<'_>,
+    stream: &Arc<ResolvedObject>,
+    budget: &mut WorkBudget,
+) -> Result<IccHeader, IncompleteReason> {
+    let access = document
+        .stream(stream, budget)
+        .ok_or(IncompleteReason::Unsupported {
+            feature: "ICC profile that is not a stream",
+        })?;
+    let data = match document.decode(&access, budget) {
+        Decoded::Data(data) => data,
+        Decoded::Incomplete(reason) => return Err(reason),
+        Decoded::Invalid { detail, at } => return Err(IncompleteReason::Malformed { at, detail }),
+        _ => {
+            return Err(IncompleteReason::Unsupported {
+                feature: "ICC profile filter StrictPDF does not decode",
+            });
+        }
+    };
+    read_header(&data.bytes).map_err(|detail| IncompleteReason::Malformed {
+        at: stream.origin.provenance(),
+        detail,
     })
 }
 
