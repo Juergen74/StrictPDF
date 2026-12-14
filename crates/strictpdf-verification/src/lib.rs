@@ -23,13 +23,14 @@ pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile}
 pub use content::colour::{ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily};
 pub use content::fonts::{
     CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, FontDescriptorFact,
-    FontEncoding, FontFact, FontFileFact, FontFileKey, FontProgram, FontRole, ReferencedCMap,
-    SfntFacts, Type1Facts,
+    FontEncoding, FontFact, FontFileFact, FontFileKey, FontKey, FontProgram, FontRole,
+    ReferencedCMap, SfntFacts, Type1Facts,
 };
 pub use content::graphics::{
     ExtGStateFact, FormEntries, ImageEntries, ImageRole, IntentSource, RenderingIntentFact,
     XObjectFact,
 };
+pub use content::text::TextShowFact;
 pub use content::{
     ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
     UndefinedOperatorFact,

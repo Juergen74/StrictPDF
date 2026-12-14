@@ -18,6 +18,7 @@ use strictpdf_parser::content::{
 use super::colour::{ColourUseFact, Profiles, Tracker};
 use super::discovery::Unit;
 use super::graphics::{IntentSource, RenderingIntentFact};
+use super::text::{TextShowFact, TextTracker};
 use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
 use crate::Observation;
 use crate::syntax::Census;
@@ -38,19 +39,30 @@ pub(super) struct Output {
     pub profiles: Profiles,
     /// The first reason a colour use could not be established.
     pub colour_gap: Option<IncompleteReason>,
+    pub text_shows: Vec<Observation<TextShowFact>>,
+    /// The first reason a text font could not be established.
+    pub text_gap: Option<IncompleteReason>,
+}
+
+/// Records a gap in one family's evidence; budget exhaustion stops the
+/// scan.
+fn gap(
+    slot: &mut Option<IncompleteReason>,
+    result: Result<(), IncompleteReason>,
+) -> Result<(), IncompleteReason> {
+    match result {
+        Err(reason @ IncompleteReason::BudgetExhausted { .. }) => Err(reason),
+        Err(reason) => {
+            slot.get_or_insert(reason);
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
 }
 
 impl Output {
-    /// Records a gap in colour evidence; budget exhaustion stops the scan.
     fn colour_gap(&mut self, result: Result<(), IncompleteReason>) -> Result<(), IncompleteReason> {
-        match result {
-            Err(reason @ IncompleteReason::BudgetExhausted { .. }) => Err(reason),
-            Err(reason) => {
-                self.colour_gap.get_or_insert(reason);
-                Ok(())
-            }
-            Ok(()) => Ok(()),
-        }
+        gap(&mut self.colour_gap, result)
     }
 }
 
@@ -189,6 +201,7 @@ pub(super) fn scan(
     let mut unmatched_restores = 0usize;
     let mut compatibility = 0usize;
     let mut colour = Tracker::new(document, unit.resources.as_deref(), unit.context.clone());
+    let mut text = TextTracker::new(document, unit.resources.as_deref(), unit.context.clone());
     loop {
         budget.charge(BudgetKind::Work, 1).map_err(exhausted)?;
         let item = match parser.next_item() {
@@ -211,6 +224,14 @@ pub(super) fn scan(
                     budget,
                 );
                 out.colour_gap(result)?;
+                let result = text.operation(
+                    &operation.operator,
+                    &operation.operands,
+                    bytes.provenance(operation.operator_span),
+                    &mut out.text_shows,
+                    budget,
+                );
+                gap(&mut out.text_gap, result)?;
                 match operation.operator.as_slice() {
                     b"q" => {
                         depth += 1;

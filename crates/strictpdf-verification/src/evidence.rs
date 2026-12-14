@@ -9,7 +9,7 @@ use crate::{
     FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
     InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
     OptionalContentConfigFact, OutputIntentFact, PermanentIdChange, PresentationStepsFact,
-    RenderingIntentFact, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
+    RenderingIntentFact, StreamDeclarationFact, StreamFramingFact, SyntaxNote, TextShowFact,
     UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
@@ -87,6 +87,8 @@ pub enum FactKind {
     /// Every font of a reachable resource dictionary, and Type 0
     /// descendants.
     Fonts,
+    /// The fonts text-showing operators use, with their rendering modes.
+    TextShows,
 }
 
 impl FactKind {
@@ -199,6 +201,7 @@ pub struct EvidenceSet {
     pub rendering_intents: Option<Facts<RenderingIntentFact>>,
     pub xmp_packets: Option<Facts<XmpPacketFact>>,
     pub fonts: Option<Facts<FontFact>>,
+    pub text_shows: Option<Facts<TextShowFact>>,
 }
 
 /// Collects facts about one file.
@@ -352,6 +355,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::ExtGStates,
             FactKind::RenderingIntents,
             FactKind::Fonts,
+            FactKind::TextShows,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -368,6 +372,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     ext_gstates: Facts::unknown(reason.clone()),
                     intents: Facts::unknown(reason.clone()),
                     fonts: Facts::unknown(reason.clone()),
+                    text_shows: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
@@ -380,6 +385,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.fonts = request
                 .contains(FactKind::Fonts)
                 .then(|| facts.fonts.clone());
+            set.text_shows = request
+                .contains(FactKind::TextShows)
+                .then(|| facts.text_shows.clone());
             set.ext_gstates = request
                 .contains(FactKind::ExtGStates)
                 .then(|| facts.ext_gstates.clone());
