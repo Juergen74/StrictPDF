@@ -3,7 +3,7 @@
 //!
 //! Knows nothing about PDF/A. It answers "what does this reference point to
 //! in the selected revision, and where did it come from?", and says
-//! explicitly when it cannot. See `docs/ARCHITECTURE.md` section 4.4.
+//! explicitly when it cannot. Streams can be read raw or decoded. See `docs/ARCHITECTURE.md` section 4.4.
 //!
 //! Everything starts from a physical [`Inventory`](strictpdf_parser::Inventory)
 //! built by the parser: a [`Document`] is a view of one revision of it.
@@ -12,6 +12,7 @@ mod catalog;
 mod deref;
 mod document;
 mod resolve;
+mod stream;
 mod trailer;
 mod xref;
 
@@ -19,8 +20,11 @@ pub use catalog::{Catalog, CatalogError, CatalogType};
 pub use deref::{Deref, Field, NullCause, ValueRef};
 pub use document::{Document, OpenError, OpenOptions, RevisionPolicy};
 pub use resolve::{Location, ObjectOrigin, Resolution, ResolvedObject};
+pub use stream::{DeclaredFilter, Decoded, DecodedStream, FilterChain, StreamAccess};
 pub use trailer::{EffectiveTrailer, TrailerEntry, TrailerField};
 pub use xref::{EffectiveEntry, FreeListCheck, FreeListProblem};
 
+#[cfg(test)]
+mod stream_tests;
 #[cfg(test)]
 mod tests;
