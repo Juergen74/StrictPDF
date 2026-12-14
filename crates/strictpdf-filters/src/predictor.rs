@@ -211,10 +211,12 @@ mod tests {
 
     #[test]
     fn zero_sized_rows_are_rejected_not_divided_by() {
-        assert!(matches!(
-            reverse_predictor(vec![1, 2], predictor(2, 1, 8, 0), 20),
-            Err(DecodeError::InvalidPredictor(_))
-        ));
+        for data in [vec![], vec![1, 2]] {
+            assert!(matches!(
+                reverse_predictor(data, predictor(2, 1, 8, 0), 20),
+                Err(DecodeError::InvalidPredictor(_))
+            ));
+        }
     }
 
     #[test]
