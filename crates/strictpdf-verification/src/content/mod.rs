@@ -22,6 +22,7 @@ mod discovery;
 pub(crate) mod fonts;
 pub(crate) mod graphics;
 mod inline;
+pub(crate) mod jpx;
 mod operators;
 mod scan;
 pub(crate) mod sfnt;
