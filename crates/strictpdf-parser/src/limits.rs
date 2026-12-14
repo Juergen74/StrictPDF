@@ -22,6 +22,8 @@ pub struct StructureLimits {
     pub footer_bytes: usize,
     /// Upper bound on `in-use entries × input length` for entry verification.
     pub verification_work: usize,
+    /// Maximum number of incremental revisions (cross-reference sections).
+    pub revisions: usize,
 }
 
 impl Default for StructureLimits {
@@ -38,6 +40,7 @@ impl Default for StructureLimits {
             trailer_bytes: 1024 * 1024,
             footer_bytes: 4096,
             verification_work: 256 * 1024 * 1024,
+            revisions: 256,
         }
     }
 }

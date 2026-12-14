@@ -6,11 +6,13 @@
 //! Implemented so far: the [`lexer`], the object [`Parser`], the file header,
 //! indirect objects and streams ([`parse_indirect_object`]), classic
 //! cross-reference sections with trailer and footer ([`parse_xref_section`]),
-//! cross-reference streams ([`parse_xref_stream`]) and object streams
-//! ([`parse_object_stream`]).
+//! cross-reference streams ([`parse_xref_stream`]), object streams
+//! ([`parse_object_stream`]), incremental revisions ([`parse_revisions`]) and
+//! the physical inventory of the whole file ([`build_inventory`]).
 
 mod decode;
 mod error;
+mod inventory;
 pub mod lexer;
 mod limits;
 mod object;
@@ -21,6 +23,10 @@ mod xref;
 mod xref_stream;
 
 pub use error::{SyntaxError, SyntaxErrorKind};
+pub use inventory::{
+    CompressedMember, Inventory, ObjectRole, PhysicalObject, Region, RegionKind, Revision, Section,
+    build_inventory, parse_revisions,
+};
 pub use limits::StructureLimits;
 pub use object::{Dictionary, DictionaryEntry, Lookup, Number, PdfString, Value, ValueKind};
 pub use object_stream::{CompressedObject, ObjectStream, parse_object_stream};
@@ -35,6 +41,8 @@ pub use xref::{
 };
 pub use xref_stream::{XrefStream, parse_companion_xref_stream, parse_xref_stream};
 
+#[cfg(test)]
+mod inventory_tests;
 #[cfg(test)]
 mod stream_tests;
 #[cfg(test)]

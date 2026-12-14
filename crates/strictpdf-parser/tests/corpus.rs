@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use strictpdf_parser::{
     EntryCheck, EntryKind, ObjectParse, StructureLimits, SyntaxErrorKind, XrefStream,
-    parse_companion_xref_stream, parse_final_xref_section, parse_footer, parse_header,
-    parse_indirect_object, parse_object_stream, parse_xref_stream, verify_entries,
+    build_inventory, parse_companion_xref_stream, parse_final_xref_section, parse_footer,
+    parse_header, parse_indirect_object, parse_object_stream, parse_xref_stream, verify_entries,
 };
 
 /// Parses every object stream the xref stream refers to and checks that each
@@ -183,4 +183,47 @@ fn corpus_structure_smoke() {
     println!(
         "object streams: {members} members, {matched} compressed entries matched, {unmatched} in failed streams"
     );
+}
+
+#[test]
+#[ignore = "needs STRICTPDF_CORPUS"]
+fn corpus_inventory_smoke() {
+    let root = PathBuf::from(std::env::var("STRICTPDF_CORPUS").expect("set STRICTPDF_CORPUS"));
+    let mut files = Vec::new();
+    pdfs(&root, &mut files);
+    let limits = StructureLimits::default();
+    let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
+    let (mut objects, mut compressed, mut revisions) = (0usize, 0usize, 0usize);
+    for file in &files {
+        let bytes = std::fs::read(file).unwrap();
+        let outcome = match build_inventory(&bytes, limits) {
+            Ok(inventory) => {
+                let mut end = 0;
+                for region in &inventory.regions {
+                    assert_eq!(region.span.start, end, "{}", file.display());
+                    end = region.span.end;
+                }
+                assert_eq!(end, bytes.len(), "{}", file.display());
+                objects += inventory.objects.len();
+                compressed += inventory.compressed.len();
+                revisions += inventory.revisions.len();
+                format!("complete, {} revision(s)", inventory.revisions.len().min(3))
+            }
+            Err(error) => {
+                assert!(error.offset <= bytes.len(), "{}: {error:?}", file.display());
+                let class = if error.is_inconclusive() {
+                    "inconclusive"
+                } else {
+                    "invalid"
+                };
+                format!("{class} {:?}: {}", error.kind, error.detail)
+            }
+        };
+        *outcomes.entry(outcome).or_default() += 1;
+    }
+    println!("{} files", files.len());
+    for (outcome, count) in &outcomes {
+        println!("{count:5}  {outcome}");
+    }
+    println!("{revisions} revisions, {objects} objects, {compressed} compressed members");
 }
