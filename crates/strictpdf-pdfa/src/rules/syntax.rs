@@ -57,7 +57,20 @@ census_rule!(
     "6.1.6",
     "Hexadecimal strings contain an even number of hexadecimal digits.",
     |note| matches!(note, SyntaxNote::OddHexString)
-        .then(|| "hexadecimal string with an odd number of digits".to_owned())
+        .then(|| "hexadecimal string with an odd number of characters".to_owned())
+);
+
+census_rule!(
+    HexDigitsOnly,
+    "R-6.1.6-2",
+    "6.1.6",
+    "Hexadecimal strings contain only hexadecimal digits and white-space.",
+    |note| match note {
+        SyntaxNote::NonHexCharacters { count } => Some(format!(
+            "hexadecimal string with {count} characters that are not hexadecimal digits"
+        )),
+        _ => None,
+    }
 );
 
 census_rule!(

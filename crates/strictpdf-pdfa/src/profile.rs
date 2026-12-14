@@ -33,6 +33,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &file_structure::NothingAfterEof,
     &file_structure::XrefKeywordEol,
     &syntax::EvenHexStrings,
+    &syntax::HexDigitsOnly,
     &streams::StreamLength,
     &streams::StreamKeywords,
     &streams::NoExternalStreams,
