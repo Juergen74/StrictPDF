@@ -1,13 +1,13 @@
 //! ISO 19005-3 §6.2.3 and §6.2.4: output intents and the colour spaces
 //! content uses.
 
-use strictpdf_core::{Completeness, IncompleteReason};
+use strictpdf_core::{Completeness, IncompleteReason, Provenance};
 use strictpdf_verification::{
-    ColourSpaceUse, DeviceFamily, EvidenceRequest, EvidenceSet, FactKind, IntentSubtype,
-    OutputIntentFact, OutputProfile,
+    ColourSpaceUse, DeviceFamily, EvidenceRequest, EvidenceSet, FactKind, Facts, IntentSubtype,
+    ObjectShape, OutputIntentFact, OutputProfile, SpotColourFact, SpotSpace,
 };
 
-use super::each;
+use super::{each, only_if};
 use crate::{Clause, Rule, RuleId, RuleOutcome, Violation};
 
 fn text(bytes: &[u8]) -> String {
@@ -365,5 +365,143 @@ impl Rule for InputProfileHeader {
             RuleOutcome::Passed if !any => RuleOutcome::NotApplicable,
             outcome => outcome,
         }
+    }
+}
+
+/// Process colorant names a DeviceN space may use without describing them
+/// (as veraPDF reads ISO 19005-3 §6.2.4.4), and `None`.
+const UNDESCRIBED_COLORANTS: [&[u8]; 5] = [b"Cyan", b"Magenta", b"Yellow", b"Black", b"None"];
+
+rule!(
+    /// R-6.2.4.4-1: every spot colorant of a DeviceN space has a
+    /// `/Colorants` entry (or is a `/Process` component).
+    DeviceNColorants,
+    "R-6.2.4.4-1",
+    "6.2.4.4",
+    "Every spot colorant of a DeviceN colour space has an entry in its Colorants dictionary.",
+    EvidenceRequest::of(FactKind::SpotColours),
+    |evidence| {
+        let facts = evidence.spot_colours.as_ref();
+        let outcome = each(facts, |fact| {
+            let SpotSpace::DeviceN {
+                colorants,
+                described,
+            } = &fact.space
+            else {
+                return None;
+            };
+            let missing: Vec<String> = colorants
+                .iter()
+                .filter(|c| {
+                    !UNDESCRIBED_COLORANTS.contains(&c.as_slice()) && !described.contains(c)
+                })
+                .map(|c| format!("/{}", text(c)))
+                .collect();
+            (!missing.is_empty()).then(|| {
+                format!(
+                    "DeviceN colorants without a Colorants entry: {}",
+                    missing.join(", ")
+                )
+            })
+        });
+        only_if(
+            facts,
+            |fact: &SpotColourFact| matches!(fact.space, SpotSpace::DeviceN { .. }),
+            outcome,
+        )
+    }
+);
+
+rule!(
+    /// R-6.2.4.4-2: Separation spaces of the same name have the same
+    /// alternate space and tint transform, compared as PDF objects.
+    SeparationConsistency,
+    "R-6.2.4.4-2",
+    "6.2.4.4",
+    "All Separation colour spaces with the same name have the same alternate space and tint transform.",
+    EvidenceRequest::of(FactKind::SpotColours),
+    |evidence| separation_consistency(evidence.spot_colours.as_ref())
+);
+
+type Definition<'f> = (&'f Option<ObjectShape>, &'f Option<ObjectShape>);
+
+/// What one Separation name was seen with.
+struct SeparationName<'f> {
+    name: &'f [u8],
+    /// The first definition that could be read.
+    first: Option<Definition<'f>>,
+    /// Where the name was first seen, or first seen with another
+    /// definition.
+    at: Provenance,
+    unread: bool,
+    inconsistent: bool,
+}
+
+fn separation_consistency(facts: Option<&Facts<SpotColourFact>>) -> RuleOutcome {
+    let Some(facts) = facts else {
+        return each::<SpotColourFact>(None, |_| None);
+    };
+    let mut names: Vec<SeparationName<'_>> = Vec::new();
+    for observation in &facts.observations {
+        let SpotSpace::Separation {
+            name,
+            alternate,
+            tint_transform,
+        } = &observation.fact.space
+        else {
+            continue;
+        };
+        let index = match names.iter().position(|n| n.name == name.as_slice()) {
+            Some(index) => index,
+            None => {
+                names.push(SeparationName {
+                    name,
+                    first: None,
+                    at: observation.provenance,
+                    unread: false,
+                    inconsistent: false,
+                });
+                names.len() - 1
+            }
+        };
+        let entry = &mut names[index];
+        if alternate.is_none() || tint_transform.is_none() {
+            entry.unread = true;
+            continue;
+        }
+        match entry.first {
+            None => entry.first = Some((alternate, tint_transform)),
+            Some(first) if first != (alternate, tint_transform) && !entry.inconsistent => {
+                entry.inconsistent = true;
+                entry.at = observation.provenance;
+            }
+            Some(_) => {}
+        }
+    }
+    let violations: Vec<Violation> = names
+        .iter()
+        .filter(|n| n.inconsistent)
+        .map(|n| {
+            Violation::new(
+                format!(
+                    "Separation /{} is defined with different alternate spaces or tint transforms",
+                    text(n.name)
+                ),
+                n.at,
+            )
+        })
+        .collect();
+    if !violations.is_empty() {
+        return RuleOutcome::Failed(violations);
+    }
+    if names.iter().any(|n| n.unread) {
+        return RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+            feature: "a Separation definition StrictPDF could not read",
+        });
+    }
+    match &facts.completeness {
+        Completeness::Incomplete(reason) => RuleOutcome::Indeterminate(reason.clone()),
+        _ if names.is_empty() => RuleOutcome::NotApplicable,
+        _ => RuleOutcome::Passed,
     }
 }
