@@ -5,7 +5,8 @@ use strictpdf_document::Document;
 
 use crate::{
     CatalogMetadataFact, EncryptionFact, FileEndFact, FileIdFact, HeaderCommentFact, HeaderFact,
-    ObjectCountFact, ObjectFramingFact, PermanentIdChange, XrefKeywordFact,
+    ObjectCountFact, ObjectFramingFact, PermanentIdChange, StreamDeclarationFact,
+    StreamFramingFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -32,6 +33,10 @@ pub enum FactKind {
     Encryption,
     /// Changes of the permanent file identifier across revisions.
     FileIdHistory,
+    /// How every stream's data is delimited.
+    StreamFraming,
+    /// External-data keys and filters of every stream dictionary.
+    StreamDeclarations,
 }
 
 impl FactKind {
@@ -121,6 +126,8 @@ pub struct EvidenceSet {
     pub object_count: Option<Facts<ObjectCountFact>>,
     pub encryption: Option<Facts<EncryptionFact>>,
     pub file_id_history: Option<Facts<PermanentIdChange>>,
+    pub stream_framing: Option<Facts<StreamFramingFact>>,
+    pub stream_declarations: Option<Facts<StreamDeclarationFact>>,
 }
 
 /// Collects facts about one file.
@@ -142,7 +149,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
 
     /// Collects exactly the requested facts.
     pub fn collect(&mut self, request: &EvidenceRequest, budget: &mut WorkBudget) -> EvidenceSet {
-        use crate::physical::{census, file_end, file_id, framing, header, history, xref};
+        use crate::physical::{census, file_end, file_id, framing, header, history, streams, xref};
         let mut set = EvidenceSet::default();
         if request.contains(FactKind::FileHeader) {
             set.header = Some(header::collect(self.input));
@@ -165,6 +172,24 @@ impl<'d, 'a> Verifier<'d, 'a> {
         set.encryption = with(FactKind::Encryption).map(|d| on(d, history::collect_encryption));
         set.file_id_history = with(FactKind::FileIdHistory)
             .map(|d| on(d, |d| history::collect_id_history(d, budget)));
+        if request.contains(FactKind::StreamFraming)
+            || request.contains(FactKind::StreamDeclarations)
+        {
+            let (framing, declarations) = match document {
+                Ok(document) => {
+                    let facts = streams::collect(document, budget);
+                    (facts.framing, facts.declarations)
+                }
+                Err(reason) => (
+                    Facts::unknown(reason.clone()),
+                    Facts::unknown(reason.clone()),
+                ),
+            };
+            set.stream_framing = request.contains(FactKind::StreamFraming).then_some(framing);
+            set.stream_declarations = request
+                .contains(FactKind::StreamDeclarations)
+                .then_some(declarations);
+        }
         set
     }
 }

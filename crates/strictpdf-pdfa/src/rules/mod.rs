@@ -3,6 +3,7 @@
 pub(crate) mod file_structure;
 pub(crate) mod metadata;
 pub(crate) mod objects;
+pub(crate) mod streams;
 pub(crate) mod supplementary;
 
 use strictpdf_core::{Completeness, IncompleteReason};

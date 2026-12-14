@@ -5,8 +5,9 @@
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance, RevisionId};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    EncryptionFact, Eol, EvidenceSet, Facts, FileEndFact, Gap, HeaderCommentFact, ObjectCountFact,
-    ObjectFramingFact, Observation, PermanentIdChange, XrefKeywordFact,
+    CryptFilterName, DeclaredFilters, EncryptionFact, Eol, EvidenceSet, ExternalKey, Facts,
+    FileEndFact, FilterStage, Gap, HeaderCommentFact, ObjectCountFact, ObjectFramingFact,
+    Observation, PermanentIdChange, StreamDeclarationFact, StreamFramingFact, XrefKeywordFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -226,4 +227,126 @@ fn permanent_identifier_check_is_supplementary() {
         .is_failed()
     );
     assert!(indeterminate(&eval(Facts::unknown(unknown()))));
+}
+
+fn stream_frame(eol_after_data: Option<Eol>) -> StreamFramingFact {
+    StreamFramingFact {
+        object: ObjRef::new(5, 0),
+        revision: RevisionId(0),
+        keyword_eol: Eol::Lf,
+        declared_length: 3,
+        data: span(100, 103),
+        endstream: span(103 + eol_after_data.map_or(0, Eol::len), 112),
+        eol_after_data,
+        eol_before_endstream: eol_after_data,
+    }
+}
+
+#[test]
+fn stream_delimiter_rules() {
+    let eval = |id, fact| {
+        let mut set = EvidenceSet::default();
+        set.stream_framing = Some(many(vec![fact]));
+        rule(id).evaluate(&set)
+    };
+    for id in ["R-6.1.7.1-1", "R-6.1.7.1-2"] {
+        assert_eq!(eval(id, stream_frame(Some(Eol::Lf))), RuleOutcome::Passed);
+        assert_eq!(eval(id, stream_frame(Some(Eol::CrLf))), RuleOutcome::Passed);
+    }
+    // The data's own final LF is not the EOL before endstream.
+    let mut counted = stream_frame(None);
+    counted.eol_before_endstream = Some(Eol::Lf);
+    assert!(eval("R-6.1.7.1-2", counted).is_failed());
+    assert_eq!(eval("R-6.1.7.1-1", counted), RuleOutcome::Passed);
+    let mut cr = stream_frame(Some(Eol::Lf));
+    cr.keyword_eol = Eol::Cr;
+    assert!(eval("R-6.1.7.1-2", cr).is_failed());
+    let mut short = stream_frame(Some(Eol::Lf));
+    short.declared_length = 2;
+    assert!(eval("R-6.1.7.1-1", short).is_failed());
+    // No streams at all.
+    let mut set = EvidenceSet::default();
+    set.stream_framing = Some(many(Vec::new()));
+    assert_eq!(
+        rule("R-6.1.7.1-1").evaluate(&set),
+        RuleOutcome::NotApplicable
+    );
+}
+
+fn declared(external: Vec<(&[u8], bool)>, filters: DeclaredFilters) -> StreamDeclarationFact {
+    StreamDeclarationFact {
+        object: ObjRef::new(5, 0),
+        revision: RevisionId(0),
+        external: external
+            .into_iter()
+            .map(|(key, null)| ExternalKey {
+                key: key.to_vec(),
+                span: span(0, 2),
+                null,
+            })
+            .collect(),
+        filters,
+    }
+}
+
+fn stages(list: &[(&[u8], Option<CryptFilterName>)]) -> DeclaredFilters {
+    DeclaredFilters::Stages(
+        list.iter()
+            .enumerate()
+            .map(|(index, (name, crypt))| FilterStage {
+                name: name.to_vec(),
+                span: span(0, 1),
+                index,
+                crypt: crypt.clone(),
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn external_stream_rule() {
+    let r = rule("R-6.1.7.1-3");
+    let eval = |fact| {
+        let mut set = EvidenceSet::default();
+        set.stream_declarations = Some(many(vec![fact]));
+        r.evaluate(&set)
+    };
+    assert_eq!(eval(declared(vec![], stages(&[]))), RuleOutcome::Passed);
+    // null and dangling values count as absent.
+    assert_eq!(
+        eval(declared(vec![(b"FFilter", true)], stages(&[]))),
+        RuleOutcome::Passed
+    );
+    for key in [&b"F"[..], b"FFilter", b"FDecodeParms", b"FDecodeParams"] {
+        assert!(eval(declared(vec![(key, false)], stages(&[]))).is_failed());
+    }
+}
+
+#[test]
+fn stream_filter_rule() {
+    let r = rule("R-6.1.7.2-1");
+    let eval = |filters| {
+        let mut set = EvidenceSet::default();
+        set.stream_declarations = Some(many(vec![declared(vec![], filters)]));
+        r.evaluate(&set)
+    };
+    let identity = Some(CryptFilterName::Named(b"Identity".to_vec()));
+    for good in [
+        stages(&[]),
+        stages(&[(b"FlateDecode", None), (b"DCTDecode", None)]),
+        stages(&[(b"Crypt", Some(CryptFilterName::Default))]),
+        stages(&[(b"Crypt", identity.clone()), (b"FlateDecode", None)]),
+    ] {
+        assert_eq!(eval(good.clone()), RuleOutcome::Passed, "{good:?}");
+    }
+    for bad in [
+        stages(&[(b"LZWDecode", None)]),
+        stages(&[(b"FlateDecode", None), (b"MyDecode", None)]),
+        stages(&[(b"Crypt", Some(CryptFilterName::Named(b"StdCF".to_vec())))]),
+        stages(&[(b"Crypt", Some(CryptFilterName::NotAName))]),
+        stages(&[(b"FlateDecode", None), (b"Crypt", identity.clone())]),
+        DeclaredFilters::Malformed { detail: "test" },
+    ] {
+        assert!(eval(bad.clone()).is_failed(), "{bad:?}");
+    }
 }
