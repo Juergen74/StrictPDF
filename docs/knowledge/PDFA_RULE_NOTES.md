@@ -403,8 +403,17 @@ settled interpretation source. Items with Part 3 effect:
   The CIDFont side is the descendant's `/CIDSystemInfo`. Registry and
   Ordering must be present and equal, a missing Supplement counts as 0,
   and the CIDFont's Supplement must not exceed the CMap's.
-- Not yet: R-6.2.11.3.2-1 and R-6.2.11.4.x (need parsed font programs), the CMap
-  file rules R-6.2.11.3.3-2/-3, glyph rules.
+- R-6.2.11.3.3-2/-3 (#27) apply to Type 0 fonts with an embedded CMap
+  stream. The program is tokenized with the PDF lexer (not executed): the
+  last `/WMode <integer> def` gives the program's WMode (0 if none, as
+  veraPDF's user dictionary default), compared with the stream
+  dictionary's `/WMode` (0 if absent). Data that cannot be decoded fails
+  -2; an unsupported filter leaves the font facts incomplete. -3 checks the
+  dictionary's `/UseCMap` (a name, or an embedded stream's CMapName, as
+  veraPDF's PDReferencedCMap) and, beyond veraPDF, the program's `usecmap`
+  operands (A025): each must be one of the predefined CMaps.
+- Not yet: R-6.2.11.3.2-1 and R-6.2.11.4.x (need parsed font programs),
+  glyph rules.
 
 ## 5. Supplementary checks (not profile rules)
 
