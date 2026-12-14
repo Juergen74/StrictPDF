@@ -18,11 +18,9 @@ use strictpdf_parser::content::{
 use super::colour::{ColourOut, Profiles, Tracker};
 use super::discovery::Unit;
 use super::graphics::{IntentSource, RenderingIntentFact};
+use super::paint::{Gathered, PaintTracker, StreamOverprint, StreamTransparency};
 use super::text::{TextShowFact, TextTracker};
-use super::transparency::{Gathered, TransparencyTracker};
-use super::{
-    ContentContext, ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators,
-};
+use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
 use crate::Observation;
 use crate::syntax::Census;
 
@@ -46,9 +44,10 @@ pub(super) struct Output {
     pub text_shows: Vec<Observation<TextShowFact>>,
     /// The first reason a text font could not be established.
     pub text_gap: Option<IncompleteReason>,
-    pub transparency: Gathered,
-    /// The first reason a transparency state could not be established.
-    pub transparency_gap: Option<IncompleteReason>,
+    pub transparency: Gathered<StreamTransparency>,
+    pub overprint: Gathered<StreamOverprint>,
+    /// The first reason a painting state could not be established.
+    pub paint_gap: Option<IncompleteReason>,
 }
 
 /// Records a gap in one family's evidence; budget exhaustion stops the
@@ -209,7 +208,7 @@ pub(super) fn scan(
     let mut compatibility = 0usize;
     let mut colour = Tracker::new(document, unit.resources.as_deref(), unit.context.clone());
     let mut text = TextTracker::new(document, unit.resources.as_deref(), unit.context.clone());
-    let mut transparency = TransparencyTracker::new(document, unit.resources.as_deref());
+    let mut paint = PaintTracker::new(document, unit.resources.as_deref(), unit.context.clone());
     loop {
         budget.charge(BudgetKind::Work, 1).map_err(exhausted)?;
         let item = match parser.next_item() {
@@ -240,9 +239,13 @@ pub(super) fn scan(
                     budget,
                 );
                 gap(&mut out.text_gap, result)?;
-                let result =
-                    transparency.operation(&operation.operator, &operation.operands, budget);
-                gap(&mut out.transparency_gap, result)?;
+                let result = paint.operation(
+                    &operation.operator,
+                    &operation.operands,
+                    bytes.provenance(operation.operator_span),
+                    budget,
+                );
+                gap(&mut out.paint_gap, result)?;
                 match operation.operator.as_slice() {
                     b"q" => {
                         depth += 1;
@@ -280,7 +283,7 @@ pub(super) fn scan(
                 }
             }
             ContentItem::InlineImage(header) => {
-                transparency.inline_image();
+                paint.inline_image();
                 let result = colour.inline_image(
                     &header.entries,
                     bytes.provenance(header.span),
@@ -343,15 +346,10 @@ pub(super) fn scan(
             }
         }
     }
-    let found = transparency.result;
-    match &unit.context {
-        ContentContext::Page { index } => {
-            out.transparency.pages.insert(*index, found);
-        }
-        _ => {
-            out.transparency.streams.insert(first.origin.id, found);
-        }
-    }
+    out.transparency
+        .insert(&unit.context, first.origin.id, paint.transparency);
+    out.overprint
+        .insert(&unit.context, first.origin.id, paint.overprint);
     out.streams.push(Observation {
         fact: ContentStreamFact {
             context: unit.context.clone(),
