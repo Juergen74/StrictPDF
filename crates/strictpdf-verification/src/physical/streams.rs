@@ -6,8 +6,6 @@
 //! streams included. Indirect values in a stream dictionary are read in the
 //! cross-reference view of the revision whose bytes hold the stream.
 
-use std::collections::BTreeMap;
-
 use strictpdf_core::{
     ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance, RevisionId, WorkBudget,
 };
@@ -128,22 +126,15 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Strea
     let mut framing = Vec::new();
     let mut declarations = Vec::new();
     let mut completeness = Completeness::Complete;
-    let mut views: BTreeMap<usize, Document<'_>> = BTreeMap::new();
+    let mut views = super::RevisionViews::new(document);
     for object in document
         .inventory()
         .objects
         .iter()
         .filter(|o| o.stream_data.is_some())
     {
-        if let std::collections::btree_map::Entry::Vacant(slot) = views.entry(object.revision) {
-            let Ok(view) = document.at_revision(revision_id(object.revision)) else {
-                completeness =
-                    incomplete(completeness, unsupported("revision could not be opened"));
-                continue;
-            };
-            slot.insert(view);
-        }
-        let Some(view) = views.get(&object.revision) else {
+        let Some(view) = views.get(object.revision) else {
+            completeness = incomplete(completeness, unsupported("revision could not be opened"));
             continue;
         };
         match one(input, view, object, budget) {

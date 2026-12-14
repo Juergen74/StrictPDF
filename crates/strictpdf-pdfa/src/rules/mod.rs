@@ -6,6 +6,7 @@ pub(crate) mod metadata;
 pub(crate) mod objects;
 pub(crate) mod streams;
 pub(crate) mod supplementary;
+pub(crate) mod syntax;
 
 use strictpdf_core::{Completeness, IncompleteReason};
 use strictpdf_verification::Facts;
