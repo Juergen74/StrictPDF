@@ -7,7 +7,8 @@ mod common;
 use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
-    CMapProgram, FactKind, FontEncoding, FontFact, FontFileKey, FontRole, NameEntry, ReferencedCMap,
+    CMapProgram, CidToGidMap, FactKind, FontEncoding, FontFact, FontFileKey, FontProgram, FontRole,
+    NameEntry, ReferencedCMap, SfntFacts,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -15,6 +16,11 @@ use test_pdf::{E, Pdf, zero};
 /// 5; a body starting with `stream ` is a stream with the rest as its
 /// dictionary entries, then ` | ` and its data.
 fn fonts(objects: &[&str]) -> Vec<FontFact> {
+    fonts_with(objects, b"")
+}
+
+/// [`fonts`], with the stream data `PROGRAM` replaced by `program`.
+fn fonts_with(objects: &[&str], program: &[u8]) -> Vec<FontFact> {
     let mut pdf = Pdf::new();
     let mut entries = vec![
         zero(),
@@ -37,7 +43,12 @@ fn fonts(objects: &[&str]) -> Vec<FontFact> {
         let at = match body.strip_prefix("stream ") {
             Some(rest) => {
                 let (dict, data) = rest.split_once(" | ").unwrap_or((rest, "x"));
-                pdf.stream_obj(number, dict, data.as_bytes())
+                let data = if data == "PROGRAM" {
+                    program
+                } else {
+                    data.as_bytes()
+                };
+                pdf.stream_obj(number, dict, data)
             }
             None => pdf.obj(number, body),
         };
@@ -100,6 +111,104 @@ fn simple_font_entries_and_descriptor() {
         }
     );
     assert_eq!(file.subtype, name("OpenType"));
+    assert_eq!(
+        file.program,
+        FontProgram::Malformed("shorter than the sfnt header")
+    );
+    assert_eq!(f.cid_to_gid_map, CidToGidMap::Absent);
+}
+
+/// An sfnt program with hhea, hmtx, maxp and a cmap with `cmaps` records.
+fn sfnt(cmaps: &[(u16, u16)]) -> Vec<u8> {
+    let mut cmap = vec![0, 0];
+    cmap.extend_from_slice(&u16::try_from(cmaps.len()).unwrap().to_be_bytes());
+    for (platform, encoding) in cmaps {
+        cmap.extend_from_slice(&platform.to_be_bytes());
+        cmap.extend_from_slice(&encoding.to_be_bytes());
+        cmap.extend_from_slice(&[0; 4]);
+    }
+    let maxp = vec![0, 0, 0x50, 0, 0, 7];
+    let tables: [(&[u8; 4], Vec<u8>); 4] = [
+        (b"cmap", cmap),
+        (b"hhea", vec![0; 36]),
+        (b"hmtx", vec![0; 4]),
+        (b"maxp", maxp),
+    ];
+    let mut out = vec![0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0];
+    let mut offset = 12 + 16 * tables.len();
+    let mut body = Vec::new();
+    for (tag, data) in &tables {
+        out.extend_from_slice(*tag);
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&u32::try_from(offset).unwrap().to_be_bytes());
+        out.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
+        offset += data.len();
+        body.extend_from_slice(data);
+    }
+    out.extend_from_slice(&body);
+    out
+}
+
+#[test]
+fn truetype_programs_are_read() {
+    let program = sfnt(&[(1, 0), (3, 1)]);
+    let found = fonts_with(
+        &[
+            "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FontDescriptor 6 0 R >>",
+            "<< /Type /FontDescriptor /Flags 32 /FontFile2 7 0 R >>",
+            "stream /Length1 1 | PROGRAM",
+        ],
+        &program,
+    );
+    let file = found[0]
+        .descriptor
+        .as_ref()
+        .unwrap()
+        .font_file
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        file.program,
+        FontProgram::Sfnt(SfntFacts {
+            cff: false,
+            cmaps: vec![(1, 0), (3, 1)],
+            num_glyphs: Some(7),
+        })
+    );
+    // Type 1 programs are not read yet.
+    let found = fonts(&[
+        "<< /Type /Font /Subtype /Type1 /BaseFont /X /FontDescriptor 6 0 R >>",
+        "<< /Type /FontDescriptor /Flags 32 /FontFile 7 0 R >>",
+        "stream /Length1 1",
+    ]);
+    let file = found[0]
+        .descriptor
+        .as_ref()
+        .unwrap()
+        .font_file
+        .as_ref()
+        .unwrap();
+    assert_eq!(file.program, FontProgram::NotRead);
+}
+
+#[test]
+fn cid_to_gid_maps() {
+    for (entry, expected) in [
+        ("/CIDToGIDMap /Identity", CidToGidMap::Identity),
+        ("/CIDToGIDMap 8 0 R", CidToGidMap::Stream),
+        ("/CIDToGIDMap /Custom", CidToGidMap::Malformed),
+        ("", CidToGidMap::Absent),
+    ] {
+        let descendant = format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X {entry} >>");
+        let found = fonts(&[
+            "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H \
+             /DescendantFonts [6 0 R] >>",
+            &descendant,
+            "null",
+            "stream /Length1 1 | 01",
+        ]);
+        assert_eq!(found[1].cid_to_gid_map, expected, "{entry}");
+    }
 }
 
 #[test]
