@@ -19,18 +19,18 @@ PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t01-fail-
 PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t01-fail-b.pdf | Undecided | open: whole file undecided (stream keyword requires LF or CRLF)
 PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t02-fail-a.pdf | Undecided | open: whole file undecided (endstream is absent at the declared boundary)
 PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t03-fail-a.pdf | Undecided | open: whole file undecided (endstream is absent at the declared boundary)
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-g.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-g.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-h.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t04-fail-g.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t04-fail-h.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t05-fail-g.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t05-fail-h.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-f.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-g.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-f.pdf | Missed | open: no rule fails
-PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-h.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t04-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t04-fail-h.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t05-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t05-fail-h.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-f.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-f.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
 PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
 PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
 PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)

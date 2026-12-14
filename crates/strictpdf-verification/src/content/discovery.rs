@@ -70,6 +70,9 @@ pub(super) struct Unit {
     /// For a page, its `/Contents` streams in order; otherwise one stream.
     pub streams: Vec<Arc<ResolvedObject>>,
     pub resources: Option<Arc<Scope>>,
+    /// The object whose dictionary may hold a `/Group`: the page, or the
+    /// stream itself.
+    pub owner: Arc<ResolvedObject>,
 }
 
 pub(super) struct Walker<'d, 'a> {
@@ -188,6 +191,7 @@ impl<'d, 'a> Walker<'d, 'a> {
                 context: ContentContext::Page { index },
                 streams,
                 resources,
+                owner: Arc::clone(&page.object),
             });
             self.annotations(index, &page.object, budget)?;
         }
@@ -344,6 +348,7 @@ impl<'d, 'a> Walker<'d, 'a> {
             context,
             streams: vec![Arc::clone(object)],
             resources,
+            owner: Arc::clone(object),
         });
         Ok(())
     }

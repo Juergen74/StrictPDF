@@ -20,7 +20,9 @@ use super::discovery::Unit;
 use super::graphics::{IntentSource, RenderingIntentFact};
 use super::paint::{Gathered, PaintTracker, StreamOverprint, StreamResources, StreamTransparency};
 use super::text::{TextShowFact, TextTracker};
-use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
+use super::{
+    ContentContext, ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators,
+};
 use crate::Observation;
 use crate::syntax::Census;
 
@@ -195,6 +197,21 @@ pub(super) fn scan(
     out: &mut Output,
     budget: &mut WorkBudget,
 ) -> Result<(), IncompleteReason> {
+    if !matches!(
+        unit.context,
+        ContentContext::TilingPattern | ContentContext::Type3Glyph
+    ) && let Some(owner) = unit.owner.body.as_dictionary()
+    {
+        let mut colour = Tracker::new(document, unit.resources.as_deref(), unit.context.clone());
+        let result = colour.group(
+            owner,
+            unit.owner.origin.provenance(),
+            &mut out.profiles,
+            &mut out.colour,
+            budget,
+        );
+        out.colour_gap(result)?;
+    }
     let Some(first) = unit.streams.first() else {
         return Ok(());
     };
