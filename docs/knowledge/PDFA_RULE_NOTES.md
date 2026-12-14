@@ -179,7 +179,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.2-6](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L812) | simple font is standard or Widths count equals LastChar minus FirstChar plus one | `PDSimpleFont`; font program+glyph use | none | – |
 | [R-6.2.11.2-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L828) | font-file subtype is absent or Type1C, CIDFontType0C or OpenType | `PDFont`; font program+glyph use | partial | Checks accessible FontFile3 dictionary/stream evidence; directory-level SFNT inspection is limited to the supported TrueType-outline subset and does not prove full font-program validity. |
 | [R-6.2.11.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L844) | Type0 CMap is Identity-H/V or its registry, ordering and supplement agree as specified | `PDType0Font`; font program+glyph use | none | – |
-| [R-6.2.11.3.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L861) | CIDFontType2 has CIDToGIDMap unless no font file is present | `PDCIDFont`; font program+glyph use | none | – |
+| [R-6.2.11.3.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L861) | CIDFontType2 has CIDToGIDMap unless no font file is present | `PDCIDFont`; font program+glyph use | full | CIDToGIDMap fact and TrueType program parse (#28) |
 | [R-6.2.11.3.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L873) | CMap name is on the predefined list or the model finds an embedded file | `PDCMap`; font program+glyph use | none | – |
 | [R-6.2.11.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L887) | CMap WMode matches its dictionary WMode | `CMapFile`; font program+glyph use | none | – |
 | [R-6.2.11.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L900) | referenced CMap name is on the predefined list | `PDReferencedCMap`; font program+glyph use | none | – |
@@ -188,10 +188,10 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | none | – |
 | [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | none | – |
 | [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | none | – |
-| [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | none | – |
+| [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
 | [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | none | – |
 | [R-6.2.11.6-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L995) | nonsymbolic font or no Encoding entry | `PDTrueTypeFont`; font program+glyph use | none | – |
-| [R-6.2.11.6-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1005) | nonsymbolic font, one cmap, or cmap30 present | `TrueTypeFontProgram`; font program+glyph use | none | – |
+| [R-6.2.11.6-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1005) | nonsymbolic font, one cmap, or cmap30 present | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
 | [R-6.2.11.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1017) | glyph name is not .notdef | `Glyph`; font program+glyph use | none | – |
 
 ### 6.3 Annotations
@@ -412,8 +412,23 @@ settled interpretation source. Items with Part 3 effect:
   dictionary's `/UseCMap` (a name, or an embedded stream's CMapName, as
   veraPDF's PDReferencedCMap) and, beyond veraPDF, the program's `usecmap`
   operands (A025): each must be one of the predefined CMaps.
-- Not yet: R-6.2.11.3.2-1 and R-6.2.11.4.x (need parsed font programs),
-  glyph rules.
+- TrueType programs (#28): the sfnt table directory and `cmap` encoding
+  records are read for a TrueType font's FontFile2 or FontFile3 and a
+  CIDFontType2 font's FontFile2 or OpenType FontFile3, the programs
+  veraPDF reads with its TrueType parser. A program without `hhea` or
+  `hmtx`, or with a truncated directory, does not parse (veraPDF's
+  `containsFontFile` is false, and no TrueTypeFontProgram object exists).
+- R-6.2.11.6-1/-4 (#28) apply to simple TrueType fonts whose program
+  parsed; symbolic is the descriptor's Flags bit 3, nrCmaps the number of
+  cmap encoding records. 6-1: symbolic, or more than one record when (3,0)
+  is present, else at least one. 6-4: non-symbolic, exactly one record, or
+  a (3,0) record.
+- R-6.2.11.3.2-1 (#28) applies to descendant CIDFontType2 fonts: a
+  CIDToGIDMap stream or `/Identity` passes, and so does a font whose
+  program is absent or does not parse. A FontFile3 that is not OpenType
+  (a CFF program StrictPDF does not read yet) leaves it Indeterminate.
+- Not yet: R-6.2.11.4.x and R-6.2.11.6-2 (Type 1 and CFF programs, the
+  Adobe Glyph List), glyph rules.
 
 ## 5. Supplementary checks (not profile rules)
 

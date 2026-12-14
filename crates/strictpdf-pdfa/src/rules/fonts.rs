@@ -1,12 +1,14 @@
 //! ISO 19005-3 §6.2.11.2, §6.2.11.3 and §6.2.11.6: font dictionaries.
 //!
 //! The rules read the font dictionary facts: every font of a reachable
-//! resource dictionary and each Type 0 font's descendant CIDFont. Rules on
-//! font programs and glyphs come with the font program facts.
+//! resource dictionary and each Type 0 font's descendant CIDFont, and the
+//! TrueType programs read so far. Rules on Type 1 and CFF programs and on
+//! glyphs come with those facts.
 
+use strictpdf_core::IncompleteReason;
 use strictpdf_verification::{
-    CMapProgram, EvidenceRequest, EvidenceSet, FactKind, FontEncoding, FontFact, FontFileKey,
-    FontRole, NameEntry, ReferencedCMap,
+    CMapProgram, CidToGidMap, EvidenceRequest, EvidenceSet, FactKind, FontEncoding, FontFact,
+    FontFileKey, FontProgram, FontRole, NameEntry, ReferencedCMap, SfntFacts,
 };
 
 use super::{each, only_if};
@@ -238,6 +240,33 @@ fn embedded_cmap(font: &FontFact) -> bool {
 
 fn true_type(font: &FontFact) -> bool {
     font.role == FontRole::Resource && font.subtype.is(b"TrueType")
+}
+
+/// The program a font's descriptor embeds.
+fn program(font: &FontFact) -> Option<&FontProgram> {
+    Some(&font.descriptor.as_ref()?.font_file.as_ref()?.program)
+}
+
+/// A simple TrueType font's program, when read and well formed (veraPDF's
+/// TrueTypeFontProgram objects).
+fn true_type_program(font: &FontFact) -> Option<&SfntFacts> {
+    match program(font)? {
+        FontProgram::Sfnt(sfnt) if true_type(font) => Some(sfnt),
+        _ => None,
+    }
+}
+
+fn has_true_type_program(font: &FontFact) -> bool {
+    true_type_program(font).is_some()
+}
+
+fn symbolic(font: &FontFact) -> bool {
+    font.descriptor.as_ref().is_some_and(|d| d.symbolic())
+}
+
+/// A descendant CIDFontType2 font (veraPDF's PDCIDFont objects).
+fn cid_font_type2(font: &FontFact) -> bool {
+    font.role == FontRole::Descendant && font.subtype.is(b"CIDFontType2")
 }
 
 rule!(
@@ -575,5 +604,94 @@ rule!(
             }
         }
         (!other.is_empty()).then(|| format!("references CMaps {}", other.join(", ")))
+    })
+);
+
+rule!(
+    /// R-6.2.11.3.2-1: an embedded CIDFontType2 font has a CIDToGIDMap
+    /// stream or `/Identity`.
+    CidFontType2CidToGidMap,
+    "R-6.2.11.3.2-1",
+    "6.2.11.3.2",
+    "An embedded Type 2 CIDFont has a CIDToGIDMap stream or /Identity.",
+    FONTS,
+    |evidence| {
+        let missing = |f: &FontFact| {
+            !matches!(
+                f.cid_to_gid_map,
+                CidToGidMap::Identity | CidToGidMap::Stream
+            )
+        };
+        let outcome = on_fonts(evidence, cid_font_type2, |f| {
+            // veraPDF's containsFontFile: the program parsed.
+            if !missing(f) || program(f).and_then(FontProgram::parsed) != Some(true) {
+                return None;
+            }
+            Some(match f.cid_to_gid_map {
+                CidToGidMap::Absent => "embedded, without CIDToGIDMap".to_owned(),
+                _ => {
+                    "embedded, with a CIDToGIDMap that is neither a stream nor /Identity".to_owned()
+                }
+            })
+        });
+        // A program StrictPDF does not read (CFF in FontFile3) leaves
+        // containsFontFile open.
+        let open = evidence.fonts.as_ref().is_some_and(|facts| {
+            facts.observations.iter().any(|o| {
+                cid_font_type2(&o.fact)
+                    && missing(&o.fact)
+                    && matches!(program(&o.fact), Some(FontProgram::NotRead))
+            })
+        });
+        if outcome.is_satisfied() && open {
+            return RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+                feature: "CFF programs of CIDFontType2 fonts",
+            });
+        }
+        outcome
+    }
+);
+
+rule!(
+    /// R-6.2.11.6-1: a non-symbolic TrueType program has a non-symbolic
+    /// cmap subtable.
+    NonSymbolicTrueTypeCmap,
+    "R-6.2.11.6-1",
+    "6.2.11.6",
+    "A non-symbolic TrueType font program has a non-symbolic cmap subtable.",
+    FONTS,
+    |evidence| on_fonts(evidence, has_true_type_program, |f| {
+        let sfnt = true_type_program(f)?;
+        let needed = if sfnt.has_cmap(3, 0) { 2 } else { 1 };
+        (!symbolic(f) && sfnt.cmaps.len() < needed).then(|| {
+            format!(
+                "non-symbolic, with {} cmap subtables{}",
+                sfnt.cmaps.len(),
+                if needed == 2 {
+                    ", the only one (3,0)"
+                } else {
+                    ""
+                }
+            )
+        })
+    })
+);
+
+rule!(
+    /// R-6.2.11.6-4: a symbolic TrueType program has exactly one cmap
+    /// subtable or a (3,0) one.
+    SymbolicTrueTypeCmap,
+    "R-6.2.11.6-4",
+    "6.2.11.6",
+    "A symbolic TrueType font program has one cmap subtable or a (3,0) subtable.",
+    FONTS,
+    |evidence| on_fonts(evidence, has_true_type_program, |f| {
+        let sfnt = true_type_program(f)?;
+        (symbolic(f) && sfnt.cmaps.len() != 1 && !sfnt.has_cmap(3, 0)).then(|| {
+            format!(
+                "symbolic, with {} cmap subtables and none (3,0)",
+                sfnt.cmaps.len()
+            )
+        })
     })
 );
