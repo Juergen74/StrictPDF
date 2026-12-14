@@ -15,6 +15,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "corpus-diff"
+version = "0.1.0"
+dependencies = [
+ "strictpdf",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -59,7 +66,11 @@ name = "strictpdf"
 version = "0.1.0"
 dependencies = [
  "strictpdf-core",
+ "strictpdf-document",
+ "strictpdf-parser",
  "strictpdf-pdfa",
+ "strictpdf-verification",
+ "test-pdf",
 ]
 
 [[package]]
@@ -73,6 +84,7 @@ dependencies = [
  "strictpdf-core",
  "strictpdf-filters",
  "strictpdf-parser",
+ "test-pdf",
 ]
 
 [[package]]
@@ -97,7 +109,6 @@ name = "strictpdf-pdfa"
 version = "0.1.0"
 dependencies = [
  "strictpdf-core",
- "strictpdf-document",
  "strictpdf-verification",
 ]
 
@@ -109,7 +120,12 @@ dependencies = [
  "strictpdf-document",
  "strictpdf-filters",
  "strictpdf-parser",
+ "test-pdf",
 ]
+
+[[package]]
+name = "test-pdf"
+version = "0.1.0"
 
 [[package]]
 name = "zlib-rs"

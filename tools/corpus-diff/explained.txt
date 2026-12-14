@@ -1,0 +1,4 @@
+# Explanations for rules whose decision changed from the 0.8.192 baseline
+# (Passed <-> Failed <-> NotApplicable). One per line:
+#   file relative to the corpus root | rule id | why the new result is right
+# A change without a line here fails the corpus-diff test.

@@ -20,10 +20,10 @@ those of MIGRATION_PLAN §6.
 
 | State | Rows |
 |---|---:|
-| ported | 2 |
-| rewritten | 18 |
-| in progress | 2 |
-| pending | 49 |
+| ported | 3 |
+| rewritten | 20 |
+| in progress | 3 |
+| pending | 45 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -113,13 +113,13 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | pending | – | M2 starts it |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9 | `Rule` trait, `Profile::pdfa3b` (3 of 146 rules), demand-driven `EvidenceRequest`; rules never read bytes or objects |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |
-| Compliance status aggregation | `src/validator.rs::status` | pdfa / facade | pending | – | Copy verbatim (DESIGN_RATIONALE §1.1) |
-| Report types | `src/report.rs` | facade | pending | – | 0.8 API compatibility not kept (decided) |
-| Public `validate_pdfa3b` | `src/validator.rs` | facade | pending | – | M2 |
+| Compliance status aggregation | `src/validator.rs::status` | pdfa / facade | ported | #9 | `strictpdf_pdfa::status`, with the 0.8 test |
+| Report types | `src/report.rs` | facade | rewritten | #9 | Typed `Location` (with decoded span), per-rule `RuleSummary`, `Coverage` |
+| Public `validate_pdfa3b` | `src/validator.rs` | facade | rewritten | #9 | Runs parser → document → verification → pdfa; never `Compliant` until the profile is complete |
 | PDF/A-3b profile coverage: 146 rules | 3 impl / 89 partial / 54 none | pdfa | pending | – | Track per rule in PDFA_RULE_NOTES §4 |
 
 ## 6. Dropped
