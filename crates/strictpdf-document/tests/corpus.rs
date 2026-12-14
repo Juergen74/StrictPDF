@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use strictpdf_core::{RevisionId, WorkBudget};
-use strictpdf_document::{CatalogType, Document, OpenOptions, Resolution, RevisionPolicy};
+use strictpdf_document::{CatalogType, Decoded, Document, OpenOptions, Resolution, RevisionPolicy};
 use strictpdf_parser::{EntryKind, StructureLimits, build_inventory};
 
 fn pdfs(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -42,6 +42,7 @@ struct Summary {
     revisions: usize,
     resolved: usize,
     outcomes: BTreeMap<String, usize>,
+    streams: BTreeMap<String, usize>,
 }
 
 fn run(root: &Path) -> Summary {
@@ -85,6 +86,21 @@ fn run(root: &Path) -> Summary {
             if revision + 1 < inventory.revisions.len() {
                 continue;
             }
+            for reference in document.stream_objects(&mut budget).unwrap() {
+                let Resolution::Object(object) = document.resolve(reference, &mut budget) else {
+                    panic!("{}: stream {reference} did not resolve", file.display());
+                };
+                let access = document.stream(&object, &mut budget).unwrap();
+                let outcome = match document.decode(&access, &mut budget) {
+                    Decoded::Data(data) if data.is_filtered() => "decoded".to_string(),
+                    Decoded::Data(_) => "unfiltered".to_string(),
+                    Decoded::Unsupported { feature } => format!("unsupported: {feature}"),
+                    Decoded::Invalid { detail, .. } => format!("invalid: {detail}"),
+                    Decoded::Incomplete(reason) => format!("incomplete: {reason:?}"),
+                    _ => "other".to_string(),
+                };
+                *summary.streams.entry(outcome).or_default() += 1;
+            }
             let outcome = match document.catalog(&mut budget) {
                 Ok(catalog) => match catalog.kind {
                     CatalogType::Catalog => "catalog".to_string(),
@@ -109,6 +125,9 @@ fn run(root: &Path) -> Summary {
     println!("{} files, {} opened", summary.files, summary.opened);
     for (outcome, count) in &summary.outcomes {
         println!("{count:5}  {outcome}");
+    }
+    for (outcome, count) in &summary.streams {
+        println!("{count:5}  stream {outcome}");
     }
     println!(
         "{} revisions, {} objects resolved",

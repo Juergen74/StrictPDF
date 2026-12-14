@@ -22,6 +22,7 @@ mod structure;
 mod xref;
 mod xref_stream;
 
+pub use decode::flate_predictor;
 pub use error::{SyntaxError, SyntaxErrorKind};
 pub use inventory::{
     CompressedMember, Inventory, ObjectRole, PhysicalObject, Region, RegionKind, Revision, Section,
