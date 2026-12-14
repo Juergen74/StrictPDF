@@ -37,6 +37,7 @@ pub use content::graphics::{
 pub use content::jpx::JpxHeader;
 pub use content::spot::{ObjectShape, SpotColourFact, SpotSpace};
 pub use content::text::TextShowFact;
+pub use content::transparency::PageTransparencyFact;
 pub use content::{
     ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
     UndefinedOperatorFact,

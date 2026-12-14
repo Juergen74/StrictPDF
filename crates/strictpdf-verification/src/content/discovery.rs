@@ -6,7 +6,7 @@
 //! the file. Each stream object is scanned once; each resource dictionary
 //! is expanded once.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use strictpdf_core::{BudgetKind, ByteSpan, IncompleteReason, ObjRef, WorkBudget};
@@ -17,6 +17,7 @@ use strictpdf_document::{
 use strictpdf_parser::{Dictionary, Value};
 
 use super::ContentContext;
+use super::fonts::FontKey;
 
 /// A resource dictionary, owned, and the object it was read from.
 #[derive(Debug)]
@@ -82,6 +83,10 @@ pub(super) struct Walker<'d, 'a> {
     found_keys: HashSet<(ObjRef, ByteSpan)>,
     /// The first reason part of the document could not be walked.
     problem: Option<IncompleteReason>,
+    /// Annotation appearance streams, by page index.
+    pub appearances: Vec<(usize, ObjRef)>,
+    /// The glyph procedure streams of each Type 3 font.
+    pub type3_glyphs: HashMap<FontKey, Vec<ObjRef>>,
 }
 
 fn exhausted(e: strictpdf_core::Exhausted) -> IncompleteReason {
@@ -101,6 +106,8 @@ impl<'d, 'a> Walker<'d, 'a> {
             scopes: HashSet::new(),
             found: Vec::new(),
             found_keys: HashSet::new(),
+            appearances: Vec::new(),
+            type3_glyphs: HashMap::new(),
             problem: None,
         }
     }
@@ -168,7 +175,7 @@ impl<'d, 'a> Walker<'d, 'a> {
                 streams,
                 resources,
             });
-            self.annotations(&page.object, budget)?;
+            self.annotations(index, &page.object, budget)?;
         }
         Ok(())
     }
@@ -219,6 +226,7 @@ impl<'d, 'a> Walker<'d, 'a> {
     /// Queues the appearance streams of a page's annotations (§12.5.5).
     fn annotations(
         &mut self,
+        index: usize,
         page: &Arc<ResolvedObject>,
         budget: &mut WorkBudget,
     ) -> Result<(), IncompleteReason> {
@@ -270,6 +278,7 @@ impl<'d, 'a> Walker<'d, 'a> {
                     _ => continue,
                 };
                 if let Some(object) = value.object().filter(|o| o.stream.is_some()) {
+                    self.appearances.push((index, object.origin.id));
                     self.push_stream(ContentContext::Appearance, object, None, budget)?;
                     continue;
                 }
@@ -281,6 +290,7 @@ impl<'d, 'a> Walker<'d, 'a> {
                     match document.deref(&state.value, budget) {
                         Deref::Value(v) => {
                             if let Some(object) = v.object().filter(|o| o.stream.is_some()) {
+                                self.appearances.push((index, object.origin.id));
                                 self.push_stream(ContentContext::Appearance, object, None, budget)?;
                             }
                         }
@@ -413,7 +423,17 @@ impl<'d, 'a> Walker<'d, 'a> {
                     ResourceCategory::Font => {
                         if let Some(font) = dictionary {
                             let origin = object.as_ref().map_or(value.origin, |o| o.origin);
-                            self.type3(font, origin, scope, budget)?;
+                            let key = match &object {
+                                Some(object) => FontKey::Object(object.origin.id),
+                                None => FontKey::Direct {
+                                    container: value.origin.id,
+                                    span: entry
+                                        .value
+                                        .value()
+                                        .map_or(ByteSpan { start: 0, end: 0 }, |v| v.span),
+                                },
+                            };
+                            self.type3(key, font, origin, scope, budget)?;
                         }
                     }
                     _ => {
@@ -495,6 +515,7 @@ impl<'d, 'a> Walker<'d, 'a> {
     /// font's `/Resources`, or the resources the font was found in.
     fn type3(
         &mut self,
+        key: FontKey,
         font: &Dictionary,
         origin: ObjectOrigin,
         parent: &Arc<Scope>,
@@ -525,6 +546,10 @@ impl<'d, 'a> Walker<'d, 'a> {
             match document.deref(&glyph.value, budget) {
                 Deref::Value(v) => {
                     if let Some(object) = v.object().filter(|o| o.stream.is_some()) {
+                        self.type3_glyphs
+                            .entry(key.clone())
+                            .or_default()
+                            .push(object.origin.id);
                         self.push_stream(
                             ContentContext::Type3Glyph,
                             object,
