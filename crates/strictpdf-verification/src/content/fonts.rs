@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use strictpdf_core::{IncompleteReason, ObjRef, Provenance, WorkBudget};
+use strictpdf_core::{ByteSpan, IncompleteReason, ObjRef, Provenance, WorkBudget};
 use strictpdf_document::{Decoded, Deref, Document, Field, ResolvedObject, ValueRef};
 use strictpdf_parser::{Dictionary, Value, ValueKind};
 
@@ -266,11 +266,23 @@ pub(crate) fn read_cmap_program(data: &[u8]) -> CMapProgram {
     CMapProgram::Read { wmode, usecmap }
 }
 
+/// Which font dictionary: the object, or for a direct dictionary the
+/// object that holds it and its span there.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum FontKey {
+    Object(ObjRef),
+    Direct { container: ObjRef, span: ByteSpan },
+}
+
 /// One font dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontFact {
     /// The dictionary object; `None` for a direct dictionary.
     pub object: Option<ObjRef>,
+    /// The dictionary, as [`crate::TextShowFact`] names it.
+    pub key: FontKey,
+    /// A Type 0 font's descendant CIDFont, when a dictionary.
+    pub descendant: Option<FontKey>,
     pub role: FontRole,
     /// `/Type`.
     pub type_entry: NameEntry,
@@ -460,22 +472,30 @@ impl FontsOutput {
                     Some(_) => origin.provenance(),
                     None => origin.provenance_of(*span),
                 };
+                let key = match object {
+                    Some(id) => FontKey::Object(*id),
+                    None => FontKey::Direct {
+                        container: origin.id,
+                        span: *span,
+                    },
+                };
                 let fact = self.font(
                     document,
                     dictionary,
-                    *object,
+                    key.clone(),
                     FontRole::Resource,
                     at,
                     budget,
                 )?;
                 let mut fact = fact;
                 let descendant = if fact.subtype.is(b"Type0") {
-                    self.descendant(document, dictionary, at, budget)?
+                    self.descendant(document, dictionary, &key, at, budget)?
                 } else {
                     None
                 };
                 if let Some((d, _)) = &descendant {
                     fact.cid_system_info.clone_from(&d.cid_system_info);
+                    fact.descendant = Some(d.key.clone());
                 }
                 self.fonts.push(Observation {
                     fact,
@@ -499,6 +519,7 @@ impl FontsOutput {
         &mut self,
         document: &Document<'_>,
         font: &Dictionary,
+        parent: &FontKey,
         at: Provenance,
         budget: &mut WorkBudget,
     ) -> Result<Option<(FontFact, Provenance)>, IncompleteReason> {
@@ -521,9 +542,20 @@ impl FontsOutput {
         let Some(dictionary) = value.as_dictionary() else {
             return Ok(None);
         };
-        let id = object.as_ref().map(|o| o.origin.id);
+        let key = match &object {
+            Some(o) => FontKey::Object(o.origin.id),
+            None => {
+                let container = match parent {
+                    FontKey::Object(id) | FontKey::Direct { container: id, .. } => *id,
+                };
+                FontKey::Direct {
+                    container,
+                    span: value.span,
+                }
+            }
+        };
         let at = object.as_ref().map_or(at, |o| o.origin.provenance());
-        let fact = self.font(document, dictionary, id, FontRole::Descendant, at, budget)?;
+        let fact = self.font(document, dictionary, key, FontRole::Descendant, at, budget)?;
         Ok(Some((fact, at)))
     }
 
@@ -581,7 +613,7 @@ impl FontsOutput {
         &mut self,
         document: &Document<'_>,
         dictionary: &Dictionary,
-        object: Option<ObjRef>,
+        key: FontKey,
         role: FontRole,
         at: Provenance,
         budget: &mut WorkBudget,
@@ -594,7 +626,12 @@ impl FontsOutput {
         let subtype = self.name(document, dictionary, b"Subtype", at, budget)?;
         let descriptor = self.descriptor(document, dictionary, &subtype, at, budget)?;
         Ok(FontFact {
-            object,
+            object: match key {
+                FontKey::Object(id) => Some(id),
+                FontKey::Direct { .. } => None,
+            },
+            key,
+            descendant: None,
             role,
             type_entry: self.name(document, dictionary, b"Type", at, budget)?,
             subtype,

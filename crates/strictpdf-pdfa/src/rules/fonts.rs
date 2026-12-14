@@ -5,16 +5,18 @@
 //! its kind reads. Rules on rendering modes and glyphs come with the text
 //! facts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use strictpdf_core::{Completeness, IncompleteReason};
 
 use strictpdf_verification::{
     CMapProgram, CffCharset, CffFacts, CidSet, CidToGidMap, EvidenceRequest, EvidenceSet, FactKind,
-    FontEncoding, FontFact, FontFileKey, FontProgram, FontRole, NameEntry, ReferencedCMap,
+    FontEncoding, FontFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, ReferencedCMap,
     SfntFacts,
 };
 
 use super::{each, only_if};
-use crate::RuleOutcome;
+use crate::{RuleOutcome, Violation};
 
 const FONTS: EvidenceRequest = EvidenceRequest::of(FactKind::Fonts);
 
@@ -651,6 +653,103 @@ rule!(
         })
     })
 );
+
+const FONTS_AND_TEXT: EvidenceRequest =
+    EvidenceRequest::of(FactKind::Fonts).with(FactKind::TextShows);
+
+rule!(
+    /// R-6.2.11.4.1-1: a font used for visible text, other than Type 3 and
+    /// Type 0, embeds a program that parses (the descendant of a Type 0
+    /// font included).
+    FontsEmbedded,
+    "R-6.2.11.4.1-1",
+    "6.2.11.4.1",
+    "A font used for text other than in rendering mode 3 embeds its program.",
+    FONTS_AND_TEXT,
+    |evidence| embedded(evidence)
+);
+
+fn embedded(evidence: &EvidenceSet) -> RuleOutcome {
+    let (Some(fonts), Some(shows)) = (evidence.fonts.as_ref(), evidence.text_shows.as_ref()) else {
+        return RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+            feature: "evidence was not collected",
+        });
+    };
+    let by_key: HashMap<&FontKey, &FontFact> = fonts
+        .observations
+        .iter()
+        .map(|o| (&o.fact.key, &o.fact))
+        .collect();
+    let mut violations = Vec::new();
+    let mut undecided = false;
+    let mut reported = HashSet::new();
+    for show in &shows.observations {
+        if show.fact.rendering_mode == 3 {
+            continue;
+        }
+        let Some(font) = by_key.get(&show.fact.font) else {
+            continue;
+        };
+        let mut used = vec![*font];
+        if font.subtype.is(b"Type0")
+            && let Some(descendant) = font.descendant.as_ref().and_then(|d| by_key.get(d))
+        {
+            used.push(descendant);
+        }
+        for font in used {
+            if subtype_is(font, &[b"Type3", b"Type0"]) {
+                continue;
+            }
+            match contains_font_file(font) {
+                Some(true) => {}
+                Some(false) => {
+                    if reported.insert(&font.key) {
+                        violations.push(Violation::new(
+                            format!(
+                                "{}: used for text in rendering mode {} without an embedded program{}",
+                                label(font),
+                                show.fact.rendering_mode,
+                                match program(font) {
+                                    Some(FontProgram::Malformed(problem)) => {
+                                        format!(" (the program does not read: {problem})")
+                                    }
+                                    Some(FontProgram::Undecodable) => {
+                                        " (the program cannot be decoded)".to_owned()
+                                    }
+                                    _ => String::new(),
+                                }
+                            ),
+                            show.provenance,
+                        ));
+                    }
+                }
+                None => undecided = true,
+            }
+        }
+    }
+    if !violations.is_empty() {
+        return RuleOutcome::Failed(violations);
+    }
+    for completeness in [&fonts.completeness, &shows.completeness] {
+        if let Completeness::Incomplete(reason) = completeness {
+            return RuleOutcome::Indeterminate(reason.clone());
+        }
+    }
+    if undecided {
+        return RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
+            feature: "an unread font program",
+        });
+    }
+    if shows
+        .observations
+        .iter()
+        .all(|s| s.fact.rendering_mode == 3)
+        || shows.observations.is_empty()
+    {
+        return RuleOutcome::NotApplicable;
+    }
+    RuleOutcome::Passed
+}
 
 /// A Type 1 font (veraPDF's PDType1Font objects).
 fn type1(font: &FontFact) -> bool {
