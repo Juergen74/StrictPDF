@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 38 |
+| rewritten | 42 |
 | in progress | 5 |
-| pending | 27 |
+| pending | 23 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -101,10 +101,10 @@ those of MIGRATION_PLAN §6.
 | JPX channels and embedded ICC | `jpx_channels` | verification | pending | – | |
 | Document XMP metadata (historical revisions) | `historical_metadata`, `src/xmp.rs` | verification | pending | – | `roxmltree` lives here |
 | Page metadata streams | `page_metadata` | verification | pending | – | |
-| Annotations | `annotations` | verification | pending | – | |
-| Actions and action graph | `actions`, `action_graph` | verification | pending | – | |
-| Outlines | parts of `action_graph` | verification | pending | – | |
-| Interactive forms | `interactive_forms` | verification | pending | – | |
+| Annotations | `annotations` | verification | rewritten | #19 | `AnnotationFact` per entry of each page's `/Annots`: Subtype, F, zero-size Rect, AP keys and normal appearance kind (stream, state dictionary with its stream count), Widget `/FT` inherited through `/Parent`, A/AA presence (R-6.3.x, R-6.4.1-1). Wrongly typed values are recorded as such and judged as veraPDF reads them (a non-integer F is null; a missing Subtype fails R-6.3.1-1), where 0.8 left them indeterminate. An unreadable entry (key twice, unresolvable) leaves the annotation out and the family incomplete |
+| Actions and action graph | `actions`, `action_graph` | verification | rewritten | #19 | `ActionFact` per action object (deduplicated by object id; first route kept as `ActionSource`) from OpenAction, Catalog/page/annotation/field `/AA` (only the trigger events of §12.6.3 for each holder, as 0.8 and veraPDF), annotation and outline `/A`, and `/Next` chains (one or an array, depth 32). Destinations are not actions. `AdditionalActionsFact` for the Catalog and pages with an `/AA` key (R-6.5.2-x). 0.8's edge list and alias identity checks are not needed for the rules |
+| Outlines | parts of `action_graph` | verification | rewritten | #19 | Walked only for item `/A` actions: `/First` and `/Next` links as indirect references, each item once, depth 256. 0.8's outline structure verification (Count, Prev/Last consistency) is not ported; no rule needs it |
+| Interactive forms | `interactive_forms` | verification | rewritten | #19 | `InteractiveFormFact` (AcroForm present, NeedAppearances true, XFA key, Catalog NeedsRendering true) and `FormFieldFact` per field: `/Fields` entries and kids with `/T` (veraPDF's field test), with `/AA` presence (R-6.4.1-2/3, R-6.4.2-x). Signature fields are a separate row |
 | Signatures, signature references, PKCS#7 | `signatures`, `signature_references`, `pkcs7` | verification | pending | – | `pkcs7` quality A |
 | Permissions dictionary | `permissions` | verification | pending | – | R-6.1.12-x |
 | Embedded files and associated files (`/AF`) | `src/checks/attachments.rs` (PdfCraft route) | verification | pending | – | Re-implement on owned stack; logic is a guide |
@@ -115,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (29 of 146 rules after #18), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (45 of 146 rules after #19), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

@@ -2,7 +2,8 @@
 
 use crate::Rule;
 use crate::rules::{
-    colour, content, file_structure, metadata, objects, streams, supplementary, syntax,
+    actions, annotations, colour, content, file_structure, forms, metadata, objects, streams,
+    supplementary, syntax,
 };
 
 /// An ordered set of rules and how much of the normative profile they cover.
@@ -52,6 +53,22 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &colour::DeviceRgb,
     &colour::DeviceCmyk,
     &colour::DeviceGray,
+    &annotations::PermittedSubtype,
+    &annotations::FlagsPresent,
+    &annotations::FlagValues,
+    &annotations::AppearancePresent,
+    &annotations::NormalAppearanceOnly,
+    &annotations::ButtonAppearanceStates,
+    &annotations::NormalAppearanceStream,
+    &forms::WidgetActions,
+    &forms::FieldAdditionalActions,
+    &forms::NoNeedAppearances,
+    &forms::NoXfa,
+    &forms::NoNeedsRendering,
+    &actions::PermittedActions,
+    &actions::PermittedNamedActions,
+    &actions::NoCatalogAdditionalActions,
+    &actions::NoPageAdditionalActions,
     &metadata::CatalogMetadataPresent,
     &supplementary::PermanentFileIdentifier,
     &supplementary::InlineImageInterpolate,

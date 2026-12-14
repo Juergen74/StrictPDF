@@ -347,6 +347,19 @@ has no inline image.
   resources that content never uses are not yet checked (A011/A015 may
   want them). R-6.2.4.2-1 checks the profiles of ICCBased spaces in use.
 
+- §6.3 to §6.5 (#19) follow the veraPDF model where 0.8 was cautious: a
+  missing or non-name Subtype fails R-6.3.1-1; a non-integer `/F` counts as
+  absent (R-6.3.2-1 fails, R-6.3.2-2 passes); a Rect that is not four
+  numbers is not zero-size; an `/AP` that is not a dictionary counts as
+  absent; a button's normal appearance needs at least one stream-valued
+  state. "AP == N" means the appearance dictionary's only key is `N`. The
+  annotation rules and R-6.4.1-1 are not applicable without annotations
+  (widgets); R-6.5.1-2 without Named actions; R-6.4.1-3 and R-6.4.2-1
+  without an AcroForm. R-6.5.2-1/-2 and R-6.4.2-2 always apply (the
+  document and its pages exist), as 0.8 decided them. `/AA` is checked by
+  key presence (veraPDF `knownKey`), so `/AA null` fails. The supplementary
+  reserved-flags check above is not ported yet.
+
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
 - Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.

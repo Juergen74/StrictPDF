@@ -27,6 +27,10 @@ pub type Outcomes = BTreeMap<String, BTreeMap<String, String>>;
 /// `"rules"` array of objects with `"id"` and `"outcome"`. The format is
 /// fixed and machine-written, so a small scanner is enough and keeps the
 /// harness free of dependencies.
+///
+/// 0.8 reported some rules once per object. Those are combined into one
+/// outcome per file, as this crate reports them: any `Failed` wins, then
+/// any undecided outcome, then `Passed`.
 pub fn load_baseline(text: &str) -> Outcomes {
     let mut outcomes = Outcomes::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -37,12 +41,27 @@ pub fn load_baseline(text: &str) -> Outcomes {
             rest = &rest[at..];
             let id = string_after(rest, "\"id\":").expect("rule without id");
             let outcome = string_after(rest, "\"outcome\":").expect("rule without outcome");
-            rules.insert(id, outcome);
+            let combined = match rules.remove(&id) {
+                Some(previous) => combine(previous, outcome),
+                None => outcome,
+            };
+            rules.insert(id, combined);
             rest = &rest[1..];
         }
         outcomes.insert(file, rules);
     }
     outcomes
+}
+
+/// Two per-object outcomes of one rule as one per-file outcome.
+fn combine(a: String, b: String) -> String {
+    let rank = |o: &str| match o {
+        "Failed" => 3,
+        "Passed" => 1,
+        "NotApplicable" => 0,
+        _ => 2,
+    };
+    if rank(&b) > rank(&a) { b } else { a }
 }
 
 /// The JSON string value after `key` (no escapes beyond `\"` and `\\`).
@@ -270,6 +289,15 @@ mod tests {
         let rules = &outcomes["a/b c.pdf"];
         assert_eq!(rules["R-1"], "Passed");
         assert_eq!(rules["R-2"], "Indeterminate");
+    }
+
+    #[test]
+    fn per_object_outcomes_are_combined() {
+        let text = r#"{"file":"f.pdf","rules":[{"id":"R-1","outcome":"Failed"},{"id":"R-1","outcome":"Passed"},{"id":"R-2","outcome":"Passed"},{"id":"R-2","outcome":"Indeterminate"},{"id":"R-3","outcome":"Passed"},{"id":"R-3","outcome":"Passed"}]}"#;
+        let rules = &load_baseline(text)["f.pdf"];
+        assert_eq!(rules["R-1"], "Failed");
+        assert_eq!(rules["R-2"], "Indeterminate");
+        assert_eq!(rules["R-3"], "Passed");
     }
 
     #[test]

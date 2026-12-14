@@ -10,6 +10,7 @@
 mod colour;
 mod content;
 mod evidence;
+mod interactive;
 mod metadata;
 mod physical;
 mod syntax;
@@ -22,6 +23,11 @@ pub use content::{
     UndefinedOperatorFact,
 };
 pub use evidence::{EvidenceRequest, EvidenceSet, FactKind, Facts, Observation, Verifier};
+pub use interactive::{
+    AcroFormEntries, ActionFact, ActionSource, AdditionalActionsFact, AdditionalActionsHolder,
+    AnnotationFact, AnnotationFlags, Appearance, FormFieldFact, InteractiveFormFact, NameEntry,
+    NormalAppearance,
+};
 pub use metadata::CatalogMetadataFact;
 pub use physical::Eol;
 pub use physical::census::ObjectCountFact;
