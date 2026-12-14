@@ -22,8 +22,8 @@ those of MIGRATION_PLAN §6.
 |---|---:|
 | ported | 3 |
 | rewritten | 44 |
-| in progress | 5 |
-| pending | 21 |
+| in progress | 6 |
+| pending | 20 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -92,12 +92,12 @@ those of MIGRATION_PLAN §6.
 | Output intents | `output_intents` | verification | rewritten | #17 | `OutputIntentFact` per `/OutputIntents` entry: `/S`, profile identity and ICC header, `/DestOutputProfileRef` (R-6.2.3-1 to -3). A profile that is not valid ICC or cannot be decoded leaves the family unknown, as 0.8 |
 | Rendering intents | `rendering_intent` | verification | pending | – | |
 | Functions type 0/2/3/4 | `function`, `function_type2*`, `function_type3*` | verification | pending | – | |
-| ExtGState, TR/TR2, halftones | `extgstate`, `extgstate_tr`, `halftone_transfer_function` | verification | pending | – | |
+| ExtGState, TR/TR2, halftones | `extgstate`, `extgstate_tr`, `halftone_transfer_function` | verification | in progress | #21 | `ExtGStateFact` for every ExtGState in any reached resource dictionary (not only those `gs` invokes): TR, TR2, HTP, BM (name or first name of an array); `RenderingIntentFact` from `ri`, ExtGState `/RI`, image `/Intent` and inline-image `/Intent`. Halftones (R-6.2.5-4..6) follow |
 | Font dictionaries | `font` | verification | pending | – | |
 | SFNT (TrueType) program checks | `sfnt`, `sfnt_cache` | verification | pending | – | `sfnt` is a clean leaf (4.8k lines); candidate for near-verbatim port |
 | CMap parsing and CID limits | `pdf_cmap`, `cid_limit` | verification | pending | – | |
 | Type 3 `.notdef` | `type3_notdef` | verification | pending | – | |
-| Images, alternates, inline-image filters and interpolate | `image_alternates`, `inline_image_filter`, `inline_image_interpolate` | verification | in progress | #15 | #15: every inline image of every reached stream (0.8 stopped at the first per stream): R-6.1.10-1 and the supplementary interpolate check. Image XObjects follow |
+| Images, alternates, inline-image filters and interpolate | `image_alternates`, `inline_image_filter`, `inline_image_interpolate` | verification | in progress | #15 | #15: every inline image of every reached stream (0.8 stopped at the first per stream): R-6.1.10-1 and the supplementary interpolate check. #21: `XObjectFact` for every image and form XObject in reached resources, plus image `/Mask` and `/SMask` streams with their role (R-6.2.8-1..5, R-6.2.9-1..3) |
 | JPX channels and embedded ICC | `jpx_channels` | verification | pending | – | |
 | Document XMP metadata (historical revisions) | `historical_metadata`, `src/xmp.rs` | verification | pending | – | `roxmltree` lives here |
 | Page metadata streams | `page_metadata` | verification | pending | – | |
@@ -115,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (56 of 146 rules after #20), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (69 of 146 rules after #21), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

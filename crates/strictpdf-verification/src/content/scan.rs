@@ -17,6 +17,7 @@ use strictpdf_parser::content::{
 
 use super::colour::{ColourUseFact, Profiles, Tracker};
 use super::discovery::Unit;
+use super::graphics::{IntentSource, RenderingIntentFact};
 use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
 use crate::Observation;
 use crate::syntax::Census;
@@ -32,6 +33,8 @@ pub(super) struct Output {
     /// Notable operand values (Annex C limits, odd hexadecimal strings).
     pub syntax: Census,
     pub colour: Vec<Observation<ColourUseFact>>,
+    /// Rendering intents named by `ri` and inline images.
+    pub intents: Vec<Observation<RenderingIntentFact>>,
     pub profiles: Profiles,
     /// The first reason a colour use could not be established.
     pub colour_gap: Option<IncompleteReason>,
@@ -217,6 +220,19 @@ pub(super) fn scan(
                         Some(d) => depth = d,
                         None => unmatched_restores += 1,
                     },
+                    b"ri" => {
+                        if let [operand] = operation.operands.as_slice()
+                            && let Some(intent) = operand.as_name()
+                        {
+                            out.intents.push(Observation {
+                                fact: RenderingIntentFact {
+                                    intent: intent.to_vec(),
+                                    source: IntentSource::Operator,
+                                },
+                                provenance: bytes.provenance(operation.operator_span),
+                            });
+                        }
+                    }
                     b"BX" => compatibility += 1,
                     b"EX" => compatibility = compatibility.saturating_sub(1),
                     _ => {}
@@ -245,6 +261,17 @@ pub(super) fn scan(
                         .name(&entry.key, bytes.provenance(entry.key_span));
                     out.syntax
                         .value(&entry.value, &|span| bytes.provenance(span));
+                }
+                if let strictpdf_parser::Lookup::Unique(entry) = header.entries.get(b"Intent")
+                    && let Some(intent) = entry.value.as_name()
+                {
+                    out.intents.push(Observation {
+                        fact: RenderingIntentFact {
+                            intent: intent.to_vec(),
+                            source: IntentSource::InlineImage,
+                        },
+                        provenance: bytes.provenance(header.span),
+                    });
                 }
                 out.inline_images.push(Observation {
                     fact: inline::fact(&header),
