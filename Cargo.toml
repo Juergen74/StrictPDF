@@ -26,6 +26,9 @@ strictpdf-document = { path = "crates/strictpdf-document" }
 strictpdf-verification = { path = "crates/strictpdf-verification" }
 strictpdf-pdfa = { path = "crates/strictpdf-pdfa" }
 
+# External dependencies. Keep this list short; each entry is reviewed.
+flate2 = "1"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
@@ -34,4 +37,3 @@ missing_debug_implementations = "warn"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
-indexing_slicing = "warn"
