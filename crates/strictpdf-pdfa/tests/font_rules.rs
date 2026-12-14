@@ -6,8 +6,8 @@
 use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    CidSystemInfo, EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact, FontFileFact,
-    FontFileKey, FontRole, NameEntry, Observation,
+    CMapProgram, CidSystemInfo, EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact,
+    FontFileFact, FontFileKey, FontRole, NameEntry, Observation, ReferencedCMap,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -40,6 +40,23 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
             }),
         }),
         cid_system_info: None,
+    }
+}
+
+fn cmap_stream(cmap_name: &str, cid_system_info: Option<CidSystemInfo>) -> FontEncoding {
+    FontEncoding::Stream {
+        object: ObjRef {
+            num: 9,
+            generation: 0,
+        },
+        cmap_name: name(cmap_name),
+        cid_system_info,
+        dict_wmode: None,
+        use_cmap: ReferencedCMap::Absent,
+        program: CMapProgram::Read {
+            wmode: None,
+            usecmap: Vec::new(),
+        },
     }
 }
 
@@ -159,14 +176,7 @@ fn cmaps_and_symbolic_truetype_encodings() {
     let mut type0 = font("Type0", "X");
     type0.encoding = FontEncoding::Name(b"Custom-H".to_vec());
     assert!(failed(&evaluate("R-6.2.11.3.3-1", vec![type0.clone()])));
-    type0.encoding = FontEncoding::Stream {
-        object: ObjRef {
-            num: 9,
-            generation: 0,
-        },
-        cmap_name: name("Custom-H"),
-        cid_system_info: None,
-    };
+    type0.encoding = cmap_stream("Custom-H", None);
     assert_eq!(evaluate("R-6.2.11.3.3-1", vec![type0]), RuleOutcome::Passed);
     let mut symbolic = font("TrueType", "Wingdings");
     symbolic.descriptor.as_mut().unwrap().flags = Some(4);
@@ -212,16 +222,72 @@ fn cmap_and_cidfont_character_collections() {
     type0.cid_system_info = None;
     assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
     // An embedded CMap carries its own CIDSystemInfo.
-    type0.encoding = FontEncoding::Stream {
-        object: ObjRef {
-            num: 9,
-            generation: 0,
-        },
-        cmap_name: name("Custom"),
-        cid_system_info: system("Adobe", "Korea1", 2),
-    };
+    type0.encoding = cmap_stream("Custom", system("Adobe", "Korea1", 2));
     type0.cid_system_info = system("Adobe", "Korea1", 1);
     assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
     type0.cid_system_info = system("Other", "Korea1", 1);
     assert!(failed(&evaluate(id, vec![type0])));
+}
+
+#[test]
+fn embedded_cmap_programs() {
+    let mut base = font("Type0", "X");
+    base.encoding = cmap_stream("Custom", None);
+    let with = |dict_wmode, program| {
+        let mut type0 = base.clone();
+        if let FontEncoding::Stream {
+            dict_wmode: d,
+            program: p,
+            ..
+        } = &mut type0.encoding
+        {
+            *d = dict_wmode;
+            *p = program;
+        }
+        type0
+    };
+    let read = |wmode, usecmap: Vec<&str>| CMapProgram::Read {
+        wmode,
+        usecmap: usecmap.into_iter().map(|n| n.as_bytes().to_vec()).collect(),
+    };
+    let wmode = "R-6.2.11.3.3-2";
+    assert_eq!(
+        evaluate(wmode, vec![with(None, read(Some(0), vec![]))]),
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        evaluate(wmode, vec![with(Some(1), read(Some(1), vec![]))]),
+        RuleOutcome::Passed
+    );
+    assert!(failed(&evaluate(
+        wmode,
+        vec![with(Some(1), read(None, vec![]))]
+    )));
+    assert!(failed(&evaluate(
+        wmode,
+        vec![with(None, CMapProgram::Invalid)]
+    )));
+    let references = "R-6.2.11.3.3-3";
+    assert_eq!(
+        evaluate(references, vec![with(None, read(None, vec!["Identity-H"]))]),
+        RuleOutcome::Passed
+    );
+    assert!(failed(&evaluate(
+        references,
+        vec![with(None, read(None, vec!["Custom"]))]
+    )));
+    let mut by_dictionary = with(None, read(None, vec![]));
+    if let FontEncoding::Stream { use_cmap, .. } = &mut by_dictionary.encoding {
+        *use_cmap = ReferencedCMap::Name(b"Other-H".to_vec());
+    }
+    assert!(failed(&evaluate(references, vec![by_dictionary])));
+    // A predefined CMap name is not an embedded CMap.
+    let mut predefined = font("Type0", "X");
+    predefined.encoding = FontEncoding::Name(b"Identity-H".to_vec());
+    for id in [wmode, references] {
+        assert_eq!(
+            evaluate(id, vec![predefined.clone()]),
+            RuleOutcome::NotApplicable
+        );
+    }
 }
