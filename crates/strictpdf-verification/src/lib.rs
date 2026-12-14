@@ -15,6 +15,7 @@ mod interactive;
 mod metadata;
 mod optional_content;
 mod physical;
+mod signatures;
 mod syntax;
 mod xmp;
 
@@ -59,5 +60,6 @@ pub use physical::streams::{
     StreamFramingFact,
 };
 pub use physical::xref::XrefKeywordFact;
+pub use signatures::{ExpectedByteRange, PermissionsFact, PkcsData, SignatureFact};
 pub use syntax::SyntaxNote;
 pub use xmp::{XmpArrayKind, XmpNode, XmpPacket, XmpPacketFact, XmpReading, XmpValue};
