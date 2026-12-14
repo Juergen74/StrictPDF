@@ -15,6 +15,7 @@ use strictpdf_parser::Value;
 
 use super::ContentContext;
 use super::discovery::Scope;
+use super::paint::value_of;
 use crate::Observation;
 use crate::colour::icc::{IccHeader, profile_header};
 
@@ -62,6 +63,10 @@ pub enum ColourSource {
     InlineImage,
     /// A shading painted with `sh`.
     Shading,
+    /// The `/CS` of a page's or form's `/Group` (the blending colour space
+    /// of a transparency group). Taken as written: default colour spaces do
+    /// not replace it (veraPDF `PDGroup`).
+    Group,
 }
 
 /// One colour space use, reported once per stream, space and source.
@@ -231,6 +236,32 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
         let mut uses = Vec::new();
         self.space(&space, true, false, 0, profiles, &mut uses, budget)?;
         self.record(uses, ColourSource::InlineImage, at, out);
+        Ok(())
+    }
+
+    /// Records the `/CS` of `owner`'s `/Group` dictionary, if any.
+    pub fn group(
+        &mut self,
+        owner: &strictpdf_parser::Dictionary,
+        at: Provenance,
+        profiles: &mut Profiles,
+        out: &mut ColourOut,
+        budget: &mut WorkBudget,
+    ) -> Result_<()> {
+        self.spots.pending.clear();
+        let Some(group) = value_of(self.document, owner, b"Group", budget)? else {
+            return Ok(());
+        };
+        let Some(group) = group.value().as_dictionary() else {
+            return Ok(());
+        };
+        let Some(space) = value_of(self.document, group, b"CS", budget)? else {
+            return Ok(());
+        };
+        let space = space.value().clone();
+        let mut uses = Vec::new();
+        self.space(&space, false, true, 0, profiles, &mut uses, budget)?;
+        self.record(uses, ColourSource::Group, at, out);
         Ok(())
     }
 

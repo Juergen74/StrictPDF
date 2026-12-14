@@ -93,6 +93,51 @@ fn colour_operators_use_device_spaces_once_per_stream() {
 }
 
 #[test]
+fn forms_nothing_paints_use_no_colour() {
+    // Form 5 sits in the page's resources, but the page never paints it
+    // (TN0010 A010; veraPDF 6-2-4-3-t02-pass-b).
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /XObject << /X0 5 0 R >> >>",
+        vec![
+            O::S("", b"0 g".to_vec()),
+            O::S(
+                "/Type /XObject /Subtype /Form /BBox [0 0 1 1]",
+                b"0 0 0 1 k".to_vec(),
+            ),
+        ],
+    );
+    assert_eq!(
+        uses(&bytes),
+        vec![(device(DeviceFamily::Gray), ColourSource::ColourOperator)]
+    );
+}
+
+#[test]
+fn transparency_group_colour_spaces_are_uses_taken_as_written() {
+    // The page group's DeviceCMYK stays DeviceCMYK although DefaultCMYK is
+    // defined (veraPDF PDGroup); the painted form's group is a use too.
+    let bytes = file(
+        "/Contents 4 0 R /Group << /S /Transparency /CS /DeviceCMYK >> \
+         /Resources << /ColorSpace << /DefaultCMYK [/ICCBased 6 0 R] >> /XObject << /X0 5 0 R >> >>",
+        vec![
+            O::S("", b"/X0 Do".to_vec()),
+            O::S(
+                "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /DeviceRGB >>",
+                Vec::new(),
+            ),
+            O::S("/N 4", icc(b"prtr", b"CMYK")),
+        ],
+    );
+    assert_eq!(
+        uses(&bytes),
+        vec![
+            (device(DeviceFamily::Cmyk), ColourSource::Group),
+            (device(DeviceFamily::Rgb), ColourSource::Group),
+        ]
+    );
+}
+
+#[test]
 fn default_colour_spaces_replace_device_spaces() {
     let bytes = file(
         "/Contents 4 0 R /Resources << /ColorSpace << /DefaultRGB [/ICCBased 5 0 R] >> >>",

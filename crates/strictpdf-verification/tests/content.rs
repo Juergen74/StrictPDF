@@ -244,6 +244,28 @@ fn undefined_operators_are_reported_with_their_section() {
 }
 
 #[test]
+fn undefined_operators_count_only_in_content_that_is_run() {
+    // Form 5 is painted; form 6 is in the page's resources but nothing
+    // paints it (TN0010 A010), and form 7 is only in form 6's resources.
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /XObject << /X0 5 0 R /X1 6 0 R >> >>",
+        &[
+            O::S("", b"q /X0 Do Q"),
+            O::S("/Type /XObject /Subtype /Form /BBox [0 0 1 1]", b"used"),
+            O::S(
+                "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /X 7 0 R >> >>",
+                b"unused /X Do",
+            ),
+            O::S("/Type /XObject /Subtype /Form /BBox [0 0 1 1]", b"nested"),
+        ],
+    );
+    let found = undefined(&bytes);
+    assert!(found.completeness.is_complete());
+    let operators: Vec<Vec<u8>> = facts(&found).into_iter().map(|f| f.operator).collect();
+    assert_eq!(operators, vec![b"used".to_vec()]);
+}
+
+#[test]
 fn inline_images_are_read_and_skipped_by_length() {
     // The data contains "EI" and "Q": it is skipped by its computed
     // length, never searched.
