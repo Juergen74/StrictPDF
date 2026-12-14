@@ -6,9 +6,9 @@
 use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    CMapProgram, CidSystemInfo, CidToGidMap, EvidenceSet, Facts, FontDescriptorFact, FontEncoding,
-    FontFact, FontFileFact, FontFileKey, FontProgram, FontRole, NameEntry, Observation,
-    ReferencedCMap, SfntFacts,
+    CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, EvidenceSet, Facts,
+    FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey, FontProgram, FontRole,
+    NameEntry, Observation, ReferencedCMap, SfntFacts, Type1Facts,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -38,8 +38,10 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
                     generation: 0,
                 },
                 subtype: NameEntry::Absent,
-                program: FontProgram::NotRead,
             }),
+            program: FontProgram::None,
+            char_set: None,
+            cid_set: CidSet::Absent,
         }),
         cid_system_info: None,
         cid_to_gid_map: CidToGidMap::Absent,
@@ -143,7 +145,6 @@ fn dictionary_problems_fail() {
             generation: 0,
         },
         subtype: name("Type1"),
-        program: FontProgram::NotRead,
     });
     assert!(failed(&evaluate("R-6.2.11.2-7", vec![f])));
 }
@@ -297,21 +298,16 @@ fn embedded_cmap_programs() {
 }
 
 fn with_program(mut f: FontFact, program: FontProgram) -> FontFact {
-    f.descriptor
-        .as_mut()
-        .unwrap()
-        .font_file
-        .as_mut()
-        .unwrap()
-        .program = program;
+    f.descriptor.as_mut().unwrap().program = program;
     f
 }
 
 fn sfnt(cmaps: &[(u16, u16)]) -> FontProgram {
-    FontProgram::Sfnt(SfntFacts {
+    FontProgram::TrueType(SfntFacts {
         cff: false,
         cmaps: cmaps.to_vec(),
         num_glyphs: Some(3),
+        h_metrics: 3,
     })
 }
 
@@ -372,7 +368,7 @@ fn cidfonttype2_needs_a_cid_to_gid_map() {
     };
     for (map, program, expected) in [
         (CidToGidMap::Identity, sfnt(&[]), Some(true)),
-        (CidToGidMap::Stream, sfnt(&[]), Some(true)),
+        (CidToGidMap::Stream(vec![0]), sfnt(&[]), Some(true)),
         (CidToGidMap::Absent, sfnt(&[]), Some(false)),
         (CidToGidMap::Malformed, sfnt(&[]), Some(false)),
         (
@@ -381,9 +377,10 @@ fn cidfonttype2_needs_a_cid_to_gid_map() {
             Some(true),
         ),
         (CidToGidMap::Absent, FontProgram::Undecodable, Some(true)),
-        (CidToGidMap::Absent, FontProgram::NotRead, None),
+        (CidToGidMap::Absent, FontProgram::None, Some(true)),
+        (CidToGidMap::Undecodable, sfnt(&[]), Some(true)),
     ] {
-        let outcome = evaluate("R-6.2.11.3.2-1", vec![descendant(map, program)]);
+        let outcome = evaluate("R-6.2.11.3.2-1", vec![descendant(map.clone(), program)]);
         match expected {
             Some(true) => assert_eq!(outcome, RuleOutcome::Passed, "{map:?}"),
             Some(false) => assert!(failed(&outcome), "{map:?}"),
@@ -394,4 +391,159 @@ fn cidfonttype2_needs_a_cid_to_gid_map() {
         evaluate("R-6.2.11.3.2-1", vec![font("TrueType", "Arial")]),
         RuleOutcome::NotApplicable
     );
+}
+
+fn names(list: &[&str]) -> Vec<Vec<u8>> {
+    list.iter().map(|n| n.as_bytes().to_vec()).collect()
+}
+
+#[test]
+fn subset_type1_charsets_list_the_program_glyphs() {
+    let type1 = |base: &str, char_set: Option<&[&str]>, program: FontProgram| {
+        let mut f = with_program(font("Type1", base), program);
+        f.descriptor.as_mut().unwrap().char_set = char_set.map(names);
+        f
+    };
+    let glyphs = |list: &[&str]| {
+        FontProgram::Type1(Type1Facts {
+            glyphs: names(list),
+        })
+    };
+    let program = &[".notdef", "A", "B"][..];
+    for (base, char_set, program, passes) in [
+        ("ABCDEF+X", Some(&["A", "B"][..]), glyphs(program), true),
+        (
+            "ABCDEF+X",
+            Some(&["Z", "A", "B"][..]),
+            glyphs(program),
+            false,
+        ),
+        (
+            "ABCDEF+X",
+            Some(&[".notdef", "A", "B"][..]),
+            glyphs(program),
+            true,
+        ),
+        ("ABCDEF+X", Some(&["A"][..]), glyphs(program), false),
+        ("ABCDEF+X", Some(&["A", "C"][..]), glyphs(program), false),
+        // Not a subset, no CharSet, no program.
+        ("X", Some(&["A"][..]), glyphs(program), true),
+        ("ABCDEF+X", None, glyphs(program), true),
+        (
+            "ABCDEF+X",
+            Some(&["A"][..]),
+            FontProgram::Malformed("x"),
+            true,
+        ),
+        (
+            "ABCDEF+X",
+            Some(&["A", "B"][..]),
+            FontProgram::Cff(CffFacts {
+                glyphs: 3,
+                charset: CffCharset::Names(names(program)),
+            }),
+            true,
+        ),
+    ] {
+        let outcome = evaluate("R-6.2.11.4.2-1", vec![type1(base, char_set, program)]);
+        assert_eq!(
+            outcome == RuleOutcome::Passed,
+            passes,
+            "{base} {char_set:?} {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn subset_cidfont_cidsets_list_the_program_cids() {
+    let cid_font = |subtype, map, program, cid_set| {
+        let mut f = with_program(font(subtype, "ABCDEF+X"), program);
+        f.role = FontRole::Descendant;
+        f.cid_to_gid_map = map;
+        f.descriptor.as_mut().unwrap().cid_set = cid_set;
+        f
+    };
+    let cff = |pairs: &[(u32, u32)]| {
+        FontProgram::Cff(CffFacts {
+            glyphs: 3,
+            charset: CffCharset::Cids(pairs.to_vec()),
+        })
+    };
+    // CIDs 0, 1 and 5: bits 1 and 5 (0x44); bit 0 does not matter.
+    let pairs = &[(0, 0), (1, 1), (5, 2)][..];
+    for (map, program, cid_set, passes) in [
+        (
+            CidToGidMap::Absent,
+            cff(pairs),
+            CidSet::Bytes(vec![0x44]),
+            true,
+        ),
+        (
+            CidToGidMap::Absent,
+            cff(pairs),
+            CidSet::Bytes(vec![0xc4, 0]),
+            true,
+        ),
+        (
+            CidToGidMap::Absent,
+            cff(pairs),
+            CidSet::Bytes(vec![0x40]),
+            false,
+        ),
+        (
+            CidToGidMap::Absent,
+            cff(pairs),
+            CidSet::Bytes(vec![0x46]),
+            false,
+        ),
+        (CidToGidMap::Absent, cff(pairs), CidSet::Undecodable, false),
+        (CidToGidMap::Absent, cff(pairs), CidSet::Absent, true),
+        // TrueType, Identity: CIDs 0..h_metrics (3), glyphs < 3.
+        (
+            CidToGidMap::Identity,
+            sfnt(&[]),
+            CidSet::Bytes(vec![0x60]),
+            true,
+        ),
+        (
+            CidToGidMap::Identity,
+            sfnt(&[]),
+            CidSet::Bytes(vec![0x40]),
+            false,
+        ),
+        (
+            CidToGidMap::Identity,
+            sfnt(&[]),
+            CidSet::Bytes(vec![0x70]),
+            false,
+        ),
+        // A CIDToGIDMap stream: CID 1 -> GID 2, CID 2 -> GID 9 (absent).
+        (
+            CidToGidMap::Stream(vec![0, 2, 9]),
+            sfnt(&[]),
+            CidSet::Bytes(vec![0x40]),
+            true,
+        ),
+        (
+            CidToGidMap::Stream(vec![0, 2, 9]),
+            sfnt(&[]),
+            CidSet::Bytes(vec![0x60]),
+            false,
+        ),
+    ] {
+        let subtype = if matches!(program, FontProgram::Cff(_)) {
+            "CIDFontType0"
+        } else {
+            "CIDFontType2"
+        };
+        let outcome = evaluate(
+            "R-6.2.11.4.2-2",
+            vec![cid_font(subtype, map.clone(), program, cid_set.clone())],
+        );
+        assert_eq!(
+            outcome == RuleOutcome::Passed,
+            passes,
+            "{map:?} {cid_set:?} {outcome:?}"
+        );
+    }
 }

@@ -15,6 +15,8 @@
 //!
 //! Every stream is scanned once, whichever way it was reached.
 
+mod cff;
+mod cff_predefined;
 pub(crate) mod colour;
 mod discovery;
 pub(crate) mod fonts;
@@ -23,6 +25,7 @@ mod inline;
 mod operators;
 mod scan;
 pub(crate) mod sfnt;
+mod type1;
 
 use strictpdf_core::{Completeness, IncompleteReason, ObjRef, WorkBudget};
 use strictpdf_document::Document;

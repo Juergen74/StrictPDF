@@ -7,8 +7,8 @@ mod common;
 use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
-    CMapProgram, CidToGidMap, FactKind, FontEncoding, FontFact, FontFileKey, FontProgram, FontRole,
-    NameEntry, ReferencedCMap, SfntFacts,
+    CMapProgram, CidSet, CidToGidMap, FactKind, FontEncoding, FontFact, FontFileKey, FontProgram,
+    FontRole, NameEntry, ReferencedCMap, SfntFacts,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -112,9 +112,11 @@ fn simple_font_entries_and_descriptor() {
     );
     assert_eq!(file.subtype, name("OpenType"));
     assert_eq!(
-        file.program,
+        descriptor.program,
         FontProgram::Malformed("shorter than the sfnt header")
     );
+    assert_eq!(descriptor.char_set, None);
+    assert_eq!(descriptor.cid_set, CidSet::Absent);
     assert_eq!(f.cid_to_gid_map, CidToGidMap::Absent);
 }
 
@@ -160,42 +162,117 @@ fn truetype_programs_are_read() {
         ],
         &program,
     );
-    let file = found[0]
-        .descriptor
-        .as_ref()
-        .unwrap()
-        .font_file
-        .as_ref()
-        .unwrap();
     assert_eq!(
-        file.program,
-        FontProgram::Sfnt(SfntFacts {
+        found[0].descriptor.as_ref().unwrap().program,
+        FontProgram::TrueType(SfntFacts {
             cff: false,
             cmaps: vec![(1, 0), (3, 1)],
             num_glyphs: Some(7),
+            h_metrics: 0,
         })
     );
-    // Type 1 programs are not read yet.
-    let found = fonts(&[
-        "<< /Type /Font /Subtype /Type1 /BaseFont /X /FontDescriptor 6 0 R >>",
-        "<< /Type /FontDescriptor /Flags 32 /FontFile 7 0 R >>",
+}
+
+/// The program the descriptor of a font with `subtype` reads, given its
+/// descriptor entries and one stream (object 7).
+fn program(subtype: &str, entries: &str, stream: &str) -> FontProgram {
+    let font = format!("<< /Type /Font /Subtype /{subtype} /BaseFont /X /FontDescriptor 6 0 R >>");
+    let descriptor = format!("<< /Type /FontDescriptor /Flags 32 {entries} >>");
+    let found = fonts(&[&font, &descriptor, stream]);
+    found[0].descriptor.clone().unwrap().program
+}
+
+#[test]
+fn the_program_a_font_kind_reads() {
+    let malformed = |subtype, entries, stream, problem| {
+        assert_eq!(
+            program(subtype, entries, stream),
+            FontProgram::Malformed(problem),
+            "{subtype} {entries} {stream}"
+        );
+    };
+    malformed(
+        "Type1",
+        "/FontFile 7 0 R",
         "stream /Length1 1",
+        "no eexec section",
+    );
+    malformed(
+        "Type1",
+        "/FontFile3 7 0 R",
+        "stream /Subtype /Type1C",
+        "the CFF data is truncated",
+    );
+    malformed(
+        "Type1",
+        "/FontFile3 7 0 R",
+        "stream /Subtype /OpenType",
+        "shorter than the sfnt header",
+    );
+    malformed(
+        "TrueType",
+        "/FontFile3 7 0 R",
+        "stream /Subtype /OpenType",
+        "shorter than the sfnt header",
+    );
+    malformed(
+        "MMType1",
+        "/FontFile 7 0 R",
+        "stream /Length1 1",
+        "no eexec section",
+    );
+    // Keys and subtypes a kind does not read.
+    for (subtype, entries, stream) in [
+        ("Type1", "/FontFile2 7 0 R", "stream /Length1 1"),
+        (
+            "Type1",
+            "/FontFile3 7 0 R",
+            "stream /Subtype /CIDFontType0C",
+        ),
+        ("TrueType", "/FontFile 7 0 R", "stream /Length1 1"),
+        ("Type3", "/FontFile 7 0 R", "stream /Length1 1"),
+        ("Type1", "", "null"),
+    ] {
+        assert_eq!(
+            program(subtype, entries, stream),
+            FontProgram::None,
+            "{subtype} {entries} {stream}"
+        );
+    }
+}
+
+#[test]
+fn charset_and_cidset_entries() {
+    let found = fonts(&[
+        "<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+X /FontDescriptor 6 0 R >>",
+        "<< /Type /FontDescriptor /Flags 32 /CharSet (/A/B /c.alt) /CIDSet 7 0 R >>",
+        "stream /Length1 1 | 01",
     ]);
-    let file = found[0]
-        .descriptor
-        .as_ref()
-        .unwrap()
-        .font_file
-        .as_ref()
-        .unwrap();
-    assert_eq!(file.program, FontProgram::NotRead);
+    let descriptor = found[0].descriptor.as_ref().unwrap();
+    assert_eq!(
+        descriptor.char_set,
+        Some(vec![b"A".to_vec(), b"B".to_vec(), b"c.alt".to_vec()])
+    );
+    // CIDSet is read for CIDFonts only.
+    assert_eq!(descriptor.cid_set, CidSet::Absent);
+    let found = fonts(&[
+        "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H \
+         /DescendantFonts [6 0 R] >>",
+        "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X /FontDescriptor 7 0 R >>",
+        "<< /Type /FontDescriptor /Flags 32 /CIDSet 8 0 R >>",
+        "stream /Length1 1 | 01",
+    ]);
+    assert_eq!(
+        found[1].descriptor.as_ref().unwrap().cid_set,
+        CidSet::Bytes(b"01".to_vec())
+    );
 }
 
 #[test]
 fn cid_to_gid_maps() {
     for (entry, expected) in [
         ("/CIDToGIDMap /Identity", CidToGidMap::Identity),
-        ("/CIDToGIDMap 8 0 R", CidToGidMap::Stream),
+        ("/CIDToGIDMap 8 0 R", CidToGidMap::Stream(vec![0x3031])),
         ("/CIDToGIDMap /Custom", CidToGidMap::Malformed),
         ("", CidToGidMap::Absent),
     ] {

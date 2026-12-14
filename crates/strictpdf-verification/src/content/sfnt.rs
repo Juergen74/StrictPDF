@@ -43,7 +43,7 @@ pub(crate) fn read(data: &[u8]) -> Result<SfntFacts, &'static str> {
     // parser, CFF outlines or not, and that needs hhea and hmtx.
     let (hhea, _) = table(b"hhea").ok_or("no hhea table")?;
     // numberOfHMetrics, the last field of hhea.
-    u16_at(data, hhea + 34).ok_or("the hhea table is truncated")?;
+    let h_metrics = u16_at(data, hhea + 34).ok_or("the hhea table is truncated")?;
     table(b"hmtx").ok_or("no hmtx table")?;
     let mut cmaps = Vec::new();
     if let Some((cmap, _)) = table(b"cmap") {
@@ -60,7 +60,31 @@ pub(crate) fn read(data: &[u8]) -> Result<SfntFacts, &'static str> {
         cff,
         cmaps,
         num_glyphs,
+        h_metrics,
     })
+}
+
+/// The `CFF ` table of an OpenType program with CFF outlines, located as
+/// veraPDF does (only the table directory is read).
+pub(crate) fn cff_table(data: &[u8]) -> Result<&[u8], &'static str> {
+    let tables = u16_at(data, 4).ok_or("shorter than the sfnt header")?;
+    for i in 0..usize::from(tables) {
+        let record = 12 + i * 16;
+        let tag = data
+            .get(record..record + 4)
+            .ok_or("the table directory is truncated")?;
+        if tag != b"CFF " {
+            continue;
+        }
+        let offset = u32_at(data, record + 8).ok_or("the table directory is truncated")?;
+        let length = u32_at(data, record + 12).ok_or("the table directory is truncated")?;
+        let offset = usize::try_from(offset).map_err(|_| "a table offset is too large")?;
+        let length = usize::try_from(length).map_err(|_| "a table length is too large")?;
+        return data
+            .get(offset..offset.saturating_add(length))
+            .ok_or("the CFF table is truncated");
+    }
+    Err("no CFF table")
 }
 
 #[cfg(test)]
