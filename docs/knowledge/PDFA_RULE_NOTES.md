@@ -189,7 +189,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | full | CFF and TrueType program CIDs, CIDSet bits (#29) |
 | [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | none | – |
 | [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
-| [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | none | – |
+| [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | full | non-symbolic simple TrueType fonts: Encoding name or BaseEncoding MacRoman/WinAnsi; with `/Differences`, an embedded program must parse, have a (3,1) cmap and every name must be in the Adobe Glyph List (`content::glyph_list`, #41) |
 | [R-6.2.11.6-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L995) | nonsymbolic font or no Encoding entry | `PDTrueTypeFont`; font program+glyph use | none | – |
 | [R-6.2.11.6-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1005) | nonsymbolic font, one cmap, or cmap30 present | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
 | [R-6.2.11.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1017) | glyph name is not .notdef | `Glyph`; font program+glyph use | none | – |
@@ -641,7 +641,15 @@ settled interpretation source. Items with Part 3 effect:
   (`containsFontFile`); for a Type 0 font its descendant CIDFont must.
   Fonts never used for text are not subjects, as in veraPDF. Corpus:
   all Isartor 6.3.2 and 6.3.4 fail files fail it.
-- Not yet: R-6.2.11.6-2 (the Adobe Glyph List), glyph rules.
+- R-6.2.11.6-2 (#41): veraPDF's `differencesAreUnicodeCompliant` is true
+  without an embedded program, false for one that does not parse or has
+  no (3,1) cmap subtable, else true when every `/Differences` name is in
+  the Adobe Glyph List. veraPDF's list adds `.notdef`; the rewrite counts
+  it too. The list is Adobe's `glyphlist.txt` (AGL 2.0, BSD-3), generated
+  into `content::glyph_list_names`. A `/Differences` key with a non-array
+  value still counts as present (`knownKey`). Corpus: Isartor
+  6-3-7-t01-fail-a fails (no Encoding).
+- Not yet: glyph rules.
 
 ## 5. Supplementary checks (not profile rules)
 

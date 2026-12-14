@@ -7,8 +7,8 @@ mod common;
 use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
-    CMapProgram, CidSet, CidToGidMap, FactKind, FontEncoding, FontFact, FontFileKey, FontKey,
-    FontProgram, FontRole, NameEntry, ReferencedCMap, SfntFacts,
+    CMapProgram, CidSet, CidToGidMap, Differences, DifferencesItem, FactKind, FontEncoding,
+    FontFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, ReferencedCMap, SfntFacts,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -96,7 +96,10 @@ fn simple_font_entries_and_descriptor() {
         f.encoding,
         FontEncoding::Dictionary {
             base_encoding: name("WinAnsiEncoding"),
-            differences: true
+            differences: Differences::Array(vec![
+                DifferencesItem::Code(32),
+                DifferencesItem::Name(b"space".to_vec())
+            ])
         }
     );
     let descriptor = f.descriptor.as_ref().unwrap();
