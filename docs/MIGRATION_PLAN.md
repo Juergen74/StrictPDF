@@ -172,6 +172,11 @@ different). CI fails on unexplained regressions.
 | M5 | Parity | Harness shows no regressions against baseline B across all 146 profile ids |
 | M6 | Beyond parity | Remaining profile rules, linearization, then additional profiles |
 
+M1 status: delivered in PRs #1–#5. `build_inventory` accounts for every byte
+of 291 of the 312 corpus files. The rest are genuinely malformed files, or
+linearized and external-stream files, which are reported as inconclusive
+(`SyntaxError::is_inconclusive`) until linearization lands in M6.
+
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
 
