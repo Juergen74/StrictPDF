@@ -10,7 +10,8 @@
 //! so a fail file counts as caught when any rule of its clause fails.
 //!
 //! PDF_A-2b files identify themselves as part 2, which R-6.6.4-2 (`part`
-//! is 3) rightly rejects. That rule is ignored for them.
+//! is 3) rightly rejects. That rule is ignored for them when every
+//! violation it reports is `part` 2; a missing or other part still counts.
 //!
 //! Every file whose verdict is not the expected one needs a line in
 //! `tools/conformance/expected.txt`. The run fails when a verdict differs
@@ -287,7 +288,12 @@ pub fn run(root: &Path, expected: &BTreeMap<String, (Verdict, String)>) -> Run {
                 .collect::<Vec<_>>()
                 .join("/");
             let report = validate_pdfa3b(&std::fs::read(&path).unwrap());
-            let ignore_part = folder == "PDF_A-2b";
+            let ignore_part = folder == "PDF_A-2b"
+                && report
+                    .findings
+                    .iter()
+                    .filter(|f| f.rule_id == "R-6.6.4-2")
+                    .all(|f| f.description.contains("pdfaid:part is 2)"));
             let normative = |kind: RuleOutcomeKind| -> Vec<String> {
                 report
                     .rules

@@ -173,7 +173,6 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &features::NoPresentationSteps,
     &features::NoRequirements,
     &supplementary::PermanentFileIdentifier,
-    &supplementary::InlineImageInterpolate,
 ];
 
 static PDFA3B: Profile = Profile {

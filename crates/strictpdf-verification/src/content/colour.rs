@@ -67,6 +67,11 @@ pub enum ColourSource {
     /// of a transparency group). Taken as written: default colour spaces do
     /// not replace it (veraPDF `PDGroup`).
     Group,
+    /// Painting (a path, or text) with the initial colour, DeviceGray, in
+    /// page content or an annotation appearance before any colour is set
+    /// (ISO 32000-1 Table 52; veraPDF's path and text operators' colour
+    /// spaces).
+    InitialColour,
 }
 
 /// One colour space use, reported once per stream, space and source.
@@ -95,6 +100,48 @@ pub(super) struct Tracker<'u, 'd, 'a> {
     /// Named resources already read, by category and name.
     named: HashMap<(ResourceCategory, Vec<u8>), Option<Named>>,
     spots: Spots,
+    /// Whether the fill and the stroke colour are still the initial ones,
+    /// with the states saved by `q`. Only tracked where the initial state
+    /// is known (page content, appearances); elsewhere it is inherited.
+    initial: Option<Initial>,
+    saved: Vec<Option<Initial>>,
+}
+
+/// The initial-colour state of one graphics state.
+#[derive(Debug, Clone, Copy)]
+struct Initial {
+    fill: bool,
+    stroke: bool,
+    text_mode: i64,
+}
+
+/// What a path painting operator paints: fill, stroke.
+fn path_paints(operator: &[u8]) -> Option<(bool, bool)> {
+    Some(match operator {
+        b"S" | b"s" => (false, true),
+        b"f" | b"F" | b"f*" => (true, false),
+        b"B" | b"B*" | b"b" | b"b*" => (true, true),
+        _ => return None,
+    })
+}
+
+/// What a text rendering mode paints: fill, stroke.
+fn text_paints(mode: i64) -> (bool, bool) {
+    match mode {
+        0 | 4 => (true, false),
+        1 | 5 => (false, true),
+        2 | 6 => (true, true),
+        _ => (false, false),
+    }
+}
+
+/// Content that starts from the initial graphics state rather than one
+/// it inherits.
+fn context_of_initial(context: &ContentContext) -> bool {
+    matches!(
+        context,
+        ContentContext::Page { .. } | ContentContext::Appearance
+    )
 }
 
 /// A named resource, owned.
@@ -111,6 +158,7 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
         scope: Option<&'u Scope>,
         context: ContentContext,
     ) -> Self {
+        let initial = context_of_initial(&context);
         Self {
             document,
             scope,
@@ -118,7 +166,70 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
             seen: HashSet::new(),
             named: HashMap::new(),
             spots: Spots::default(),
+            initial: initial.then_some(Initial {
+                fill: true,
+                stroke: true,
+                text_mode: 0,
+            }),
+            saved: Vec::new(),
         }
+    }
+
+    /// Follows `q`, `Q`, `Tr` and colour setting, and records the initial
+    /// DeviceGray when something is painted with it.
+    fn initial_colour(
+        &mut self,
+        operator: &[u8],
+        operands: &[Value],
+        uses: &mut Vec<ColourSpaceUse>,
+        profiles: &mut Profiles,
+        budget: &mut WorkBudget,
+    ) -> Result_<bool> {
+        let painted = match operator {
+            b"q" => {
+                self.saved.push(self.initial);
+                return Ok(false);
+            }
+            b"Q" => {
+                if let Some(state) = self.saved.pop() {
+                    self.initial = state;
+                }
+                return Ok(false);
+            }
+            _ => {
+                let Some(state) = self.initial.as_mut() else {
+                    return Ok(false);
+                };
+                match operator {
+                    // `sc` and `scn` change the colour, not its space.
+                    b"g" | b"rg" | b"k" | b"cs" => {
+                        state.fill = false;
+                        None
+                    }
+                    b"G" | b"RG" | b"K" | b"CS" => {
+                        state.stroke = false;
+                        None
+                    }
+                    b"Tr" => {
+                        if let Some(mode) = operands.last().and_then(Value::as_integer) {
+                            state.text_mode = mode;
+                        }
+                        None
+                    }
+                    b"Tj" | b"TJ" | b"'" | b"\"" => {
+                        let (fill, stroke) = text_paints(state.text_mode);
+                        Some((fill && state.fill) || (stroke && state.stroke))
+                    }
+                    _ => path_paints(operator)
+                        .map(|(fill, stroke)| (fill && state.fill) || (stroke && state.stroke)),
+                }
+            }
+        };
+        if painted != Some(true) {
+            return Ok(false);
+        }
+        self.device(DeviceFamily::Gray, false, profiles, uses, budget)?;
+        Ok(true)
     }
 
     /// Records the spaces an operation uses. Errors are gaps in colour
@@ -134,6 +245,10 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
     ) -> Result_<()> {
         self.spots.pending.clear();
         let mut uses = Vec::new();
+        if self.initial_colour(operator, operands, &mut uses, profiles, budget)? {
+            self.record(uses, ColourSource::InitialColour, at, out);
+            return Ok(());
+        }
         let source = match operator {
             b"g" | b"G" => {
                 self.device(DeviceFamily::Gray, false, profiles, &mut uses, budget)?;

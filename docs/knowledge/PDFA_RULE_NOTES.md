@@ -317,6 +317,15 @@ settled interpretation source. Items with Part 3 effect:
   (no DefaultRGB/DefaultCMYK substitution). R-6.2.4.3-2..4 judge it like
   any device use. The veraPDF PDF_A-2b 6.2.10 blending-space tests (12
   files) are caught by these rules.
+- Initial colour (#47): in page content and annotation appearances, a path
+  painting operator or text showing operator that paints with a fill or
+  stroke colour nothing has set (`g`/`rg`/`k`/`cs` and their stroke forms,
+  undone by `Q`) uses DeviceGray, after DefaultGray (`ColourSource::
+  InitialColour`), as veraPDF's path and text operators do. Forms, patterns
+  and glyphs inherit their colour and are not judged here.
+- Inline images and R-6.2.8-3 (#47): veraPDF's `PDInlineImage` is a
+  `PDXImage`, so `/I true` fails R-6.2.8-3 (a non-boolean reads as false).
+  This replaces the supplementary `ISO-19005-3:2012/6.2.8.1/inline-image-interpolate`.
 - Image `/Mask` and `/SMask` streams are facts with a role. R-6.2.8-4 checks
   only the XObject role (veraPDF exempts masks); R-6.2.8-5 checks only the
   Mask role (`PDMaskImage`).
@@ -741,27 +750,22 @@ settled interpretation source. Items with Part 3 effect:
 ## 5. Supplementary checks (not profile rules)
 
 0.8 also had four failure-only checks with ISO clause ids. They never count
-toward the 146 and can never produce a pass.
+toward the 146 and can never produce a pass. The fourth, the inline-image
+Interpolate check, became part of R-6.2.8-3 in #47 (veraPDF's
+`PDInlineImage` is a `PDXImage`).
 
 | Id | What fails | Notes |
 |---|---|---|
-| `ISO-19005-3:2012/6.2.8.1/inline-image-interpolate` | Inline image `/I true` (Interpolate) in interpreted page or reached Form content | 0.8 stopped at the first inline image per stream (`ID` ends parsing) |
 | `ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header` | Embedded JPX ICC profile with a device class or colour space prohibited by ISO 32000-1 Table 68 | Only one unambiguous METH 2/3 profile; no version cut-off |
 | `ISO-19005-3:2012/6.6.2.1/page-metadata-stream-dictionary` | Page `/Metadata` stream without the required `/Type /Metadata /Subtype /XML` | Not the Catalog profile rule |
 | `ISO-32000-1:2008/12.5.3/annotation-flags-reserved-bits` | Annotation `/F` ≥ 1024 | Values ≤ 1023 prove nothing; negative values unresolved |
 
-The rewrite adds one more (#13). Its evidence is complete, so unlike the four
+The rewrite adds one more (#13). Its evidence is complete, so unlike those
 above it passes when nothing changed:
 
 | Id | What fails | Notes |
 |---|---|---|
 | `ISO-32000-1:2008/14.4/permanent-file-identifier` | The first `/ID` string of an update differs from the closest earlier revision that has a pair of strings | In 0.8 this was a trailer gate that stopped every later stage (DESIGN_RATIONALE §2.5); now a fact plus this check |
-
-From #15 the inline Interpolate check reads every inline image of every
-reached content stream (page, Form, tiling pattern, Type 3 glyph, annotation
-appearance, soft-mask group), so it passes when all are read and none sets
-`/I true`; a non-Boolean value also fails. It is not applicable when the file
-has no inline image.
 
 ## 6. Open questions carried over
 
