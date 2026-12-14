@@ -6,8 +6,8 @@
 use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey,
-    FontRole, NameEntry, Observation,
+    CidSystemInfo, EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact, FontFileFact,
+    FontFileKey, FontRole, NameEntry, Observation,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -39,6 +39,7 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
                 subtype: NameEntry::Absent,
             }),
         }),
+        cid_system_info: None,
     }
 }
 
@@ -66,7 +67,7 @@ fn failed(outcome: &RuleOutcome) -> bool {
     matches!(outcome, RuleOutcome::Failed(_))
 }
 
-const ALL: [&str; 9] = [
+const ALL: [&str; 10] = [
     "R-6.2.11.2-1",
     "R-6.2.11.2-2",
     "R-6.2.11.2-3",
@@ -74,6 +75,7 @@ const ALL: [&str; 9] = [
     "R-6.2.11.2-5",
     "R-6.2.11.2-6",
     "R-6.2.11.2-7",
+    "R-6.2.11.3.1-1",
     "R-6.2.11.3.3-1",
     "R-6.2.11.6-3",
 ];
@@ -163,6 +165,7 @@ fn cmaps_and_symbolic_truetype_encodings() {
             generation: 0,
         },
         cmap_name: name("Custom-H"),
+        cid_system_info: None,
     };
     assert_eq!(evaluate("R-6.2.11.3.3-1", vec![type0]), RuleOutcome::Passed);
     let mut symbolic = font("TrueType", "Wingdings");
@@ -182,4 +185,43 @@ fn cmaps_and_symbolic_truetype_encodings() {
         evaluate("R-6.2.11.6-3", vec![symbolic]),
         RuleOutcome::Passed
     );
+}
+
+fn system(registry: &str, ordering: &str, supplement: i64) -> Option<CidSystemInfo> {
+    Some(CidSystemInfo {
+        registry: Some(registry.as_bytes().to_vec()),
+        ordering: Some(ordering.as_bytes().to_vec()),
+        supplement: Some(supplement),
+    })
+}
+
+#[test]
+fn cmap_and_cidfont_character_collections() {
+    let id = "R-6.2.11.3.1-1";
+    let mut type0 = font("Type0", "X");
+    // UniJIS-UCS2-H is Adobe-Japan1-4 for ISO 32000-1.
+    type0.encoding = FontEncoding::Name(b"UniJIS-UCS2-H".to_vec());
+    type0.cid_system_info = system("Adobe", "Japan1", 4);
+    assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
+    type0.cid_system_info = system("Adobe", "Japan1", 5);
+    assert!(failed(&evaluate(id, vec![type0.clone()])));
+    type0.cid_system_info = system("Adobe", "GB1", 0);
+    assert!(failed(&evaluate(id, vec![type0.clone()])));
+    // Identity CMaps go with any CIDFont, even one without CIDSystemInfo.
+    type0.encoding = FontEncoding::Name(b"Identity-V".to_vec());
+    type0.cid_system_info = None;
+    assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
+    // An embedded CMap carries its own CIDSystemInfo.
+    type0.encoding = FontEncoding::Stream {
+        object: ObjRef {
+            num: 9,
+            generation: 0,
+        },
+        cmap_name: name("Custom"),
+        cid_system_info: system("Adobe", "Korea1", 2),
+    };
+    type0.cid_system_info = system("Adobe", "Korea1", 1);
+    assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
+    type0.cid_system_info = system("Other", "Korea1", 1);
+    assert!(failed(&evaluate(id, vec![type0])));
 }

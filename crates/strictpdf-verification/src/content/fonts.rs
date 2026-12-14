@@ -81,6 +81,8 @@ pub enum FontEncoding {
     Stream {
         object: ObjRef,
         cmap_name: NameEntry,
+        /// The CMap's `/CIDSystemInfo`.
+        cid_system_info: Option<CidSystemInfo>,
     },
     /// Any other value.
     Malformed,
@@ -104,6 +106,19 @@ pub struct FontFact {
     pub encoding: FontEncoding,
     /// `/FontDescriptor`, when a dictionary.
     pub descriptor: Option<FontDescriptorFact>,
+    /// `/CIDSystemInfo`, when a dictionary; for a Type 0 font, its
+    /// descendant's.
+    pub cid_system_info: Option<CidSystemInfo>,
+}
+
+/// A CIDSystemInfo dictionary (§9.7.3). Registry and Ordering are read
+/// from strings or names, as veraPDF does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CidSystemInfo {
+    pub registry: Option<Vec<u8>>,
+    pub ordering: Option<Vec<u8>>,
+    /// `/Supplement`, when a number.
+    pub supplement: Option<i64>,
 }
 
 #[derive(Debug, Default)]
@@ -199,7 +214,7 @@ impl FontsOutput {
         found: &[FoundResource],
         budget: &mut WorkBudget,
     ) -> Result<(), IncompleteReason> {
-        let mut descendants = HashSet::new();
+        let mut descendants: HashSet<ObjRef> = HashSet::new();
         for resource in found {
             if let FoundResource::Font {
                 dictionary,
@@ -220,56 +235,113 @@ impl FontsOutput {
                     at,
                     budget,
                 )?;
-                let type0 = fact.subtype.is(b"Type0");
+                let mut fact = fact;
+                let descendant = if fact.subtype.is(b"Type0") {
+                    self.descendant(document, dictionary, at, budget)?
+                } else {
+                    None
+                };
+                if let Some((d, _)) = &descendant {
+                    fact.cid_system_info.clone_from(&d.cid_system_info);
+                }
                 self.fonts.push(Observation {
                     fact,
                     provenance: at,
                 });
-                if type0 {
-                    self.descendant(document, dictionary, at, &mut descendants, budget)?;
+                if let Some((d, d_at)) = descendant
+                    && d.object.is_none_or(|id| descendants.insert(id))
+                {
+                    self.fonts.push(Observation {
+                        fact: d,
+                        provenance: d_at,
+                    });
                 }
             }
         }
         Ok(())
     }
 
+    /// The first descendant font of a Type 0 font, if it is a dictionary.
     fn descendant(
         &mut self,
         document: &Document<'_>,
         font: &Dictionary,
         at: Provenance,
-        seen: &mut HashSet<ObjRef>,
         budget: &mut WorkBudget,
-    ) -> Result<(), IncompleteReason> {
+    ) -> Result<Option<(FontFact, Provenance)>, IncompleteReason> {
         let Some(array) = self.field(document, font, b"DescendantFonts", at, budget)? else {
-            return Ok(());
+            return Ok(None);
         };
         let Some(first) = array.value().as_array().and_then(|a| a.first()) else {
-            return Ok(());
+            return Ok(None);
         };
         let first = first.clone();
-        let resolved = match document.deref(&first, budget) {
-            Deref::Value(value) => (value.value().clone(), value.object().cloned()),
-            Deref::Incomplete(reason) => return self.note(reason),
-            _ => return Ok(()),
-        };
-        let (value, object): (Value, Option<Arc<ResolvedObject>>) = resolved;
+        let (value, object): (Value, Option<Arc<ResolvedObject>>) =
+            match document.deref(&first, budget) {
+                Deref::Value(value) => (value.value().clone(), value.object().cloned()),
+                Deref::Incomplete(reason) => {
+                    self.note(reason)?;
+                    return Ok(None);
+                }
+                _ => return Ok(None),
+            };
         let Some(dictionary) = value.as_dictionary() else {
-            return Ok(());
+            return Ok(None);
         };
         let id = object.as_ref().map(|o| o.origin.id);
-        if let Some(id) = id
-            && !seen.insert(id)
-        {
-            return Ok(());
-        }
         let at = object.as_ref().map_or(at, |o| o.origin.provenance());
         let fact = self.font(document, dictionary, id, FontRole::Descendant, at, budget)?;
-        self.fonts.push(Observation {
-            fact,
-            provenance: at,
-        });
-        Ok(())
+        Ok(Some((fact, at)))
+    }
+
+    /// A `/CIDSystemInfo` entry: a dictionary, or (for CMaps, as PDF 1.4
+    /// allowed) an array whose first item is one.
+    fn system_info(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        allow_array: bool,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<CidSystemInfo>, IncompleteReason> {
+        let Some(value) = self.field(document, dictionary, b"CIDSystemInfo", at, budget)? else {
+            return Ok(None);
+        };
+        let info = match &value.value().kind {
+            ValueKind::Dictionary(d) => d.clone(),
+            ValueKind::Array(items) if allow_array => {
+                let Some(first) = items.first() else {
+                    return Ok(None);
+                };
+                match document.deref(first, budget) {
+                    Deref::Value(v) => match v.value().as_dictionary() {
+                        Some(d) => d.clone(),
+                        None => return Ok(None),
+                    },
+                    Deref::Incomplete(reason) => {
+                        self.note(reason)?;
+                        return Ok(None);
+                    }
+                    _ => return Ok(None),
+                }
+            }
+            _ => return Ok(None),
+        };
+        let text = |key: &[u8], this: &mut Self, budget: &mut WorkBudget| {
+            Ok::<_, IncompleteReason>(match this.kind(document, &info, key, at, budget)? {
+                Some(ValueKind::String(s)) => Some(s.bytes),
+                Some(ValueKind::Name(n)) => Some(n),
+                _ => None,
+            })
+        };
+        let registry = text(b"Registry", self, budget)?;
+        let ordering = text(b"Ordering", self, budget)?;
+        let supplement = self.number(document, &info, b"Supplement", at, budget)?;
+        Ok(Some(CidSystemInfo {
+            registry,
+            ordering,
+            supplement,
+        }))
     }
 
     fn font(
@@ -298,6 +370,7 @@ impl FontsOutput {
             widths,
             encoding,
             descriptor,
+            cid_system_info: self.system_info(document, dictionary, false, at, budget)?,
         })
     }
 
@@ -321,6 +394,7 @@ impl FontsOutput {
             (ValueKind::Dictionary(dictionary), Some(object)) => FontEncoding::Stream {
                 object,
                 cmap_name: self.name(document, dictionary, b"CMapName", at, budget)?,
+                cid_system_info: self.system_info(document, dictionary, true, at, budget)?,
             },
             (ValueKind::Dictionary(dictionary), None) => FontEncoding::Dictionary {
                 base_encoding: self.name(document, dictionary, b"BaseEncoding", at, budget)?,
