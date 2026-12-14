@@ -5,11 +5,12 @@ use strictpdf_document::Document;
 
 use crate::{
     ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
-    ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, FileEndFact, FileIdFact,
-    FileSpecFact, FormFieldFact, HeaderCommentFact, HeaderFact, InlineImageFact,
+    ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, ExtGStateFact, FileEndFact,
+    FileIdFact, FileSpecFact, FormFieldFact, HeaderCommentFact, HeaderFact, InlineImageFact,
     InteractiveFormFact, ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact,
-    OutputIntentFact, PermanentIdChange, PresentationStepsFact, StreamDeclarationFact,
-    StreamFramingFact, SyntaxNote, UndefinedOperatorFact, XrefKeywordFact,
+    OutputIntentFact, PermanentIdChange, PresentationStepsFact, RenderingIntentFact,
+    StreamDeclarationFact, StreamFramingFact, SyntaxNote, UndefinedOperatorFact, XObjectFact,
+    XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -75,6 +76,12 @@ pub enum FactKind {
     CatalogFeatures,
     /// Pages with presentation steps.
     PresentationSteps,
+    /// Every XObject of a reachable resource dictionary, and image masks.
+    XObjects,
+    /// Every ExtGState of a reachable resource dictionary.
+    ExtGStates,
+    /// Rendering intent names in graphics states, content and images.
+    RenderingIntents,
 }
 
 impl FactKind {
@@ -182,6 +189,9 @@ pub struct EvidenceSet {
     pub optional_content_configs: Option<Facts<OptionalContentConfigFact>>,
     pub catalog_features: Option<Facts<CatalogFeaturesFact>>,
     pub presentation_steps: Option<Facts<PresentationStepsFact>>,
+    pub xobjects: Option<Facts<XObjectFact>>,
+    pub ext_gstates: Option<Facts<ExtGStateFact>>,
+    pub rendering_intents: Option<Facts<RenderingIntentFact>>,
 }
 
 /// Collects facts about one file.
@@ -329,6 +339,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::InlineImages,
             FactKind::ObjectSyntax,
             FactKind::ColourUse,
+            FactKind::XObjects,
+            FactKind::ExtGStates,
+            FactKind::RenderingIntents,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -341,12 +354,24 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     inline_images: Facts::unknown(reason.clone()),
                     syntax: Facts::unknown(reason.clone()),
                     colour: Facts::unknown(reason.clone()),
+                    xobjects: Facts::unknown(reason.clone()),
+                    ext_gstates: Facts::unknown(reason.clone()),
+                    intents: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
                 let objects = on(document, |d| crate::syntax::collect(d, budget));
                 set.object_syntax = Some(merge(objects, facts.syntax));
             }
+            set.xobjects = request
+                .contains(FactKind::XObjects)
+                .then(|| facts.xobjects.clone());
+            set.ext_gstates = request
+                .contains(FactKind::ExtGStates)
+                .then(|| facts.ext_gstates.clone());
+            set.rendering_intents = request
+                .contains(FactKind::RenderingIntents)
+                .then(|| facts.intents.clone());
             set.colour_use = request
                 .contains(FactKind::ColourUse)
                 .then(|| facts.colour.clone());
