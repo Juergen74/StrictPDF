@@ -204,7 +204,6 @@ fn profile_lists_every_rule_and_is_complete() {
             "R-6.10-2",
             "R-6.11-1",
             "ISO-32000-1:2008/14.4/permanent-file-identifier",
-            "ISO-19005-3:2012/6.2.8.1/inline-image-interpolate",
         ]
     );
     // Supplementary checks are evaluated but not counted.

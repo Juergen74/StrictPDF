@@ -3,7 +3,7 @@
 //! (DESIGN_RATIONALE §3). They never count as profile rules, but a
 //! confirmed violation makes the file non-compliant like any other.
 
-use strictpdf_verification::{EvidenceRequest, EvidenceSet, FactKind, InlineFlag};
+use strictpdf_verification::{EvidenceRequest, EvidenceSet, FactKind};
 
 use super::each;
 use crate::{Clause, Rule, RuleId, RuleOutcome};
@@ -47,43 +47,5 @@ impl Rule for PermanentFileIdentifier {
             RuleOutcome::NotApplicable => RuleOutcome::Passed,
             outcome => outcome,
         }
-    }
-}
-
-/// ISO 19005-3 §6.2.8.1: an image's Interpolate is false. The pinned
-/// veraPDF profile tests it for image XObjects (R-6.2.8-3) only; this
-/// checks inline images (`/I` or `/Interpolate`).
-#[derive(Debug)]
-pub(crate) struct InlineImageInterpolate;
-
-impl Rule for InlineImageInterpolate {
-    fn id(&self) -> RuleId {
-        RuleId("ISO-19005-3:2012/6.2.8.1/inline-image-interpolate")
-    }
-
-    fn clause(&self) -> Clause {
-        Clause("6.2.8")
-    }
-
-    fn description(&self) -> &'static str {
-        "Inline images do not set Interpolate to true."
-    }
-
-    fn requires(&self) -> EvidenceRequest {
-        EvidenceRequest::of(FactKind::InlineImages)
-    }
-
-    fn supplementary(&self) -> bool {
-        true
-    }
-
-    fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
-        each(evidence.inline_images.as_ref(), |fact| {
-            match fact.interpolate {
-                InlineFlag::Absent | InlineFlag::Value(false) => None,
-                InlineFlag::Value(true) => Some("inline image sets Interpolate to true".to_owned()),
-                _ => Some("inline image Interpolate is not a boolean".to_owned()),
-            }
-        })
     }
 }

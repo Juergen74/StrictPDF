@@ -179,10 +179,6 @@ fn a_file_passing_every_rule_is_compliant() {
                 "ISO-32000-1:2008/14.4/permanent-file-identifier",
                 RuleOutcomeKind::Passed
             ),
-            (
-                "ISO-19005-3:2012/6.2.8.1/inline-image-interpolate",
-                RuleOutcomeKind::NotApplicable
-            ),
         ]
     );
     // Every one of the 146 rules is implemented and none fails or is
