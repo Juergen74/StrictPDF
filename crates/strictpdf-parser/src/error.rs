@@ -81,6 +81,14 @@ pub enum SyntaxErrorKind {
     // Object streams (§7.5.7).
     InvalidObjectStream,
     InvalidCompressedObject,
+    // Revisions and the physical inventory (§7.5.6).
+    /// A `/Prev` link that does not point to an earlier section.
+    InvalidRevisionLink,
+    /// Bytes between structures that are neither white space nor comments,
+    /// or that no cross-reference entry accounts for.
+    UnownedBytes,
+    /// A structure overlaps another one.
+    OverlappingStructure,
 }
 
 /// A syntax problem at a byte offset. Never a partial result: a parse either
@@ -117,6 +125,20 @@ impl SyntaxError {
             allocation_failure: true,
             ..Self::new(SyntaxErrorKind::ResourceLimit, offset, detail)
         }
+    }
+
+    /// True when the problem is a limit, an unsupported feature or bytes the
+    /// parser cannot account for, rather than proven invalid syntax: the
+    /// file's validity is then unknown, not refuted.
+    pub fn is_inconclusive(&self) -> bool {
+        matches!(
+            self.kind,
+            SyntaxErrorKind::ResourceLimit
+                | SyntaxErrorKind::NestingLimit
+                | SyntaxErrorKind::UnsupportedSyntax
+                | SyntaxErrorKind::ExternalStream
+                | SyntaxErrorKind::UnownedBytes
+        )
     }
 
     /// True when the error came from a failed allocation rather than the input.
