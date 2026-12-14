@@ -24,6 +24,8 @@ pub(crate) mod graphics;
 mod inline;
 pub(crate) mod jpx;
 mod operators;
+pub(crate) mod overprint;
+mod paint;
 mod scan;
 pub(crate) mod sfnt;
 pub(crate) mod spot;
@@ -122,6 +124,7 @@ pub(crate) struct ContentFacts {
     pub fonts: Facts<fonts::FontFact>,
     pub text_shows: Facts<text::TextShowFact>,
     pub page_transparency: Facts<transparency::PageTransparencyFact>,
+    pub cmyk_overprint: Facts<overprint::CmykOverprintFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -177,7 +180,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         None => Completeness::Complete,
     };
     out.intents.append(&mut graphics.intents);
-    let transparency_completeness = match out.transparency_gap.take() {
+    let transparency_completeness = match out.paint_gap.clone() {
         Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
         _ => completeness.clone(),
     };
@@ -185,6 +188,13 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         document,
         &out.transparency,
         &walker.appearances,
+        &walker.type3_glyphs,
+        &transparency_completeness,
+        budget,
+    );
+    let cmyk_overprint = overprint::collect(
+        document,
+        &out.overprint,
         &walker.type3_glyphs,
         &transparency_completeness,
         budget,
@@ -236,6 +246,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
             completeness: fonts_completeness,
         },
         page_transparency,
+        cmyk_overprint,
         text_shows: Facts {
             observations: out.text_shows,
             completeness: match out.text_gap {

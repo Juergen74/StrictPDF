@@ -5,13 +5,14 @@ use strictpdf_document::Document;
 
 use crate::{
     ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
-    ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, ExtGStateFact, FileEndFact,
-    FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
-    InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
-    OptionalContentConfigFact, OutputIntentFact, PageBoxFact, PageTransparencyFact,
-    PermanentIdChange, PermissionsFact, PresentationStepsFact, RenderingIntentFact, SignatureFact,
-    SpotColourFact, StreamDeclarationFact, StreamFramingFact, StructureNameFact, SyntaxNote,
-    TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
+    CmykOverprintFact, ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact,
+    ExtGStateFact, FileEndFact, FileIdFact, FileSpecFact, FontFact, FormFieldFact,
+    HeaderCommentFact, HeaderFact, InlineImageFact, InteractiveFormFact, ObjectCountFact,
+    ObjectFramingFact, OptionalContentConfigFact, OutputIntentFact, PageBoxFact,
+    PageTransparencyFact, PermanentIdChange, PermissionsFact, PresentationStepsFact,
+    RenderingIntentFact, SignatureFact, SpotColourFact, StreamDeclarationFact, StreamFramingFact,
+    StructureNameFact, SyntaxNote, TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact,
+    XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -104,6 +105,9 @@ pub enum FactKind {
     /// Whether each page paints with transparency, and its group colour
     /// space.
     PageTransparency,
+    /// Painted sides whose colour space is ICCBased CMYK, with the
+    /// overprint state.
+    CmykOverprint,
 }
 
 impl FactKind {
@@ -223,6 +227,7 @@ pub struct EvidenceSet {
     pub page_boxes: Option<Facts<PageBoxFact>>,
     pub structure_names: Option<Facts<StructureNameFact>>,
     pub page_transparency: Option<Facts<PageTransparencyFact>>,
+    pub cmyk_overprint: Option<Facts<CmykOverprintFact>>,
 }
 
 /// Collects facts about one file.
@@ -400,6 +405,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::TextShows,
             FactKind::SpotColours,
             FactKind::PageTransparency,
+            FactKind::CmykOverprint,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -419,6 +425,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     fonts: Facts::unknown(reason.clone()),
                     text_shows: Facts::unknown(reason.clone()),
                     page_transparency: Facts::unknown(reason.clone()),
+                    cmyk_overprint: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
@@ -434,6 +441,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.text_shows = request
                 .contains(FactKind::TextShows)
                 .then(|| facts.text_shows.clone());
+            set.cmyk_overprint = request
+                .contains(FactKind::CmykOverprint)
+                .then(|| facts.cmyk_overprint.clone());
             set.page_transparency = request
                 .contains(FactKind::PageTransparency)
                 .then(|| facts.page_transparency.clone());

@@ -559,3 +559,22 @@ rule!(
         }
     }
 );
+
+rule!(
+    /// R-6.2.4.2-2: an ICCBased CMYK space painted with overprinting on
+    /// has overprint mode 0.
+    CmykOverprintMode,
+    "R-6.2.4.2-2",
+    "6.2.4.2",
+    "Overprint mode is 0 where an ICCBased CMYK colour space is painted with overprinting.",
+    EvidenceRequest::of(FactKind::CmykOverprint),
+    |evidence| each(evidence.cmyk_overprint.as_ref(), |f| {
+        (f.overprint && f.mode != 0).then(|| {
+            format!(
+                "ICCBased CMYK {} with overprinting and overprint mode {}",
+                if f.stroke { "stroke" } else { "fill" },
+                f.mode
+            )
+        })
+    })
+);
