@@ -529,3 +529,33 @@ rule!(
         )
     }
 );
+
+rule!(
+    /// R-6.2.10-2: without a PDF/A output intent, a page that paints with
+    /// transparency names a blending colour space in its `/Group`.
+    PageGroupColourSpace,
+    "R-6.2.10-2",
+    "6.2.10",
+    "Without a PDF/A output intent, every page with transparency has a group colour space.",
+    EvidenceRequest::of(FactKind::PageTransparency).with(FactKind::OutputIntents),
+    |evidence| {
+        let pages = evidence.page_transparency.as_ref();
+        match output_colour_space(evidence) {
+            Ok(Some(_)) => each(pages, |_| None),
+            output => {
+                let outcome = each(pages, |page| {
+                    (page.transparency && !page.group_colour_space).then(|| {
+                        format!(
+                            "page {} paints with transparency, has no group colour space and the file no PDF/A output intent",
+                            page.page + 1
+                        )
+                    })
+                });
+                match (output, outcome) {
+                    (Err(reason), RuleOutcome::Failed(_)) => RuleOutcome::Indeterminate(reason),
+                    (_, outcome) => outcome,
+                }
+            }
+        }
+    }
+);

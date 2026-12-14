@@ -8,10 +8,10 @@ use crate::{
     ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, ExtGStateFact, FileEndFact,
     FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
     InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
-    OptionalContentConfigFact, OutputIntentFact, PageBoxFact, PermanentIdChange, PermissionsFact,
-    PresentationStepsFact, RenderingIntentFact, SignatureFact, SpotColourFact,
-    StreamDeclarationFact, StreamFramingFact, StructureNameFact, SyntaxNote, TextShowFact,
-    UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
+    OptionalContentConfigFact, OutputIntentFact, PageBoxFact, PageTransparencyFact,
+    PermanentIdChange, PermissionsFact, PresentationStepsFact, RenderingIntentFact, SignatureFact,
+    SpotColourFact, StreamDeclarationFact, StreamFramingFact, StructureNameFact, SyntaxNote,
+    TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -101,6 +101,9 @@ pub enum FactKind {
     PageBoxes,
     /// The structure type names of the logical structure tree.
     StructureNames,
+    /// Whether each page paints with transparency, and its group colour
+    /// space.
+    PageTransparency,
 }
 
 impl FactKind {
@@ -219,6 +222,7 @@ pub struct EvidenceSet {
     pub signatures: Option<Facts<SignatureFact>>,
     pub page_boxes: Option<Facts<PageBoxFact>>,
     pub structure_names: Option<Facts<StructureNameFact>>,
+    pub page_transparency: Option<Facts<PageTransparencyFact>>,
 }
 
 /// Collects facts about one file.
@@ -395,6 +399,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::Fonts,
             FactKind::TextShows,
             FactKind::SpotColours,
+            FactKind::PageTransparency,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -413,6 +418,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     intents: Facts::unknown(reason.clone()),
                     fonts: Facts::unknown(reason.clone()),
                     text_shows: Facts::unknown(reason.clone()),
+                    page_transparency: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
@@ -428,6 +434,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.text_shows = request
                 .contains(FactKind::TextShows)
                 .then(|| facts.text_shows.clone());
+            set.page_transparency = request
+                .contains(FactKind::PageTransparency)
+                .then(|| facts.page_transparency.clone());
             set.ext_gstates = request
                 .contains(FactKind::ExtGStates)
                 .then(|| facts.ext_gstates.clone());

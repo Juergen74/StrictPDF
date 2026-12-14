@@ -170,7 +170,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.9-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L690) | Form Ref entry is absent | `PDXForm`; content+resources | none | – |
 | [R-6.2.9-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L700) | XObject subtype is not PS | `PDXObject`; content+resources | none | – |
 | [R-6.2.10-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L710) | blend mode is in the profile's standard-mode list | `CosBM`; colour/ICC | none | – |
-| [R-6.2.10-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L724) | page has an output colour space, a group colour space, or no transparency | `PDPage`; colour/ICC | none | – |
+| [R-6.2.10-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L724) | page has an output colour space, a group colour space, or no transparency | `PDPage`; colour/ICC | full | Rewrite (#38): `PageTransparencyFact` per page (content and annotation appearances) with the `/Group` `/CS`; see "Page transparency". |
 | [R-6.2.11.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L736) | font Type is Font | `PDFont`; font program+glyph use | partial | Evaluates discovered page Font resources, not all PDF model objects or actual text use. |
 | [R-6.2.11.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L753) | font subtype is in the profile's seven-subtype list | `PDFont`; font program+glyph use | partial | Supported declarations include Type1/MMType1, TrueType, Type3, Type0, CIDFontType0/2; this evaluator checks the dictionary subtype only. Separate SFNT directory evidence is not a PDF/A rule result. |
 | [R-6.2.11.2-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L772) | font is Type3 or the model has a font name | `PDFont`; font program+glyph use | none | – |
@@ -319,6 +319,32 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### Page transparency in the rewrite (#38)
+
+- `gOutputCS` is the profile variable set from the first `GTS_PDFA1`
+  output intent's `DestOutputProfile` colour space; any such intent
+  passes every page.
+- Transparency follows veraPDF's `OperatorFactory` and
+  `TransparencyBehaviour`: each content stream starts from a fresh
+  transparency state (not inherited into forms, glyphs or patterns);
+  `gs` sets `/SMask` (counts when a dictionary; `/None` clears it),
+  `/BM` (counts unless `/Normal` or `[/Normal]`; `/Compatible` counts),
+  `/CA` (stroking) and `/ca` (non-stroking). Stroke operators check
+  `/CA`, fills, `sh`, `Do` and inline images check `/ca`, text checks by
+  rendering mode (3 and 7 paint nothing).
+- Painted objects count too: a Form XObject with `/Group /S
+  /Transparency` or transparent content; an image with an `/SMask`
+  stream or `/SMaskInData` above 0; the tiling pattern selected with
+  `scn`/`SCN` for the painted side; the glyph procedures of a Type 3
+  font. A loop back to an object being judged counts as opaque.
+- Annotation appearances (`/N`, `/R`, `/D` and their states) count as
+  forms whatever their `/Subtype`. Annotation `/BM` is PDF 2.0 only.
+- Simplification: a Type 3 font counts when any of its glyph procedures
+  is transparent; veraPDF only looks at the glyphs of the shown codes.
+- `containsGroupCS`: the page's `/Group` has a non-null `/CS`.
+- Corpus: 17 files have transparent pages; all have a PDF/A output
+  intent, so none fails.
 
 ### UTF-8 names in the rewrite (#36)
 
