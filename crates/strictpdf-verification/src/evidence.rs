@@ -8,9 +8,10 @@ use crate::{
     ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact, ExtGStateFact, FileEndFact,
     FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
     InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
-    OptionalContentConfigFact, OutputIntentFact, PermanentIdChange, PresentationStepsFact,
-    RenderingIntentFact, SpotColourFact, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
-    TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
+    OptionalContentConfigFact, OutputIntentFact, PermanentIdChange, PermissionsFact,
+    PresentationStepsFact, RenderingIntentFact, SignatureFact, SpotColourFact,
+    StreamDeclarationFact, StreamFramingFact, SyntaxNote, TextShowFact, UndefinedOperatorFact,
+    XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -92,6 +93,10 @@ pub enum FactKind {
     /// Separation and DeviceN colour spaces content puts to use, and the
     /// Separation spaces of DeviceN `/Colorants`.
     SpotColours,
+    /// The Catalog's permissions dictionary.
+    Permissions,
+    /// The signature dictionaries of signature fields.
+    Signatures,
 }
 
 impl FactKind {
@@ -206,6 +211,8 @@ pub struct EvidenceSet {
     pub fonts: Option<Facts<FontFact>>,
     pub text_shows: Option<Facts<TextShowFact>>,
     pub spot_colours: Option<Facts<SpotColourFact>>,
+    pub permissions: Option<Facts<PermissionsFact>>,
+    pub signatures: Option<Facts<SignatureFact>>,
 }
 
 /// Collects facts about one file.
@@ -314,6 +321,21 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.presentation_steps = request
                 .contains(FactKind::PresentationSteps)
                 .then_some(facts.presentation_steps);
+        }
+        if request.contains(FactKind::Permissions) || request.contains(FactKind::Signatures) {
+            let facts = match document {
+                Ok(document) => crate::signatures::collect(document, budget),
+                Err(reason) => crate::signatures::SignatureFacts {
+                    permissions: Facts::unknown(reason.clone()),
+                    signatures: Facts::unknown(reason.clone()),
+                },
+            };
+            set.permissions = request
+                .contains(FactKind::Permissions)
+                .then_some(facts.permissions);
+            set.signatures = request
+                .contains(FactKind::Signatures)
+                .then_some(facts.signatures);
         }
         if [
             FactKind::Annotations,

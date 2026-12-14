@@ -3,8 +3,8 @@
 use crate::Rule;
 use crate::rules::{
     actions, annotations, colour, content, features, file_structure, files, fonts, forms, graphics,
-    metadata, objects, optional_content, streams, supplementary, syntax, xmp_properties,
-    xmp_schemas,
+    metadata, objects, optional_content, signatures, streams, supplementary, syntax,
+    xmp_properties, xmp_schemas,
 };
 
 /// An ordered set of rules and how much of the normative profile they cover.
@@ -39,6 +39,8 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &streams::StreamFilters,
     &objects::ObjectSpacing,
     &content::InlineImageFilters,
+    &signatures::PermissionKeys,
+    &signatures::SignatureReferenceDigests,
     &syntax::IntegerLimit,
     &syntax::RealMaximum,
     &syntax::StringLength,
@@ -102,6 +104,9 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &forms::NoNeedAppearances,
     &forms::NoXfa,
     &forms::NoNeedsRendering,
+    &signatures::ByteRangeCoversFile,
+    &signatures::SigningCertificate,
+    &signatures::SingleSigner,
     &actions::PermittedActions,
     &actions::PermittedNamedActions,
     &actions::NoCatalogAdditionalActions,
