@@ -21,8 +21,8 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 36 |
-| in progress | 4 |
+| rewritten | 37 |
+| in progress | 3 |
 | pending | 30 |
 | dropped | 10 |
 
@@ -54,7 +54,7 @@ those of MIGRATION_PLAN §6.
 | Content-stream tokenizer | `content` | parser | rewritten | #15 | `ContentParser`: operations with spans and inline image headers. Never searches for `EI`: the data end is computed (`inline_data_length`: unfiltered size from W, H, BPC and colour components, AHx/A85 end markers, Flate extent); other inline filters are Unsupported |
 | Linearization dictionary and layout | `linearization`, `linearized_layout` | parser | pending | – | M6; at least detect linearization early (EDGE_CASES §8) |
 | Linearization hint tables | `linearization_hints` | parser | pending | – | M6 |
-| Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | in progress | #13 | #13: indirect-object count of the effective view (`ObjectCountFact`, R-6.1.13-7). Number, string and name limits follow with the syntax census |
+| Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | rewritten | #13, #16 | #13: indirect-object count of the effective view (`ObjectCountFact`, R-6.1.13-7). #16: `SyntaxNote` census of every value in every revision's objects (direct and compressed) and trailers plus every content-stream operand and inline image header: 32-bit integers and Annex C reals compared exactly on the spelling (no floating point), decoded string and name lengths (A005), odd hex strings (R-6.1.6-1), non-UTF-8 names (fact only; R-6.1.8-1 needs the veraPDF name categories) |
 | Filter declaration census | `filter_declaration` | verification | rewritten | #14 | Stream filters: `DeclaredFilters` with chain position and the `Crypt` filter name (default Identity, as 0.8). Inline-image filters: `InlineImageFact` (#15), names kept as written |
 | Encryption detection | `whole_file`, trailer | parser + document | rewritten | #8 | `Document::is_encrypted` from the effective trailer |
 | Hybrid-reference files, PDF 2.0 syntax | not supported | parser | pending | – | 0.8 returned Incomplete |
@@ -115,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (16 of 146 rules after #15), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (22 of 146 rules after #16), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

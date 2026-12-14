@@ -1,0 +1,133 @@
+//! ISO 19005-3 §6.1.6 (string objects) and §6.1.13 (implementation
+//! limits) rules over the syntax census of objects, trailers and
+//! content-stream operands.
+
+use strictpdf_verification::{EvidenceRequest, EvidenceSet, FactKind, SyntaxNote};
+
+use super::each;
+use crate::{Clause, Rule, RuleId, RuleOutcome};
+
+/// Fails on every note `select` describes. The census sees every value,
+/// so a complete census without such a note is a pass.
+fn census(evidence: &EvidenceSet, select: impl Fn(&SyntaxNote) -> Option<String>) -> RuleOutcome {
+    match each(evidence.object_syntax.as_ref(), select) {
+        RuleOutcome::NotApplicable => RuleOutcome::Passed,
+        outcome => outcome,
+    }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+macro_rules! census_rule {
+    ($name:ident, $id:literal, $clause:literal, $description:literal, $select:expr) => {
+        #[derive(Debug)]
+        pub(crate) struct $name;
+
+        impl Rule for $name {
+            fn id(&self) -> RuleId {
+                RuleId($id)
+            }
+
+            fn clause(&self) -> Clause {
+                Clause($clause)
+            }
+
+            fn description(&self) -> &'static str {
+                $description
+            }
+
+            fn requires(&self) -> EvidenceRequest {
+                EvidenceRequest::of(FactKind::ObjectSyntax)
+            }
+
+            fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
+                census(evidence, $select)
+            }
+        }
+    };
+}
+
+census_rule!(
+    EvenHexStrings,
+    "R-6.1.6-1",
+    "6.1.6",
+    "Hexadecimal strings contain an even number of hexadecimal digits.",
+    |note| matches!(note, SyntaxNote::OddHexString)
+        .then(|| "hexadecimal string with an odd number of digits".to_owned())
+);
+
+census_rule!(
+    IntegerLimit,
+    "R-6.1.13-1",
+    "6.1.13",
+    "Integers are within the signed 32-bit range.",
+    |note| match note {
+        SyntaxNote::IntegerBeyond32Bits { spelling } => {
+            Some(format!(
+                "integer {} is outside the 32-bit range",
+                text(spelling)
+            ))
+        }
+        _ => None,
+    }
+);
+
+census_rule!(
+    RealMaximum,
+    "R-6.1.13-2",
+    "6.1.13",
+    "Real numbers do not exceed 3.403 × 10^38 in magnitude.",
+    |note| match note {
+        SyntaxNote::RealTooLarge { spelling } => {
+            Some(format!(
+                "real {} exceeds 3.403e38 in magnitude",
+                text(spelling)
+            ))
+        }
+        _ => None,
+    }
+);
+
+census_rule!(
+    StringLength,
+    "R-6.1.13-3",
+    "6.1.13",
+    "Strings are at most 32767 bytes long.",
+    |note| match note {
+        SyntaxNote::LongString { length } => {
+            Some(format!("string of {length} bytes (at most 32767 allowed)"))
+        }
+        _ => None,
+    }
+);
+
+census_rule!(
+    NameLength,
+    "R-6.1.13-4",
+    "6.1.13",
+    "Names are at most 127 bytes long.",
+    |note| match note {
+        SyntaxNote::LongName { length } => {
+            Some(format!("name of {length} bytes (at most 127 allowed)"))
+        }
+        _ => None,
+    }
+);
+
+census_rule!(
+    RealMinimum,
+    "R-6.1.13-5",
+    "6.1.13",
+    "Non-zero real numbers are at least 1.175 × 10^-38 in magnitude.",
+    |note| match note {
+        SyntaxNote::RealTooSmall { spelling } => {
+            Some(format!(
+                "non-zero real {} is below 1.175e-38 in magnitude",
+                text(spelling)
+            ))
+        }
+        _ => None,
+    }
+);
