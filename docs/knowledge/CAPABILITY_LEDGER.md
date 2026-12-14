@@ -93,7 +93,7 @@ those of MIGRATION_PLAN §6.
 | Rendering intents | `rendering_intent` | verification | pending | – | |
 | Functions type 0/2/3/4 | `function`, `function_type2*`, `function_type3*` | verification | pending | – | |
 | ExtGState, TR/TR2, halftones | `extgstate`, `extgstate_tr`, `halftone_transfer_function` | verification | in progress | #21 | `ExtGStateFact` for every ExtGState in any reached resource dictionary (not only those `gs` invokes): TR, TR2, HTP, BM (name or first name of an array); `RenderingIntentFact` from `ri`, ExtGState `/RI`, image `/Intent` and inline-image `/Intent`. Halftones (R-6.2.5-4..6) follow |
-| Font dictionaries | `font` | verification | pending | – | |
+| Font dictionaries | `font` | verification | in progress | #25 | `content::fonts`: `FontFact` for every font of a reachable resource dictionary (used or not, A011) and each Type 0 font's first descendant: Type, Subtype, BaseFont, FirstChar/LastChar, Widths length, Encoding (name, dictionary, CMap stream), descriptor Flags and the first embedded program stream with its Subtype. Font programs, CMap files and glyphs follow |
 | SFNT (TrueType) program checks | `sfnt`, `sfnt_cache` | verification | pending | – | `sfnt` is a clean leaf (4.8k lines); candidate for near-verbatim port |
 | CMap parsing and CID limits | `pdf_cmap`, `cid_limit` | verification | pending | – | |
 | Type 3 `.notdef` | `type3_notdef` | verification | pending | – | |
@@ -115,9 +115,9 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (101 of 146 rules after #24), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (110 of 146 rules after #25), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
-| Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
+| Font rule evaluators | `native_font_validation` | pdfa | in progress | #25 | `rules::fonts`: R-6.2.11.2-1..7, R-6.2.11.3.3-1, R-6.2.11.6-3 |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |
 | Compliance status aggregation | `src/validator.rs::status` | pdfa / facade | ported | #9 | `strictpdf_pdfa::status`, with the 0.8 test |
 | Report types | `src/report.rs` | facade | rewritten | #9 | Typed `Location` (with decoded span), per-rule `RuleSummary`, `Coverage` |
