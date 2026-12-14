@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use strictpdf_core::{IncompleteReason, ObjRef, Provenance, WorkBudget};
-use strictpdf_document::{Deref, Document, Field, ResolvedObject, ValueRef};
+use strictpdf_document::{Decoded, Deref, Document, Field, ResolvedObject, ValueRef};
 use strictpdf_parser::{Dictionary, Value, ValueKind};
 
 use super::discovery::FoundResource;
@@ -83,9 +83,77 @@ pub enum FontEncoding {
         cmap_name: NameEntry,
         /// The CMap's `/CIDSystemInfo`.
         cid_system_info: Option<CidSystemInfo>,
+        /// The stream dictionary's `/WMode`, when a number.
+        dict_wmode: Option<i64>,
+        /// The stream dictionary's `/UseCMap`.
+        use_cmap: ReferencedCMap,
+        /// What the CMap program says.
+        program: CMapProgram,
     },
     /// Any other value.
     Malformed,
+}
+
+/// A CMap named by `/UseCMap` (§9.7.5.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ReferencedCMap {
+    /// Absent or null.
+    Absent,
+    Name(Vec<u8>),
+    /// An embedded CMap stream, with its `/CMapName`.
+    Stream {
+        object: ObjRef,
+        cmap_name: NameEntry,
+    },
+    Malformed,
+}
+
+/// An embedded CMap's program (PostScript, Adobe TN 5014), as far as
+/// PDF/A reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CMapProgram {
+    Read {
+        /// The value of the last `/WMode <integer> def`.
+        wmode: Option<i64>,
+        /// The name operands of `usecmap`, in order.
+        usecmap: Vec<Vec<u8>>,
+    },
+    /// The stream data could not be decoded.
+    Invalid,
+    /// The data was not read (an unsupported filter, a gap); the font
+    /// facts are incomplete.
+    Unread,
+}
+
+/// Reads `/WMode n def` and `/Name usecmap` from a CMap program. Tokens
+/// the PDF lexer cannot read end the scan.
+pub(crate) fn read_cmap_program(data: &[u8]) -> CMapProgram {
+    use strictpdf_parser::lexer::{Lexer, LexerLimits, TokenKind};
+    let mut lexer = Lexer::new(data, LexerLimits::default());
+    let mut wmode = None;
+    let mut usecmap = Vec::new();
+    let mut last: [Option<TokenKind>; 2] = [None, None];
+    while let Ok(Some(token)) = lexer.next() {
+        match &token.kind {
+            TokenKind::Keyword(k) if k == b"def" => {
+                if let [Some(TokenKind::Name(name)), Some(TokenKind::Integer(n))] = &last
+                    && name == b"WMode"
+                {
+                    wmode = std::str::from_utf8(n).ok().and_then(|n| n.parse().ok());
+                }
+            }
+            TokenKind::Keyword(k) if k == b"usecmap" => {
+                if let Some(TokenKind::Name(name)) = &last[1] {
+                    usecmap.push(name.clone());
+                }
+            }
+            _ => {}
+        }
+        last = [last[1].take(), Some(token.kind)];
+    }
+    CMapProgram::Read { wmode, usecmap }
 }
 
 /// One font dictionary.
@@ -384,17 +452,17 @@ impl FontsOutput {
         let Some(value) = self.field(document, font, b"Encoding", at, budget)? else {
             return Ok(FontEncoding::Absent);
         };
-        let stream = value
-            .object()
-            .filter(|o| o.stream.is_some())
-            .map(|o| o.origin.id);
+        let stream = value.object().filter(|o| o.stream.is_some()).cloned();
         let value = value.value().clone();
         Ok(match (&value.kind, stream) {
             (ValueKind::Name(name), _) => FontEncoding::Name(name.clone()),
             (ValueKind::Dictionary(dictionary), Some(object)) => FontEncoding::Stream {
-                object,
+                object: object.origin.id,
                 cmap_name: self.name(document, dictionary, b"CMapName", at, budget)?,
                 cid_system_info: self.system_info(document, dictionary, true, at, budget)?,
+                dict_wmode: self.number(document, dictionary, b"WMode", at, budget)?,
+                use_cmap: self.use_cmap(document, dictionary, at, budget)?,
+                program: self.program(document, &object, budget)?,
             },
             (ValueKind::Dictionary(dictionary), None) => FontEncoding::Dictionary {
                 base_encoding: self.name(document, dictionary, b"BaseEncoding", at, budget)?,
@@ -404,6 +472,62 @@ impl FontsOutput {
                 ),
             },
             _ => FontEncoding::Malformed,
+        })
+    }
+
+    fn use_cmap(
+        &mut self,
+        document: &Document<'_>,
+        cmap: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<ReferencedCMap, IncompleteReason> {
+        let Some(value) = self.field(document, cmap, b"UseCMap", at, budget)? else {
+            return Ok(ReferencedCMap::Absent);
+        };
+        let stream = value
+            .object()
+            .filter(|o| o.stream.is_some())
+            .map(|o| o.origin.id);
+        let value = value.value().clone();
+        Ok(match (&value.kind, stream) {
+            (ValueKind::Name(name), _) => ReferencedCMap::Name(name.clone()),
+            (ValueKind::Dictionary(d), Some(object)) => ReferencedCMap::Stream {
+                object,
+                cmap_name: self.name(document, d, b"CMapName", at, budget)?,
+            },
+            _ => ReferencedCMap::Malformed,
+        })
+    }
+
+    fn program(
+        &mut self,
+        document: &Document<'_>,
+        object: &Arc<ResolvedObject>,
+        budget: &mut WorkBudget,
+    ) -> Result<CMapProgram, IncompleteReason> {
+        let Some(access) = document.stream(object, budget) else {
+            return Ok(CMapProgram::Invalid);
+        };
+        Ok(match document.decode(&access, budget) {
+            Decoded::Data(data) => read_cmap_program(&data.bytes),
+            Decoded::Invalid { .. } => CMapProgram::Invalid,
+            Decoded::Unsupported { .. } => {
+                self.note(IncompleteReason::Unsupported {
+                    feature: "a filter of an embedded CMap",
+                })?;
+                CMapProgram::Unread
+            }
+            Decoded::Incomplete(reason) => {
+                self.note(reason)?;
+                CMapProgram::Unread
+            }
+            _ => {
+                self.note(IncompleteReason::Unsupported {
+                    feature: "unknown decoding outcome",
+                })?;
+                CMapProgram::Unread
+            }
         })
     }
 
