@@ -1,0 +1,15 @@
+[package]
+name = "strictpdf-parser"
+description = "Conservative PDF syntax and physical file-structure parser for StrictPDF."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+strictpdf-core.workspace = true
+strictpdf-filters.workspace = true
+
+[lints]
+workspace = true

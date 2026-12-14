@@ -1,0 +1,38 @@
+# cargo-deny configuration. Run: cargo deny check
+# Layering is also asserted by tools/layer-check (see docs/ARCHITECTURE.md section 6).
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "BSD-3-Clause"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    # The external PdfCraft parser must never re-enter the graph.
+    { name = "pdfcraft-cos", reason = "StrictPDF owns its parser" },
+    { name = "pdfcraft-content", reason = "StrictPDF owns its parser" },
+    { name = "pdfcraft-model", reason = "StrictPDF owns its parser" },
+    { name = "pdfcraft-preflight", reason = "StrictPDF owns its rule engine" },
+    { name = "pdfcraft-filters", reason = "use strictpdf-filters" },
+    { name = "pdfcraft-crypt", reason = "StrictPDF owns its parser" },
+
+    # One-way layering: each inner crate may only be used by the layers above it.
+    { name = "strictpdf-pdfa", wrappers = ["strictpdf"] },
+    { name = "strictpdf-verification", wrappers = ["strictpdf-pdfa", "strictpdf"] },
+    { name = "strictpdf-document", wrappers = ["strictpdf-verification", "strictpdf-pdfa", "strictpdf"] },
+    { name = "strictpdf-parser", wrappers = ["strictpdf-document", "strictpdf-verification", "strictpdf-pdfa", "strictpdf"] },
+    { name = "strictpdf-filters", wrappers = ["strictpdf-parser", "strictpdf-document", "strictpdf-verification", "strictpdf-pdfa", "strictpdf"] },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

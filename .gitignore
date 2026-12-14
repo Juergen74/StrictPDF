@@ -1,0 +1,6 @@
+/target/
+.DS_Store
+*.code-workspace
+# Licensed standards texts and large corpora stay local
+/docs/references/
+/test-data/
