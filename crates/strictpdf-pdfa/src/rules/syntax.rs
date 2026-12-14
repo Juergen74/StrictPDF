@@ -131,3 +131,27 @@ census_rule!(
         _ => None,
     }
 );
+
+rule!(
+    /// R-6.1.13-11: page boundaries are 3 to 14 400 units in each
+    /// direction.
+    PageBoundarySize,
+    "R-6.1.13-11",
+    "6.1.13",
+    "Every page boundary is at least 3 and at most 14 400 units wide and high.",
+    EvidenceRequest::of(FactKind::PageBoxes),
+    |evidence| super::each(evidence.page_boxes.as_ref(), |b| {
+        let name = text(b.kind.key());
+        let Some(corners) = &b.corners else {
+            return Some(format!("page {} {name} is not four numbers", b.page + 1));
+        };
+        let n: Vec<f64> = corners
+            .iter()
+            .map(|c| c.parse().unwrap_or(f64::NAN))
+            .collect();
+        let (width, height) = ((n[2] - n[0]).abs(), (n[3] - n[1]).abs());
+        let fits = |d: f64| (3.0..=14_400.0).contains(&d);
+        (!(fits(width) && fits(height)))
+            .then(|| format!("page {} {name} is {width} by {height} units", b.page + 1))
+    })
+);

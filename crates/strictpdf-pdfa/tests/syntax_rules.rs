@@ -4,7 +4,7 @@
 
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
-use strictpdf_verification::{EvidenceSet, Facts, Observation, SyntaxNote};
+use strictpdf_verification::{EvidenceSet, Facts, Observation, PageBox, PageBoxFact, SyntaxNote};
 
 fn rule(id: &str) -> &'static dyn Rule {
     *Profile::pdfa3b()
@@ -90,5 +90,43 @@ fn each_rule_fails_on_its_own_note_only() {
             eval(id, vec![utf8], Completeness::Complete),
             RuleOutcome::Passed
         );
+    }
+}
+
+#[test]
+fn page_boundary_rule() {
+    let r = rule("R-6.1.13-11");
+    let eval = |boxes: Vec<Option<[&str; 4]>>| {
+        let mut set = EvidenceSet::default();
+        set.page_boxes = Some(Facts {
+            observations: boxes
+                .into_iter()
+                .map(|corners| Observation {
+                    fact: PageBoxFact {
+                        page: 0,
+                        kind: PageBox::Media,
+                        corners: corners.map(|c| c.map(str::to_owned)),
+                    },
+                    provenance: Provenance::at(ByteSpan { start: 0, end: 1 }),
+                })
+                .collect(),
+            completeness: Completeness::Complete,
+        });
+        r.evaluate(&set)
+    };
+    assert_eq!(eval(vec![]), RuleOutcome::NotApplicable);
+    assert_eq!(
+        eval(vec![
+            Some(["0", "0", "3", "14400"]),
+            Some(["10", "10", "7", "-1"])
+        ]),
+        RuleOutcome::Passed
+    );
+    for bad in [
+        Some(["0", "0", "2.9", "100"]),
+        Some(["0", "0", "100", "14400.5"]),
+        None,
+    ] {
+        assert!(matches!(eval(vec![bad]), RuleOutcome::Failed(_)), "{bad:?}");
     }
 }
