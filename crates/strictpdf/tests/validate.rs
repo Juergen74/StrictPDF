@@ -1,0 +1,89 @@
+//! End to end: bytes in, report out, through every layer.
+
+// Helpers outside #[test] functions are test code too.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use strictpdf::{Limits, RuleOutcomeKind, ValidationStatus, Validator, validate_pdfa3b};
+use test_pdf::simple;
+
+fn outcomes(report: &strictpdf::ValidationReport) -> Vec<(&str, RuleOutcomeKind)> {
+    report
+        .rules
+        .iter()
+        .map(|r| (r.rule_id.as_str(), r.outcome))
+        .collect()
+}
+
+#[test]
+fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
+    let pdf = simple(
+        "/Metadata 3 0 R",
+        &["stream:<x:xmpmeta/>"],
+        "/ID [<01> <02>]",
+    );
+    let report = validate_pdfa3b(&pdf.bytes);
+    assert_eq!(
+        outcomes(&report),
+        [
+            ("R-6.1.2-1", RuleOutcomeKind::Passed),
+            ("R-6.1.3-1", RuleOutcomeKind::Passed),
+            ("R-6.6.2.1-1", RuleOutcomeKind::Passed),
+        ]
+    );
+    // Three of 146 rules are implemented: compliance cannot be claimed.
+    assert_eq!(report.status, ValidationStatus::Indeterminate);
+    assert!(report.findings.is_empty());
+    assert_eq!(report.coverage.implemented, 3);
+    assert_eq!(report.coverage.total_rules, 146);
+    assert_eq!(report.coverage.passed, 3);
+}
+
+#[test]
+fn confirmed_violations_make_the_file_non_compliant_with_locations() {
+    let pdf = simple("", &[], "");
+    let report = validate_pdfa3b(&pdf.bytes);
+    assert_eq!(report.status, ValidationStatus::NonCompliant);
+    let ids: Vec<_> = report.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(ids, ["R-6.1.3-1", "R-6.6.2.1-1"]);
+    let metadata = &report.findings[1];
+    assert_eq!(metadata.clause.as_deref(), Some("6.6.2.1"));
+    let location = metadata.location.unwrap();
+    assert_eq!(location.object, Some(strictpdf::ObjRef::new(1, 0)));
+    assert!(pdf.bytes[location.span.unwrap().start..].starts_with(b"1 0 obj"));
+}
+
+#[test]
+fn an_unparsable_body_keeps_the_header_verdict_and_nothing_else() {
+    let mut pdf = simple("/Metadata 3 0 R", &["stream:x"], "/ID [<01> <02>]");
+    pdf.bytes[..8].copy_from_slice(b"%PDF-2.0");
+    pdf.raw(b"trailing junk");
+    let report = validate_pdfa3b(&pdf.bytes);
+    assert_eq!(
+        outcomes(&report),
+        [
+            ("R-6.1.2-1", RuleOutcomeKind::Failed),
+            ("R-6.1.3-1", RuleOutcomeKind::Indeterminate),
+            ("R-6.6.2.1-1", RuleOutcomeKind::Indeterminate),
+        ]
+    );
+    assert_eq!(report.status, ValidationStatus::NonCompliant);
+    assert!(report.rules[1].reason.is_some());
+}
+
+#[test]
+fn exhausted_budget_is_indeterminate_never_a_pass() {
+    let pdf = simple("/Metadata 3 0 R", &["stream:x"], "/ID [<01> <02>]");
+    let report = Validator::pdfa3b()
+        .with_limits(Limits::default().with_work(2))
+        .validate(&pdf.bytes);
+    assert_eq!(report.rules[2].outcome, RuleOutcomeKind::Indeterminate);
+    assert_eq!(report.status, ValidationStatus::Indeterminate);
+}
+
+#[test]
+fn garbage_and_empty_input_do_not_panic() {
+    for input in [&b""[..], b"%", b"%PDF-1.7", b"%PDF-1.7\n", &[0xff; 64]] {
+        let report = validate_pdfa3b(input);
+        assert!(!report.is_compliant());
+    }
+}

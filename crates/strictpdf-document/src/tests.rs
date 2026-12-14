@@ -7,11 +7,11 @@ use strictpdf_core::{
 };
 use strictpdf_parser::{Inventory, StructureLimits, ValueKind, build_inventory};
 
-use crate::test_pdf::{E, Pdf, zero};
 use crate::{
     CatalogError, CatalogType, Deref, Document, Field, FreeListProblem, Location, NullCause,
     OpenError, OpenOptions, Resolution, RevisionPolicy,
 };
+use test_pdf::{E, Pdf, zero};
 
 fn inventory(pdf: &Pdf) -> Inventory {
     build_inventory(&pdf.bytes, StructureLimits::default()).unwrap()

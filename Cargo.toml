@@ -8,7 +8,9 @@ members = [
     "crates/strictpdf-verification",
     "crates/strictpdf-pdfa",
     "crates/strictpdf",
+    "tools/corpus-diff",
     "tools/layer-check",
+    "tools/test-pdf",
 ]
 
 [workspace.package]
@@ -25,6 +27,7 @@ strictpdf-parser = { path = "crates/strictpdf-parser" }
 strictpdf-document = { path = "crates/strictpdf-document" }
 strictpdf-verification = { path = "crates/strictpdf-verification" }
 strictpdf-pdfa = { path = "crates/strictpdf-pdfa" }
+test-pdf = { path = "tools/test-pdf" }
 
 # External dependencies. Keep this list short; each entry is reviewed.
 flate2 = "1"

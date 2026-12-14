@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 strictpdf-core.workspace = true
-strictpdf-document.workspace = true
 strictpdf-verification.workspace = true
 
 [lints]
