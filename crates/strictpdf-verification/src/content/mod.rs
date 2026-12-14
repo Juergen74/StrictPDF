@@ -17,6 +17,7 @@
 
 pub(crate) mod colour;
 mod discovery;
+pub(crate) mod fonts;
 pub(crate) mod graphics;
 mod inline;
 mod operators;
@@ -109,6 +110,7 @@ pub(crate) struct ContentFacts {
     pub xobjects: Facts<graphics::XObjectFact>,
     pub ext_gstates: Facts<graphics::ExtGStateFact>,
     pub intents: Facts<graphics::RenderingIntentFact>,
+    pub fonts: Facts<fonts::FontFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -151,6 +153,14 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
     if let Err(reason) = graphics.collect(document, &walker.found, budget) {
         walk_gap.get_or_insert(reason);
     }
+    let mut fonts = fonts::FontsOutput::default();
+    if let Err(reason) = fonts.collect(document, &walker.found, budget) {
+        walk_gap.get_or_insert(reason);
+    }
+    let fonts_completeness = match walk_gap.clone().or(fonts.gap.take()) {
+        Some(reason) => Completeness::Incomplete(reason),
+        None => Completeness::Complete,
+    };
     let graphics_completeness = match walk_gap.or(graphics.gap.take()) {
         Some(reason) => Completeness::Incomplete(reason),
         None => Completeness::Complete,
@@ -192,6 +202,10 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         intents: Facts {
             observations: out.intents,
             completeness: graphics_completeness,
+        },
+        fonts: Facts {
+            observations: fonts.fonts,
+            completeness: fonts_completeness,
         },
     }
 }
