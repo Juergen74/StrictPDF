@@ -17,9 +17,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the layers.
 ## 2. strictpdf-core
 
 ```rust
-pub struct ObjRef { pub num: u32, pub gen: u16 }
+pub struct ObjRef { pub num: u32, pub generation: u16 }
 pub struct RevisionId(pub u32);                 // 0 = original, n = nth update
-pub struct ByteSpan { pub start: u64, pub end: u64 }
+pub struct ByteSpan { pub start: usize, pub end: usize }  // in-memory input
 
 pub struct Provenance {
     pub span: Option<ByteSpan>,                 // in the file
@@ -39,10 +39,11 @@ pub enum IncompleteReason {
     Unresolvable { reference: ObjRef },
 }
 
-pub struct WorkBudget { /* operations, decoded bytes, retained bytes, depth */ }
+pub struct WorkBudget { /* monotonic work + decoded bytes, plus a RetainedBudget */ }
 impl WorkBudget {
     pub fn new(limits: Limits) -> Self;
     pub fn charge(&mut self, kind: BudgetKind, amount: u64) -> Result<(), Exhausted>;
+    pub fn retain(&self, bytes: usize) -> Result<RetainedCharge, Exhausted>; // released on drop
 }
 ```
 
@@ -52,12 +53,14 @@ impl WorkBudget {
 pub enum Filter { Flate, AsciiHex, Ascii85, Lzw, RunLength /* … */ }
 pub struct DecodeParams { pub predictor: Predictor, /* EarlyChange, … */ }
 
-pub fn decode(
-    filter: Filter,
-    params: &DecodeParams,
-    input: &[u8],
-    budget: &mut WorkBudget,
-) -> Result<Vec<u8>, DecodeError>;
+// Implemented (M1, PR 1):
+pub mod flate {
+    pub fn decode(encoded: &[u8], predictor: Predictor, limit: usize) -> Result<Vec<u8>, DecodeError>;
+    pub fn estimated_work_bytes(encoded_len: usize, predictor: Predictor, limit: usize)
+        -> Result<usize, DecodeError>;   // charge this before decoding
+}
+pub fn reverse_predictor(data: Vec<u8>, predictor: Predictor, limit: usize)
+    -> Result<Vec<u8>, DecodeError>;
 ```
 
 `DecodeError` distinguishes corrupt data, unsupported parameters and budget
