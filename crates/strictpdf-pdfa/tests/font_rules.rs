@@ -495,6 +495,8 @@ fn subset_type1_charsets_list_the_program_glyphs() {
     let glyphs = |list: &[&str]| {
         FontProgram::Type1(Type1Facts {
             glyphs: names(list),
+            widths: std::collections::BTreeMap::new(),
+            encoding: std::collections::BTreeMap::new(),
         })
     };
     let program = &[".notdef", "A", "B"][..];
@@ -529,6 +531,8 @@ fn subset_type1_charsets_list_the_program_glyphs() {
             FontProgram::Cff(CffFacts {
                 glyphs: 3,
                 charset: CffCharset::Names(names(program)),
+                encoding: None,
+                widths: None,
             }),
             true,
         ),
@@ -555,6 +559,8 @@ fn subset_cidfont_cidsets_list_the_program_cids() {
         FontProgram::Cff(CffFacts {
             glyphs: 3,
             charset: CffCharset::Cids(pairs.to_vec()),
+            encoding: None,
+            widths: None,
         })
     };
     // CIDs 0, 1 and 5: bits 1 and 5 (0x44); bit 0 does not matter.
