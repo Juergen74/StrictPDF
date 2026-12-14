@@ -4,7 +4,10 @@
 
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
-use strictpdf_verification::{EvidenceSet, Facts, Observation, PageBox, PageBoxFact, SyntaxNote};
+use strictpdf_verification::{
+    ContentContext, EvidenceSet, Facts, Observation, PageBox, PageBoxFact, SpotColourFact,
+    SpotSpace, StructureNameFact, StructureNameRole, SyntaxNote,
+};
 
 fn rule(id: &str) -> &'static dyn Rule {
     *Profile::pdfa3b()
@@ -128,5 +131,72 @@ fn page_boundary_rule() {
         None,
     ] {
         assert!(matches!(eval(vec![bad]), RuleOutcome::Failed(_)), "{bad:?}");
+    }
+}
+
+#[test]
+fn unicode_names_are_checked_across_fonts_colorants_and_structure() {
+    let r = rule("R-6.1.8-1");
+    let at = || Provenance::at(ByteSpan { start: 0, end: 1 });
+    let eval = |spots: Vec<SpotSpace>, structure: Vec<&[u8]>, completeness: Completeness| {
+        let mut set = EvidenceSet::default();
+        set.fonts = Some(Facts {
+            observations: vec![],
+            completeness: Completeness::Complete,
+        });
+        set.spot_colours = Some(Facts {
+            observations: spots
+                .into_iter()
+                .map(|space| Observation {
+                    fact: SpotColourFact {
+                        space,
+                        context: ContentContext::Page { index: 0 },
+                    },
+                    provenance: at(),
+                })
+                .collect(),
+            completeness: Completeness::Complete,
+        });
+        set.structure_names = Some(Facts {
+            observations: structure
+                .into_iter()
+                .map(|name| Observation {
+                    fact: StructureNameFact {
+                        role: StructureNameRole::ElementType,
+                        name: name.to_vec(),
+                    },
+                    provenance: at(),
+                })
+                .collect(),
+            completeness,
+        });
+        r.evaluate(&set)
+    };
+    let separation = |name: &[u8]| SpotSpace::Separation {
+        name: name.to_vec(),
+        alternate: None,
+        tint_transform: None,
+    };
+    assert_eq!(
+        eval(vec![], vec![], Completeness::Complete),
+        RuleOutcome::NotApplicable
+    );
+    assert_eq!(
+        eval(
+            vec![separation("Grün".as_bytes())],
+            vec![b"P"],
+            Completeness::Complete
+        ),
+        RuleOutcome::Passed
+    );
+    let gap = Completeness::Incomplete(IncompleteReason::Unsupported { feature: "test" });
+    assert!(matches!(
+        eval(vec![], vec![b"P"], gap.clone()),
+        RuleOutcome::Indeterminate(_)
+    ));
+    // A violation in one family stands even when another is incomplete.
+    match eval(vec![separation(b"Gr\xFCn")], vec![b"Sect\xC3"], gap) {
+        RuleOutcome::Failed(violations) => assert_eq!(violations.len(), 2),
+        other => panic!("expected Failed, got {other:?}"),
     }
 }

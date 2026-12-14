@@ -1,10 +1,12 @@
-//! ISO 19005-3 §6.1.6 (string objects) and §6.1.13 (implementation
-//! limits) rules over the syntax census of objects, trailers and
+//! ISO 19005-3 §6.1.6 (string objects), §6.1.8 (name objects) and
+//! §6.1.13 (implementation limits) rules over the syntax census of objects, trailers and
 //! content-stream operands.
 
-use strictpdf_verification::{EvidenceRequest, EvidenceSet, FactKind, SyntaxNote};
+use strictpdf_verification::{
+    EvidenceRequest, EvidenceSet, FactKind, NameEntry, SpotSpace, StructureNameRole, SyntaxNote,
+};
 
-use super::each;
+use super::{all_of, each};
 use crate::{Clause, Rule, RuleId, RuleOutcome};
 
 /// Fails on every note `select` describes. The census sees every value,
@@ -154,4 +156,49 @@ rule!(
         (!(fits(width) && fits(height)))
             .then(|| format!("page {} {name} is {width} by {height} units", b.page + 1))
     })
+);
+
+/// The decoded bytes of `name` when they are not UTF-8.
+fn not_utf8(name: &[u8], what: &str) -> Option<String> {
+    std::str::from_utf8(name)
+        .is_err()
+        .then(|| format!("{what} /{} is not UTF-8", text(name)))
+}
+
+rule!(
+    /// R-6.1.8-1: the names veraPDF reads as text (`CosUnicodeName`) are
+    /// UTF-8: font `/BaseFont`, Separation and DeviceN colorant names, and
+    /// structure types (element `/S`, `/RoleMap` keys and values).
+    ///
+    /// veraPDF checks `/BaseFont` after a UTF-8 decode and a Latin-1
+    /// re-encode, which passes broken bytes and fails accented letters;
+    /// this rule checks the bytes as written, as ISO 32000-1 §7.3.5 asks.
+    UnicodeNames,
+    "R-6.1.8-1",
+    "6.1.8",
+    "Font names, colorant names and structure types are valid UTF-8 once decoded.",
+    EvidenceRequest::of(FactKind::Fonts)
+        .with(FactKind::SpotColours)
+        .with(FactKind::StructureNames),
+    |evidence| all_of([
+        each(evidence.fonts.as_ref(), |font| match &font.base_font {
+            NameEntry::Name(name) => not_utf8(name, "font name"),
+            _ => None,
+        }),
+        each(evidence.spot_colours.as_ref(), |spot| match &spot.space {
+            SpotSpace::Separation { name, .. } => not_utf8(name, "Separation colorant"),
+            SpotSpace::DeviceN { colorants, .. } => colorants
+                .iter()
+                .find_map(|c| not_utf8(c, "DeviceN colorant")),
+            _ => None,
+        }),
+        each(evidence.structure_names.as_ref(), |entry| {
+            let what = match entry.role {
+                StructureNameRole::ElementType => "structure type",
+                StructureNameRole::RoleMapKey => "role map key",
+                _ => "role map value",
+            };
+            not_utf8(&entry.name, what)
+        }),
+    ])
 );

@@ -12,11 +12,13 @@ mod content;
 mod evidence;
 mod files;
 mod interactive;
+mod lookup;
 mod metadata;
 mod optional_content;
 mod pages;
 mod physical;
 mod signatures;
+mod structure;
 mod syntax;
 mod xmp;
 
@@ -64,5 +66,6 @@ pub use physical::streams::{
 };
 pub use physical::xref::XrefKeywordFact;
 pub use signatures::{ExpectedByteRange, PermissionsFact, PkcsData, SignatureFact};
+pub use structure::{StructureNameFact, StructureNameRole};
 pub use syntax::SyntaxNote;
 pub use xmp::{XmpArrayKind, XmpNode, XmpPacket, XmpPacketFact, XmpReading, XmpValue};
