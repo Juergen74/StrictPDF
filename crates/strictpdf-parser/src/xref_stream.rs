@@ -377,6 +377,12 @@ fn parse(
             let (second, third) = (read_field(second), read_field(third));
             let (generation, kind) = match entry_type {
                 0 => {
+                    // A zero-width third field leaves the generation out
+                    // (§7.5.8.2); object 0 then takes its usual 65535.
+                    let third = match (widths[2], number) {
+                        (0, 0) => u64::from(u16::MAX),
+                        _ => third,
+                    };
                     if second >= u64::from(size)
                         || third > u64::from(u16::MAX)
                         || (number == 0 && third != u64::from(u16::MAX))
@@ -445,11 +451,13 @@ fn parse(
         }
     }
 
-    // A companion stream is often listed by the classic table instead of
-    // itself, so for it only a present self entry is checked.
+    // ISO 32000-1 §7.5.8 does not require an xref stream to list itself
+    // (a companion stream is often listed by the classic table instead),
+    // so only a present self entry is checked. `startxref` already locates
+    // the stream.
     let own = entries.iter().find(|entry| entry.object == object.id.num);
     let own_ok = match own {
-        None => companion,
+        None => true,
         Some(entry) => {
             entry.generation == object.id.generation && entry.kind == EntryKind::InUse { offset }
         }
