@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 25 |
+| rewritten | 28 |
 | in progress | 2 |
-| pending | 41 |
+| pending | 38 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -65,8 +65,8 @@ those of MIGRATION_PLAN §6.
 |---|---|---|---|---|---|
 | Effective xref per revision | `effective_xref` | document | rewritten | #8 | `Document::entry`/`entries` over `Inventory::entry_as_of`; free-list check reports problems as data instead of failing the snapshot |
 | Effective trailer with carry-forward and ID rules | `effective_trailer` | document | in progress | #8 | #8: Size, Root, Info, ID, Encrypt carried forward with source revision. The ID equality check becomes a verification fact (M2 slice), never a gate |
-| Effective PDF version (header vs catalog) | `effective_version` | document | pending | – | |
-| Extensions dictionary | `extensions` | document | pending | – | |
+| Effective PDF version (header vs catalog) | `effective_version` | document | rewritten | #12 | `Document::version`: header and `/Version` as facts, `effective()` takes the later one. Indirect `/Version` is followed (0.8: unsupported); any `n.m` name is read, judging which versions are allowed is left to verification/pdfa |
+| Extensions dictionary | `extensions` | document | rewritten | #12 | `Document::extensions`: declarations (Type, BaseVersion, ExtensionLevel, other keys) and structural problems as data; PDF 2.0 arrays per prefix read; indirect fields followed. BaseVersion-vs-header comparison moves to verification |
 | Reference resolver (direct and compressed) | `resolver` | document | rewritten | #8 | Explicit `Resolution` outcomes; compressed members in any revision (0.8: revision 0 only); decoded object streams cached against the retained budget; `null`/free/missing/stale references decided once as `Deref::Null` with cause |
 | Document session / analysis context | `document_context`, `OwnedAnalysis` | document | rewritten | #8 | Thin `Document<'a>` borrowing input and inventory; lifetimes replace 0.8's runtime identity tokens |
 | Revision selection and validation environment | `revision_validation_environment` | document | rewritten | #8 | `RevisionPolicy::{Latest, Exact}` |
@@ -74,7 +74,7 @@ those of MIGRATION_PLAN §6.
 | Page tree | `page_tree` | document | rewritten | #11 | Iterative, bounded walk; problems (Count, Parent, Kids, types, revisits) recorded as data and the walk goes on where the page list stays defined; `/Parent` compared, never resolved (was quadratic on wide trees) |
 | Inherited page attributes | `inherited_attributes` | document | rewritten | #11 | `page_attribute`: nearest holder first, `null` = absent, holder and `inherited` flag reported (TN0010 A002/A003) |
 | Page attributes and boxes | `page_attributes`, `page_boxes` | document | rewritten | #11 | `page_box`: declared value kept, effective value clipped to MediaBox, defaults per §14.11.2. The size-limit rule (R-6.1.13-11) belongs to verification/pdfa |
-| Resource entries and resource model | `resource_entries`, `resource_model` | document | pending | – | |
+| Resource entries and resource model | `resource_entries`, `resource_model` | document | rewritten | #12 | `resources`/`resource_category`/`resource_entries`: categories, container types, entry types, duplicate names, Pattern/ShadingType vs stream-or-dictionary. Indirect discriminators and ProcSet elements followed (0.8: unsupported); null and dangling entries count as absent |
 | Stream access and decoding | `stream_evidence` (access part) | document | rewritten | #10 | `Document::stream`/`raw`/`decode`/`stream_objects`; whole-chain or nothing; Flate only (others Unsupported, raw bytes kept); dimension keys without a predictor no longer block decoding |
 
 ## 4. Verification facts (M4, by family)
