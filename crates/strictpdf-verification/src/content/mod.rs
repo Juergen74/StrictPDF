@@ -15,6 +15,7 @@
 //!
 //! Every stream is scanned once, whichever way it was reached.
 
+pub(crate) mod colour;
 mod discovery;
 mod inline;
 mod operators;
@@ -103,6 +104,7 @@ pub(crate) struct ContentFacts {
     pub inline_images: Facts<InlineImageFact>,
     /// Notable operand values; merged into the object syntax census.
     pub syntax: Facts<crate::SyntaxNote>,
+    pub colour: Facts<colour::ColourUseFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -149,6 +151,13 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         syntax: Facts {
             observations: out.syntax.notes,
             completeness: completeness.clone(),
+        },
+        colour: Facts {
+            observations: out.colour,
+            completeness: match out.colour_gap {
+                Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
+                _ => completeness.clone(),
+            },
         },
     }
 }

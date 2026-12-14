@@ -339,6 +339,14 @@ has no inline image.
   6-2-2-t02-fail-a) stays indeterminate, as in 0.8; veraPDF would likely
   fail R-6.2.3-1 there. ICC version 4 passes (PDF/A-1 allowed only 2).
 
+- R-6.2.4.3-2 to -4 (#18; 0.8 had none) compare each device colour use
+  with the colour space of the first `GTS_PDFA1` output intent profile. A
+  default colour space in the stream's own resources replaces the device
+  space (A028); a default that is itself the device space does not. Uses
+  are colour operators, `cs`/`CS`, painted images and shadings; spaces in
+  resources that content never uses are not yet checked (A011/A015 may
+  want them). R-6.2.4.2-1 checks the profiles of ICCBased spaces in use.
+
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
 - Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.

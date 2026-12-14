@@ -4,7 +4,7 @@ use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::Document;
 
 use crate::{
-    CatalogMetadataFact, ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact,
+    CatalogMetadataFact, ColourUseFact, ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact,
     HeaderCommentFact, HeaderFact, InlineImageFact, ObjectCountFact, ObjectFramingFact,
     OutputIntentFact, PermanentIdChange, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
     UndefinedOperatorFact, XrefKeywordFact,
@@ -51,6 +51,8 @@ pub enum FactKind {
     ObjectSyntax,
     /// The Catalog's output intents and the headers of their profiles.
     OutputIntents,
+    /// Device and ICC-based colour spaces content puts to use.
+    ColourUse,
 }
 
 impl FactKind {
@@ -147,6 +149,7 @@ pub struct EvidenceSet {
     pub inline_images: Option<Facts<InlineImageFact>>,
     pub object_syntax: Option<Facts<SyntaxNote>>,
     pub output_intents: Option<Facts<OutputIntentFact>>,
+    pub colour_use: Option<Facts<ColourUseFact>>,
 }
 
 /// Collects facts about one file.
@@ -216,6 +219,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::UndefinedOperators,
             FactKind::InlineImages,
             FactKind::ObjectSyntax,
+            FactKind::ColourUse,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -227,12 +231,16 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     undefined_operators: Facts::unknown(reason.clone()),
                     inline_images: Facts::unknown(reason.clone()),
                     syntax: Facts::unknown(reason.clone()),
+                    colour: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
                 let objects = on(document, |d| crate::syntax::collect(d, budget));
                 set.object_syntax = Some(merge(objects, facts.syntax));
             }
+            set.colour_use = request
+                .contains(FactKind::ColourUse)
+                .then(|| facts.colour.clone());
             set.content_streams = request
                 .contains(FactKind::ContentStreams)
                 .then_some(facts.streams);
