@@ -11,5 +11,8 @@ publish.workspace = true
 strictpdf-core.workspace = true
 strictpdf-filters.workspace = true
 
+[dev-dependencies]
+flate2.workspace = true
+
 [lints]
 workspace = true

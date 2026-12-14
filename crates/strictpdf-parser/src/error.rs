@@ -1,6 +1,6 @@
 use std::fmt;
 
-use strictpdf_core::ByteSpan;
+use strictpdf_core::{ByteSpan, DecodedSpan, ObjRef};
 
 /// What kind of syntax problem was found.
 ///
@@ -65,6 +65,22 @@ pub enum SyntaxErrorKind {
     InvalidSize,
     ObjectNumberMismatch,
     GenerationMismatch,
+    // Stream decoding (§7.4).
+    InvalidFilter,
+    InvalidDecodeParms,
+    InvalidFlate,
+    InvalidPredictor,
+    // Cross-reference streams (§7.5.8).
+    InvalidXrefStream,
+    InvalidWidths,
+    InvalidIndex,
+    /// The decoded data does not hold exactly the rows `/W` and `/Index` imply.
+    InvalidXrefStreamLength,
+    /// The stream's own entry is missing or does not point at it.
+    InvalidXrefStreamIdentity,
+    // Object streams (§7.5.7).
+    InvalidObjectStream,
+    InvalidCompressedObject,
 }
 
 /// A syntax problem at a byte offset. Never a partial result: a parse either
@@ -77,6 +93,10 @@ pub struct SyntaxError {
     pub detail: &'static str,
     /// The innermost array or dictionary that contained the problem, if any.
     pub enclosing: Option<ByteSpan>,
+    /// Set when the problem lies in decoded stream data. `offset` and
+    /// `enclosing` then point at the stream object in the file, and this
+    /// gives the position inside the decoded bytes (an empty span).
+    pub decoded: Option<DecodedSpan>,
     allocation_failure: bool,
 }
 
@@ -87,6 +107,7 @@ impl SyntaxError {
             offset,
             detail,
             enclosing: None,
+            decoded: None,
             allocation_failure: false,
         }
     }
@@ -101,6 +122,23 @@ impl SyntaxError {
     /// True when the error came from a failed allocation rather than the input.
     pub fn is_allocation_failure(&self) -> bool {
         self.allocation_failure
+    }
+
+    /// Moves a problem found in decoded data of `stream` (which starts at
+    /// `object_offset` in the file) into file coordinates.
+    pub(crate) fn in_decoded(mut self, stream: ObjRef, object_offset: usize) -> Self {
+        if self.decoded.is_none() {
+            self.decoded = Some(DecodedSpan {
+                stream,
+                span: ByteSpan {
+                    start: self.offset,
+                    end: self.offset,
+                },
+            });
+            self.offset = object_offset;
+            self.enclosing = None;
+        }
+        self
     }
 
     /// Records the innermost enclosing container; outer containers do not
@@ -120,7 +158,15 @@ impl fmt::Display for SyntaxError {
             f,
             "{:?} at byte {}: {}",
             self.kind, self.offset, self.detail
-        )
+        )?;
+        if let Some(decoded) = self.decoded {
+            write!(
+                f,
+                " (decoded byte {} of stream {})",
+                decoded.span.start, decoded.stream
+            )?;
+        }
+        Ok(())
     }
 }
 

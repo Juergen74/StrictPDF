@@ -1,0 +1,266 @@
+//! Decoding of the streams the parser itself needs: cross-reference streams
+//! and object streams (ISO 32000-1 §7.4, §7.5.7, §7.5.8).
+//!
+//! Only unfiltered data and a single `FlateDecode` filter (with optional
+//! predictor) are accepted. Anything else is reported as unsupported rather
+//! than guessed at. The decoders themselves live in `strictpdf-filters`; this
+//! module only maps stream dictionaries to their parameters.
+
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
+use strictpdf_filters::{DecodeError, Predictor, flate};
+
+use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
+use crate::structure::unsigned;
+use crate::{Dictionary, IndirectObject, Lookup, Value, ValueKind};
+
+fn fail(kind: Kind, offset: usize, detail: &'static str) -> SyntaxError {
+    SyntaxError::new(kind, offset, detail)
+}
+
+/// A non-negative integer value. Overflow is a resource limit, anything
+/// else that is not a non-negative integer is `kind`.
+pub(crate) fn non_negative(value: &Value, kind: Kind) -> Result<u64, SyntaxError> {
+    let ValueKind::Integer(number) = &value.kind else {
+        return Err(fail(
+            kind,
+            value.span.start,
+            "expected non-negative integer",
+        ));
+    };
+    unsigned(number.spelling()).map_err(|overflow| {
+        if overflow {
+            fail(
+                Kind::ResourceLimit,
+                value.span.start,
+                "integer exceeds supported range",
+            )
+        } else {
+            fail(kind, value.span.start, "expected non-negative integer")
+        }
+    })
+}
+
+/// Fails on the first key that appears twice.
+pub(crate) fn require_unique_keys(
+    dictionary: &Dictionary,
+    detail: &'static str,
+) -> Result<(), SyntaxError> {
+    let mut seen = BTreeSet::new();
+    for entry in dictionary.iter() {
+        if !seen.insert(entry.key.as_slice()) {
+            return Err(fail(
+                Kind::DuplicateTrailerKey,
+                entry.key_span.start,
+                detail,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The value of a key known to be unique (see [`require_unique_keys`]).
+pub(crate) fn field<'d>(dictionary: &'d Dictionary, key: &[u8]) -> Option<&'d Value> {
+    match dictionary.get(key) {
+        Lookup::Unique(entry) | Lookup::Duplicate(entry, _) => Some(&entry.value),
+        Lookup::Missing => None,
+    }
+}
+
+fn predictor(value: Option<&Value>, offset: usize) -> Result<Predictor, SyntaxError> {
+    let mut result = Predictor::NONE;
+    let Some(value) = value else {
+        return Ok(result);
+    };
+    if matches!(value.kind, ValueKind::Null) {
+        return Ok(result);
+    }
+    let Some(dictionary) = value.as_dictionary() else {
+        return Err(fail(
+            Kind::InvalidDecodeParms,
+            value.span.start,
+            "Flate parameters must be a dictionary or null",
+        ));
+    };
+    let mut seen = BTreeSet::new();
+    for entry in dictionary.iter() {
+        if !seen.insert(entry.key.as_slice()) {
+            return Err(fail(
+                Kind::DuplicateTrailerKey,
+                entry.key_span.start,
+                "duplicate predictor parameter",
+            ));
+        }
+        let number = |value: &Value| non_negative(value, Kind::InvalidDecodeParms);
+        let size = |value: &Value| {
+            usize::try_from(number(value)?).map_err(|_| {
+                fail(
+                    Kind::ResourceLimit,
+                    value.span.start,
+                    "predictor parameter exceeds platform",
+                )
+            })
+        };
+        match entry.key.as_slice() {
+            b"Predictor" => result.mode = number(&entry.value)?,
+            b"Colors" => result.colors = size(&entry.value)?,
+            b"BitsPerComponent" => result.bits = size(&entry.value)?,
+            b"Columns" => result.columns = size(&entry.value)?,
+            _ => {
+                return Err(fail(
+                    Kind::UnsupportedSyntax,
+                    entry.key_span.start,
+                    "unsupported Flate parameter",
+                ));
+            }
+        }
+    }
+    if !matches!(result.mode, 1 | 2 | 10..=15)
+        || result.colors == 0
+        || result.columns == 0
+        || !matches!(result.bits, 1 | 2 | 4 | 8 | 16)
+    {
+        return Err(fail(
+            Kind::InvalidDecodeParms,
+            offset,
+            "invalid predictor parameters",
+        ));
+    }
+    if result.mode == 1
+        && [b"Colors".as_slice(), b"BitsPerComponent", b"Columns"]
+            .iter()
+            .any(|key| seen.contains(key))
+    {
+        return Err(fail(
+            Kind::InvalidDecodeParms,
+            offset,
+            "predictor dimensions require Predictor greater than 1",
+        ));
+    }
+    if result.mode == 2 && result.bits != 8 {
+        return Err(fail(
+            Kind::UnsupportedSyntax,
+            offset,
+            "TIFF predictor bit depth is unsupported",
+        ));
+    }
+    Ok(result)
+}
+
+fn map_decode_error(error: DecodeError, offset: usize) -> SyntaxError {
+    match error {
+        DecodeError::InvalidFlate(detail) => fail(Kind::InvalidFlate, offset, detail),
+        DecodeError::InvalidPredictor(detail) => fail(Kind::InvalidPredictor, offset, detail),
+        DecodeError::ResourceLimit(detail) => fail(Kind::ResourceLimit, offset, detail),
+        _ => fail(
+            Kind::UnsupportedSyntax,
+            offset,
+            "unsupported decode failure",
+        ),
+    }
+}
+
+/// Decodes the data of `object`'s stream. The dictionary's keys must already
+/// be known to be unique. Output never exceeds `limit` bytes.
+pub(crate) fn decode_stream<'a>(
+    input: &'a [u8],
+    object: &IndirectObject,
+    dictionary: &Dictionary,
+    limit: usize,
+) -> Result<Cow<'a, [u8]>, SyntaxError> {
+    let Some(stream) = &object.stream else {
+        return Err(fail(
+            Kind::InvalidStream,
+            object.span.start,
+            "object is not a stream",
+        ));
+    };
+    let offset = stream.data.start;
+    let encoded = stream
+        .data
+        .slice(input)
+        .ok_or_else(|| fail(Kind::InvalidOffset, offset, "stream data outside input"))?;
+    let params = field(dictionary, b"DecodeParms");
+    let Some(filter) = field(dictionary, b"Filter") else {
+        if let Some(value) = params {
+            return Err(fail(
+                Kind::UnsupportedSyntax,
+                value.span.start,
+                "decode parameters without a filter are unsupported",
+            ));
+        }
+        if encoded.len() > limit {
+            return Err(fail(
+                Kind::ResourceLimit,
+                offset,
+                "decoded stream size limit exceeded",
+            ));
+        }
+        return Ok(Cow::Borrowed(encoded));
+    };
+    let (name, in_array) = match &filter.kind {
+        ValueKind::Name(name) => (name.as_slice(), false),
+        ValueKind::Array(items) => match items.as_slice() {
+            [only] => match &only.kind {
+                ValueKind::Name(name) => (name.as_slice(), true),
+                _ => {
+                    return Err(fail(
+                        Kind::InvalidFilter,
+                        only.span.start,
+                        "filter array element must be a name",
+                    ));
+                }
+            },
+            _ => {
+                return Err(fail(
+                    Kind::UnsupportedSyntax,
+                    filter.span.start,
+                    "multiple or empty filter pipelines are unsupported",
+                ));
+            }
+        },
+        _ => {
+            return Err(fail(
+                Kind::InvalidFilter,
+                filter.span.start,
+                "filter must be a name or array",
+            ));
+        }
+    };
+    if name != b"FlateDecode" {
+        return Err(fail(
+            Kind::UnsupportedSyntax,
+            filter.span.start,
+            "unsupported stream filter",
+        ));
+    }
+    let params = match params {
+        Some(value) if in_array => match &value.kind {
+            ValueKind::Null => None,
+            ValueKind::Dictionary(_) => Some(value),
+            ValueKind::Array(items) => match items.as_slice() {
+                [only] => Some(only),
+                _ => {
+                    return Err(fail(
+                        Kind::InvalidDecodeParms,
+                        value.span.start,
+                        "filter and parameter array lengths differ",
+                    ));
+                }
+            },
+            _ => {
+                return Err(fail(
+                    Kind::InvalidDecodeParms,
+                    value.span.start,
+                    "filter array requires a parameter dictionary or array",
+                ));
+            }
+        },
+        other => other,
+    };
+    let predictor = predictor(params, offset)?;
+    flate::decode(encoded, predictor, limit)
+        .map(Cow::Owned)
+        .map_err(|error| map_decode_error(error, offset))
+}
