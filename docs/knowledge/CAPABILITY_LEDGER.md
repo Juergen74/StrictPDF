@@ -43,7 +43,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Lexer with spans and limits | `lexer` | parser | rewritten | #2 | |
+| Lexer with spans and limits | `lexer` | parser | rewritten | #2, #37 | #37: hexadecimal strings skip and count characters that are not digits (R-6.1.6-2) |
 | Object parser (values, dictionaries keep duplicates) | `parser`, `value` | parser | rewritten | #2 | |
 | Header, indirect objects, streams, direct and indirect `/Length` | `structure`, `indirect_objects` | parser | rewritten | #3, #14 | #14: streams with `/F` (external data) are delimited by `/Length` like any other and marked `Stream::external`, instead of failing the inventory; the document layer does not decode them |
 | Classic xref, trailer, footer, historical footer | `xref` | parser | rewritten | #3 | Corpus smoke test added |
@@ -116,7 +116,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (138 of 146 rules after #36), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (139 of 146 rules after #37), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | in progress | #25 | `rules::fonts`: R-6.2.11.2-1..7, R-6.2.11.3.3-1, R-6.2.11.6-3; #26: R-6.2.11.3.1-1; #27: R-6.2.11.3.3-2, -3 |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

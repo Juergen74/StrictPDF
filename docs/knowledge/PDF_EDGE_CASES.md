@@ -22,6 +22,7 @@ deliberately pinned down by a regression test.
 | Unescaped CR, LF or CRLF inside a literal string | Becomes a single LF in the decoded value. An escaped EOL is removed. | same |
 | Octal escape with more than 8 bits (`\777`) | High-order overflow is discarded. | same |
 | Hex string with odd digit count | ISO 32000-1 pads the final nibble with 0 (parse succeeds). PDF/A §6.1.6 then fails the file (R-6.1.6-1). Keep the raw digit count as evidence. | same; rule notes |
+| Hex string with other characters | ISO 32000-1 §7.3.4.3 allows only digits and whitespace. The lexer skips other characters and counts them (`StringForm::Hex::non_hex`), as veraPDF does; PDF/A fails the file (R-6.1.6-2), and R-6.1.6-1 counts them towards parity. | ISO 32000-1 §7.3.4.3; veraPDF `BaseParser.readHexString` |
 | Name `#` escape | Needs two hex digits. A decoded NUL is invalid. Escaped delimiters and non-UTF-8 bytes are kept. `/A#42` and `/AB` are the same key. | same |
 | Empty name `/` | Valid name. | same |
 | Name and string length limits (PDF/A §6.1.13) | Measure the **decoded** bytes, not the escaped spelling (TN0010 A005). | `standards/PDFA3B_STANDARDS_CROSSWALK.md` |

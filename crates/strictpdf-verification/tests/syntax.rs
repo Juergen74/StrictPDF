@@ -98,6 +98,23 @@ fn odd_hex_strings_and_non_utf8_names() {
 }
 
 #[test]
+fn hex_strings_with_other_characters_are_noted_and_counted_as_verapdf_does() {
+    // "g" is skipped and counted: three characters, so also odd.
+    assert_eq!(
+        object("<a g b>"),
+        vec![
+            SyntaxNote::OddHexString,
+            SyntaxNote::NonHexCharacters { count: 1 },
+        ]
+    );
+    // Three digits and one skipped character: four, even.
+    assert_eq!(
+        object("<abc?>"),
+        vec![SyntaxNote::NonHexCharacters { count: 1 }]
+    );
+}
+
+#[test]
 fn trailers_are_included() {
     let pdf = simple("", &[], "/Extra 99999999999");
     assert_eq!(
