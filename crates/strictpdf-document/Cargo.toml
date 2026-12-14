@@ -12,5 +12,8 @@ strictpdf-core.workspace = true
 strictpdf-filters.workspace = true
 strictpdf-parser.workspace = true
 
+[dev-dependencies]
+test-pdf.workspace = true
+
 [lints]
 workspace = true
