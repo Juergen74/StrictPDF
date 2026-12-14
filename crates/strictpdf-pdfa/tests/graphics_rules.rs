@@ -6,8 +6,8 @@
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    EvidenceSet, ExtGStateFact, Facts, FormEntries, ImageEntries, ImageRole, IntentSource,
-    NameEntry, Observation, RenderingIntentFact, XObjectFact,
+    EvidenceSet, ExtGStateFact, Facts, FormEntries, HalftoneFact, ImageEntries, ImageRole,
+    IntentSource, NameEntry, Observation, RenderingIntentFact, XObjectFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -81,6 +81,7 @@ fn state() -> ExtGStateFact {
         transfer2: None,
         halftone_phase: false,
         blend_mode: None,
+        halftones: Vec::new(),
     }
 }
 
@@ -320,4 +321,58 @@ fn blend_modes() {
         on_states("R-6.2.10-1", vec![state()], Completeness::Complete),
         RuleOutcome::NotApplicable
     );
+}
+
+fn halftone(colorant: Option<&str>, halftone_type: Option<i64>, transfer: bool) -> HalftoneFact {
+    HalftoneFact {
+        colorant: colorant.map(|c| c.as_bytes().to_vec()),
+        halftone_type,
+        name: None,
+        transfer_function: transfer,
+    }
+}
+
+fn with_halftones(halftones: Vec<HalftoneFact>) -> ExtGStateFact {
+    ExtGStateFact {
+        halftones,
+        ..state()
+    }
+}
+
+#[test]
+fn halftones() {
+    // No halftone: not applicable.
+    for id in ["R-6.2.5-4", "R-6.2.5-5", "R-6.2.5-6"] {
+        assert_eq!(
+            on_states(id, vec![state()], Completeness::Complete),
+            RuleOutcome::NotApplicable
+        );
+    }
+    let type5 = vec![
+        halftone(None, Some(5), false),
+        halftone(Some("Cyan"), Some(1), false),
+        halftone(Some("Default"), Some(1), true),
+        halftone(Some("Spot"), Some(1), true),
+    ];
+    for id in ["R-6.2.5-4", "R-6.2.5-5", "R-6.2.5-6"] {
+        assert!(state_passes(id, with_halftones(type5.clone())), "{id}");
+    }
+    assert!(!state_passes(
+        "R-6.2.5-4",
+        with_halftones(vec![halftone(None, Some(6), false)])
+    ));
+    assert!(!state_passes(
+        "R-6.2.5-4",
+        with_halftones(vec![halftone(None, None, false)])
+    ));
+    let mut named = halftone(None, Some(1), false);
+    named.name = Some(b"Round".to_vec());
+    assert!(!state_passes("R-6.2.5-5", with_halftones(vec![named])));
+    for bad in [
+        halftone(None, Some(1), true),
+        halftone(Some("Black"), Some(1), true),
+        halftone(Some("Spot"), Some(1), false),
+    ] {
+        assert!(!state_passes("R-6.2.5-6", with_halftones(vec![bad])));
+    }
 }

@@ -169,6 +169,7 @@ fn graphics_states_and_intents() {
                 transfer2: Some(name("Default")),
                 halftone_phase: false,
                 blend_mode: None,
+                halftones: Vec::new(),
             },
             ExtGStateFact {
                 object: Some(r(5)),
@@ -176,6 +177,7 @@ fn graphics_states_and_intents() {
                 transfer2: Some(NameEntry::Malformed),
                 halftone_phase: true,
                 blend_mode: Some(b"Weird".to_vec()),
+                halftones: Vec::new(),
             },
             ExtGStateFact {
                 object: None,
@@ -183,6 +185,7 @@ fn graphics_states_and_intents() {
                 transfer2: None,
                 halftone_phase: false,
                 blend_mode: Some(b"Multiply".to_vec()),
+                halftones: Vec::new(),
             },
         ]
     );
@@ -228,4 +231,54 @@ fn resources_of_an_unreadable_stream_are_still_found() {
         .content_streams
         .unwrap();
     assert!(!content.completeness.is_complete());
+}
+
+/// A halftone's colorant, type, name and transfer function presence.
+type Summary = (Option<String>, Option<i64>, Option<String>, bool);
+
+#[test]
+fn halftones_and_their_components() {
+    let bytes = file(
+        "<< /ExtGState << /A << /HT /Default >> /B << /HT /Round >> /C << /HT 5 0 R >> /D << /HT 7 >> >> >>",
+        "",
+        &[
+            "stream /HalftoneType 5 /Default << /HalftoneType 1 >> /Cyan 6 0 R /Spot << /HalftoneType 6 /HalftoneName (S) /TransferFunction /Identity >>",
+            "<< /HalftoneType 1 /TransferFunction null >>",
+        ],
+    );
+    let states = facts(all(&bytes).ext_gstates);
+    let summary: Vec<Vec<Summary>> = states
+        .iter()
+        .map(|s| {
+            s.halftones
+                .iter()
+                .map(|h| {
+                    let text = |b: &Option<Vec<u8>>| {
+                        b.as_ref().map(|b| String::from_utf8_lossy(b).into_owned())
+                    };
+                    (
+                        text(&h.colorant),
+                        h.halftone_type,
+                        text(&h.name),
+                        h.transfer_function,
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let s = |x: &str| Some(x.to_owned());
+    assert_eq!(
+        summary,
+        vec![
+            vec![(None, Some(1), None, false)],
+            vec![(None, None, s("Round"), false)],
+            vec![
+                (None, Some(5), None, false),
+                (s("Default"), Some(1), None, false),
+                (s("Cyan"), Some(1), None, false),
+                (s("Spot"), Some(6), s("S"), true),
+            ],
+            vec![],
+        ]
+    );
 }
