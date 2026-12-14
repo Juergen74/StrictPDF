@@ -95,7 +95,7 @@ fn to_report(report: &strictpdf_pdfa::ConformanceReport) -> ValidationReport {
     let mut rules = Vec::new();
     let mut coverage = Coverage {
         total_rules: report.total_rules,
-        implemented: report.results.len(),
+        implemented: report.results.iter().filter(|r| !r.supplementary).count(),
         ..Coverage::default()
     };
     for result in &report.results {
