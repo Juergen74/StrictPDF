@@ -4,20 +4,26 @@
 //! Knows nothing about document semantics or PDF/A. See `docs/ARCHITECTURE.md` section 4.3.
 //!
 //! Implemented so far: the [`lexer`], the object [`Parser`], the file header,
-//! indirect objects and streams ([`parse_indirect_object`]), and classic
-//! cross-reference sections with trailer and footer ([`parse_xref_section`]).
+//! indirect objects and streams ([`parse_indirect_object`]), classic
+//! cross-reference sections with trailer and footer ([`parse_xref_section`]),
+//! cross-reference streams ([`parse_xref_stream`]) and object streams
+//! ([`parse_object_stream`]).
 
+mod decode;
 mod error;
 pub mod lexer;
 mod limits;
 mod object;
+mod object_stream;
 mod parser;
 mod structure;
 mod xref;
+mod xref_stream;
 
 pub use error::{SyntaxError, SyntaxErrorKind};
 pub use limits::StructureLimits;
 pub use object::{Dictionary, DictionaryEntry, Lookup, Number, PdfString, Value, ValueKind};
+pub use object_stream::{CompressedObject, ObjectStream, parse_object_stream};
 pub use parser::{HARD_DEPTH_LIMIT, ObjectLimits, Parser, parse_values};
 pub use structure::{
     Header, IndirectLength, IndirectObject, ObjectParse, Stream, parse_header,
@@ -27,7 +33,10 @@ pub use xref::{
     EntryCheck, EntryKind, Footer, Subsection, XrefEntry, XrefSection, parse_final_xref_section,
     parse_footer, parse_historical_footer, parse_xref_section, verify_entries,
 };
+pub use xref_stream::{XrefStream, parse_companion_xref_stream, parse_xref_stream};
 
+#[cfg(test)]
+mod stream_tests;
 #[cfg(test)]
 mod structure_tests;
 #[cfg(test)]
