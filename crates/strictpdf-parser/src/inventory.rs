@@ -793,13 +793,13 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
         }
     }
 
-    if !index
+    let zero_is_free = index
         .first()
         .and_then(|first| first.get(&0))
         .is_some_and(|entry| {
             matches!(entry.kind, EntryKind::Free { .. }) && entry.generation == u16::MAX
-        })
-    {
+        });
+    if !zero_is_free {
         return Err(fail(
             Kind::InvalidFreeEntry,
             revisions.first().map_or(0, Revision::section_offset),
@@ -828,10 +828,11 @@ fn check_trailer(revision: &Revision, highest: &mut u32) -> Result<(), SyntaxErr
     }
     let trailer = revision.trailer();
     let at = revision.section_offset();
-    if !trailer
+    if trailer
         .get(b"Root")
         .unique()
-        .is_some_and(|root| root.as_reference().is_some())
+        .and_then(Value::as_reference)
+        .is_none()
     {
         return Err(fail(
             Kind::InvalidRoot,
