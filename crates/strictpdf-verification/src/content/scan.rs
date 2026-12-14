@@ -15,7 +15,7 @@ use strictpdf_parser::content::{
     ContentItem, ContentLimits, ContentParser, InlineDataError, inline_data_length,
 };
 
-use super::colour::{ColourUseFact, Profiles, Tracker};
+use super::colour::{ColourOut, Profiles, Tracker};
 use super::discovery::Unit;
 use super::graphics::{IntentSource, RenderingIntentFact};
 use super::text::{TextShowFact, TextTracker};
@@ -33,7 +33,8 @@ pub(super) struct Output {
     pub inline_images: Vec<Observation<InlineImageFact>>,
     /// Notable operand values (Annex C limits, odd hexadecimal strings).
     pub syntax: Census,
-    pub colour: Vec<Observation<ColourUseFact>>,
+    /// Colour space uses and spot colour spaces.
+    pub colour: ColourOut,
     /// Rendering intents named by `ri` and inline images.
     pub intents: Vec<Observation<RenderingIntentFact>>,
     pub profiles: Profiles,

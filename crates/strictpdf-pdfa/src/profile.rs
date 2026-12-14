@@ -54,6 +54,8 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &colour::DeviceRgb,
     &colour::DeviceCmyk,
     &colour::DeviceGray,
+    &colour::DeviceNColorants,
+    &colour::SeparationConsistency,
     &graphics::NoTransfer,
     &graphics::Transfer2Default,
     &graphics::NoHalftonePhase,
