@@ -1,0 +1,53 @@
+//! Profiles: ordered rule lists.
+
+use crate::Rule;
+use crate::rules::{file_structure, metadata};
+
+/// An ordered set of rules and how much of the normative profile they cover.
+pub struct Profile {
+    pub name: &'static str,
+    rules: &'static [&'static dyn Rule],
+    /// Rules in the normative profile, implemented or not.
+    pub total_rules: usize,
+}
+
+impl std::fmt::Debug for Profile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Profile")
+            .field("name", &self.name)
+            .field("implemented", &self.rules.len())
+            .field("total_rules", &self.total_rules)
+            .finish()
+    }
+}
+
+static PDFA3B_RULES: [&dyn Rule; 3] = [
+    &file_structure::HeaderVersion,
+    &file_structure::FileIdentifier,
+    &metadata::CatalogMetadataPresent,
+];
+
+static PDFA3B: Profile = Profile {
+    name: "PDF/A-3b",
+    rules: &PDFA3B_RULES,
+    // Unique rule ids in the pinned veraPDF PDFA-3B.xml (fc5a92f2).
+    total_rules: 146,
+};
+
+impl Profile {
+    /// ISO 19005-3 conformance level B. Partially implemented; see
+    /// [`Profile::is_complete`].
+    pub fn pdfa3b() -> &'static Self {
+        &PDFA3B
+    }
+
+    pub fn rules(&self) -> &'static [&'static dyn Rule] {
+        self.rules
+    }
+
+    /// True when every rule of the normative profile is implemented. Only
+    /// then can a file be found compliant.
+    pub fn is_complete(&self) -> bool {
+        self.rules.len() >= self.total_rules
+    }
+}

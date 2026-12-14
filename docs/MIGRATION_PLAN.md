@@ -177,6 +177,13 @@ of 291 of the 312 corpus files. The rest are genuinely malformed files, or
 linearized and external-stream files, which are reported as inconclusive
 (`SyntaxError::is_inconclusive`) until linearization lands in M6.
 
+M2 status: the document layer the slice needs landed in PR #8 (open,
+effective xref, resolution, trailer, Catalog). The slice itself is PR #9:
+R-6.1.2-1, R-6.1.3-1 and R-6.6.2.1-1 run end to end, and `tools/corpus-diff`
+compares every implemented rule with the 0.8 baseline (no regressions on
+310 corpus files; R-6.6.2.1-1 is newly decided on 172 files, R-6.1.3-1 on 2).
+The rest of the document crate (M3) follows.
+
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
 

@@ -179,6 +179,11 @@ object streams, held against the retained budget.
 
 ## 6. strictpdf-verification
 
+Implemented so far (PR #9): `FileHeader`, `FileIdentifier` and
+`CatalogMetadata` facts. `Verifier::new(input, document)` takes the
+document as a `Result`, so facts from bytes alone (the header) are still
+collected when the parser could not account for the whole file.
+
 The engine collects facts on request.
 
 ```rust

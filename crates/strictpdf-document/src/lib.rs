@@ -23,6 +23,4 @@ pub use trailer::{EffectiveTrailer, TrailerEntry, TrailerField};
 pub use xref::{EffectiveEntry, FreeListCheck, FreeListProblem};
 
 #[cfg(test)]
-mod test_pdf;
-#[cfg(test)]
 mod tests;
