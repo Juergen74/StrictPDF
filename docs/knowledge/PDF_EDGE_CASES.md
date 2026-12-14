@@ -65,7 +65,7 @@ deliberately pinned down by a regression test.
 | `/Index` | Non-empty start/count pairs, default `[0 Size]`. Order defines data order. Check overlap, overflow and the `/Size` bound before allocating. Empty ranges: unsupported. | same |
 | Data length | Must equal entry count × total width exactly. | same |
 | Unknown entry type (≥ 3) | Incomplete, never treated as an ordinary object. | same |
-| Self entry | The xref stream needs a type 1 entry for itself with the same number, generation and the `startxref` offset. | same |
+| Self entry | A self entry, when present, must be type 1 with the same number, generation and the `startxref` offset. Since #48 an absent one is accepted (ISO 32000-1 §7.5.8 does not ask for it; 26 veraPDF PDF_A-2b files have none), and `/Size` counts the stream's own number. A zero-width generation field gives object 0 generation 65535. | 0.8 required the entry |
 | Entry spans for filtered streams | Decoded bytes have no file offset. Point the span at the whole encoded stream; never invent a per-entry file offset. | same |
 | Ordinary (non-stream) object at `startxref` | Ambiguous ending: Incomplete. | same |
 
