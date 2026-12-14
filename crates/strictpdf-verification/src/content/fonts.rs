@@ -5,8 +5,9 @@
 //!
 //! veraPDF reaches fonts through the `Tf` operators that select them; here
 //! every font in a reachable resource dictionary counts, used or not
-//! (TN0010 A011 treats resources as in use). Font programs are not read
-//! yet.
+//! (TN0010 A011 treats resources as in use). Of the embedded programs,
+//! TrueType and OpenType ones are read (`super::sfnt`); Type 1 and CFF
+//! programs are not yet.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -44,6 +45,54 @@ pub struct FontFileFact {
     pub object: ObjRef,
     /// The stream's `/Subtype`.
     pub subtype: NameEntry,
+    /// What the program holds, for the kinds StrictPDF reads.
+    pub program: FontProgram,
+}
+
+/// An embedded font program, as far as it was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FontProgram {
+    /// A kind StrictPDF does not read yet (Type 1, CFF).
+    NotRead,
+    /// A TrueType or OpenType program (TrueType and CIDFontType2 fonts).
+    Sfnt(SfntFacts),
+    /// The program does not read as its kind.
+    Malformed(&'static str),
+    /// The stream data cannot be decoded.
+    Undecodable,
+    /// The data was not read (an unsupported filter, a gap); the font
+    /// facts are incomplete.
+    Unread,
+}
+
+impl FontProgram {
+    /// Whether the program was read and is well formed (veraPDF's
+    /// "parsed"), when that is known.
+    pub fn parsed(&self) -> Option<bool> {
+        match self {
+            Self::Sfnt(_) => Some(true),
+            Self::Malformed(_) | Self::Undecodable => Some(false),
+            _ => None,
+        }
+    }
+}
+
+/// What a TrueType or OpenType program holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SfntFacts {
+    /// CFF outlines (`OTTO`, or a `CFF ` table): not a TrueType program.
+    pub cff: bool,
+    /// The (platform, encoding) of each `cmap` encoding record.
+    pub cmaps: Vec<(u16, u16)>,
+    /// `maxp` numGlyphs.
+    pub num_glyphs: Option<u16>,
+}
+
+impl SfntFacts {
+    pub fn has_cmap(&self, platform: u16, encoding: u16) -> bool {
+        self.cmaps.contains(&(platform, encoding))
+    }
 }
 
 /// Entries of a font descriptor (§9.8).
@@ -177,6 +226,22 @@ pub struct FontFact {
     /// `/CIDSystemInfo`, when a dictionary; for a Type 0 font, its
     /// descendant's.
     pub cid_system_info: Option<CidSystemInfo>,
+    /// `/CIDToGIDMap` (CIDFonts, §9.7.4).
+    pub cid_to_gid_map: CidToGidMap,
+}
+
+/// A CIDFont's `/CIDToGIDMap` entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CidToGidMap {
+    /// Absent or null.
+    Absent,
+    /// The name `Identity`.
+    Identity,
+    /// A stream.
+    Stream,
+    /// Any other value.
+    Malformed,
 }
 
 /// A CIDSystemInfo dictionary (§9.7.3). Registry and Ordering are read
@@ -426,12 +491,13 @@ impl FontsOutput {
             _ => None,
         };
         let encoding = self.encoding(document, dictionary, at, budget)?;
-        let descriptor = self.descriptor(document, dictionary, at, budget)?;
+        let subtype = self.name(document, dictionary, b"Subtype", at, budget)?;
+        let descriptor = self.descriptor(document, dictionary, &subtype, at, budget)?;
         Ok(FontFact {
             object,
             role,
             type_entry: self.name(document, dictionary, b"Type", at, budget)?,
-            subtype: self.name(document, dictionary, b"Subtype", at, budget)?,
+            subtype,
             base_font: self.name(document, dictionary, b"BaseFont", at, budget)?,
             first_char: self.number(document, dictionary, b"FirstChar", at, budget)?,
             last_char: self.number(document, dictionary, b"LastChar", at, budget)?,
@@ -439,6 +505,26 @@ impl FontsOutput {
             encoding,
             descriptor,
             cid_system_info: self.system_info(document, dictionary, false, at, budget)?,
+            cid_to_gid_map: self.cid_to_gid_map(document, dictionary, at, budget)?,
+        })
+    }
+
+    fn cid_to_gid_map(
+        &mut self,
+        document: &Document<'_>,
+        font: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<CidToGidMap, IncompleteReason> {
+        let Some(value) = self.field(document, font, b"CIDToGIDMap", at, budget)? else {
+            return Ok(CidToGidMap::Absent);
+        };
+        if value.object().is_some_and(|o| o.stream.is_some()) {
+            return Ok(CidToGidMap::Stream);
+        }
+        Ok(match &value.value().kind {
+            ValueKind::Name(name) if name == b"Identity" => CidToGidMap::Identity,
+            _ => CidToGidMap::Malformed,
         })
     }
 
@@ -472,6 +558,40 @@ impl FontsOutput {
                 ),
             },
             _ => FontEncoding::Malformed,
+        })
+    }
+
+    fn sfnt_program(
+        &mut self,
+        document: &Document<'_>,
+        object: &Arc<ResolvedObject>,
+        budget: &mut WorkBudget,
+    ) -> Result<FontProgram, IncompleteReason> {
+        let Some(access) = document.stream(object, budget) else {
+            return Ok(FontProgram::Undecodable);
+        };
+        Ok(match document.decode(&access, budget) {
+            Decoded::Data(data) => match super::sfnt::read(&data.bytes) {
+                Ok(facts) => FontProgram::Sfnt(facts),
+                Err(problem) => FontProgram::Malformed(problem),
+            },
+            Decoded::Invalid { .. } => FontProgram::Undecodable,
+            Decoded::Unsupported { .. } => {
+                self.note(IncompleteReason::Unsupported {
+                    feature: "a filter of an embedded font program",
+                })?;
+                FontProgram::Unread
+            }
+            Decoded::Incomplete(reason) => {
+                self.note(reason)?;
+                FontProgram::Unread
+            }
+            _ => {
+                self.note(IncompleteReason::Unsupported {
+                    feature: "unknown decoding outcome",
+                })?;
+                FontProgram::Unread
+            }
         })
     }
 
@@ -535,6 +655,7 @@ impl FontsOutput {
         &mut self,
         document: &Document<'_>,
         font: &Dictionary,
+        font_subtype: &NameEntry,
         at: Provenance,
         budget: &mut WorkBudget,
     ) -> Result<Option<FontDescriptorFact>, IncompleteReason> {
@@ -561,10 +682,27 @@ impl FontsOutput {
                 Some(d) => self.name(document, d, b"Subtype", at, budget)?,
                 None => NameEntry::Absent,
             };
+            // veraPDF reads a TrueType font's FontFile2 or FontFile3, and
+            // a CIDFontType2 font's FontFile2 or OpenType FontFile3, with
+            // its TrueType parser.
+            let true_type = font_subtype.is(b"TrueType");
+            let readable = match which {
+                FontFileKey::FontFile => false,
+                FontFileKey::FontFile2 => true_type || font_subtype.is(b"CIDFontType2"),
+                FontFileKey::FontFile3 => {
+                    true_type || (font_subtype.is(b"CIDFontType2") && subtype.is(b"OpenType"))
+                }
+            };
+            let program = if readable {
+                self.sfnt_program(document, &stream, budget)?
+            } else {
+                FontProgram::NotRead
+            };
             font_file = Some(FontFileFact {
                 key: which,
                 object: stream.origin.id,
                 subtype,
+                program,
             });
             break;
         }
