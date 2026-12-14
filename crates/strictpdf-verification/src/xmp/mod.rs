@@ -181,13 +181,17 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
             Field::Present(_, Deref::Incomplete(reason)) | Field::Incomplete(reason) => Err(reason),
             _ => Ok(None),
         };
-        let typed = name_of(b"Type").and_then(|t| Ok((t, name_of(b"Subtype")?)));
-        match typed {
-            Ok((Some(t), Some(s))) if t == b"Metadata" && s == b"XML" => {}
-            Ok(_) => continue,
-            Err(reason) => {
-                gap.get_or_insert(reason);
-                continue;
+        // The Catalog's /Metadata is veraPDF's main packet whatever its
+        // Type and Subtype; any other stream counts when typed as XMP.
+        if main != Some(reference) {
+            let typed = name_of(b"Type").and_then(|t| Ok((t, name_of(b"Subtype")?)));
+            match typed {
+                Ok((Some(t), Some(s))) if t == b"Metadata" && s == b"XML" => {}
+                Ok(_) => continue,
+                Err(reason) => {
+                    gap.get_or_insert(reason);
+                    continue;
+                }
             }
         }
         let Some(access) = document.stream(&object, budget) else {

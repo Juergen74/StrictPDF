@@ -14,13 +14,17 @@ fn outcomes(report: &strictpdf::ValidationReport) -> Vec<(&str, RuleOutcomeKind)
         .collect()
 }
 
+/// A metadata stream identifying PDF/A-3B.
+const XMP: &str = "stream:<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\
+<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" \
+xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>3</pdfaid:part>\
+<pdfaid:conformance>B</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>\
+<?xpacket end=\"w\"?>";
+
 #[test]
-fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
-    let pdf = simple(
-        "/Metadata 3 0 R",
-        &["stream:<x:xmpmeta/>"],
-        "/ID [<01> <02>]",
-    );
+fn a_file_passing_every_rule_is_compliant() {
+    let pdf = simple("/Metadata 3 0 R", &[XMP], "/ID [<01> <02>]");
     let report = validate_pdfa3b(&pdf.bytes);
     assert_eq!(
         outcomes(&report),
@@ -99,12 +103,15 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
             ("R-6.2.11.3.3-2", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.3.3-3", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.4.1-1", RuleOutcomeKind::NotApplicable),
+            ("R-6.2.11.4.1-2", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.4.2-1", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.4.2-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.2.11.5-1", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.6-1", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.6-2", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.6-3", RuleOutcomeKind::NotApplicable),
             ("R-6.2.11.6-4", RuleOutcomeKind::NotApplicable),
+            ("R-6.2.11.8-1", RuleOutcomeKind::NotApplicable),
             ("R-6.3.1-1", RuleOutcomeKind::NotApplicable),
             ("R-6.3.2-1", RuleOutcomeKind::NotApplicable),
             ("R-6.3.2-2", RuleOutcomeKind::NotApplicable),
@@ -125,19 +132,19 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
             ("R-6.5.2-1", RuleOutcomeKind::Passed),
             ("R-6.5.2-2", RuleOutcomeKind::Passed),
             ("R-6.6.2.1-1", RuleOutcomeKind::Passed),
-            ("R-6.6.2.1-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.1-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.1-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.1-5", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.4-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.4-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.4-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.4-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.4-5", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.1-2", RuleOutcomeKind::Passed),
+            ("R-6.6.2.1-3", RuleOutcomeKind::Passed),
+            ("R-6.6.2.1-4", RuleOutcomeKind::Passed),
+            ("R-6.6.2.1-5", RuleOutcomeKind::Passed),
+            ("R-6.6.4-1", RuleOutcomeKind::Passed),
+            ("R-6.6.4-2", RuleOutcomeKind::Passed),
+            ("R-6.6.4-3", RuleOutcomeKind::Passed),
+            ("R-6.6.4-4", RuleOutcomeKind::Passed),
+            ("R-6.6.4-5", RuleOutcomeKind::Passed),
             ("R-6.6.4-6", RuleOutcomeKind::NotApplicable),
             ("R-6.6.4-7", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.1-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.1-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.1-1", RuleOutcomeKind::Passed),
+            ("R-6.6.2.3.1-2", RuleOutcomeKind::Passed),
             ("R-6.6.2.3.2-1", RuleOutcomeKind::NotApplicable),
             ("R-6.6.2.3.3-1", RuleOutcomeKind::NotApplicable),
             ("R-6.6.2.3.3-2", RuleOutcomeKind::NotApplicable),
@@ -178,13 +185,26 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
             ),
         ]
     );
-    // Only part of the 146 rules are implemented: compliance cannot be
-    // claimed. The supplementary check is not counted as a profile rule.
-    assert_eq!(report.status, ValidationStatus::Indeterminate);
+    // Every one of the 146 rules is implemented and none fails or is
+    // undecided. The supplementary check is not counted as a profile rule.
+    assert_eq!(report.status, ValidationStatus::Compliant);
     assert!(report.findings.is_empty());
-    assert_eq!(report.coverage.implemented, 143);
+    assert_eq!(report.coverage.implemented, 146);
     assert_eq!(report.coverage.total_rules, 146);
-    assert_eq!(report.coverage.passed, 29);
+    assert_eq!(report.coverage.passed, 40);
+}
+
+#[test]
+fn metadata_without_pdfa_identification_is_not_compliant() {
+    let pdf = simple(
+        "/Metadata 3 0 R",
+        &["stream:<x:xmpmeta/>"],
+        "/ID [<01> <02>]",
+    );
+    let report = validate_pdfa3b(&pdf.bytes);
+    assert_eq!(report.status, ValidationStatus::NonCompliant);
+    let ids: Vec<_> = report.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert!(ids.contains(&"R-6.6.4-1"), "{ids:?}");
 }
 
 #[test]
