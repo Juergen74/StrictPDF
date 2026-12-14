@@ -360,6 +360,18 @@ has no inline image.
   key presence (veraPDF `knownKey`), so `/AA null` fails. The supplementary
   reserved-flags check above is not ported yet.
 
+- §6.8 to §6.11 (#20; 0.8 left §6.8 unsupported and §6.9 undecided)
+  follow the veraPDF model. A file specification is any reachable
+  `/Type /Filespec` dictionary plus every `/EmbeddedFiles` value; "associated"
+  means an indirect file specification some reachable `/AF` array refers
+  to (a direct one never is). F and UF must be strings; a non-name
+  AFRelationship counts as absent. R-6.8-1 checks every stream of every
+  `/EF` dictionary against veraPDF's `type/subtype` pattern
+  (`[-\w+.]`, ASCII). R-6.9-x read `/D` and `/Configs` and are not
+  applicable without them; `/Order` matches groups by `/Name`. R-6.10-1,
+  -2 and R-6.11-1 always apply; `/Requirements` fails only as an array or
+  dictionary, as veraPDF reads it.
+
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
 - Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.

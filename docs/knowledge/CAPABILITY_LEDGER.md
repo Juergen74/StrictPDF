@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 42 |
+| rewritten | 44 |
 | in progress | 5 |
-| pending | 23 |
+| pending | 21 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -107,15 +107,15 @@ those of MIGRATION_PLAN §6.
 | Interactive forms | `interactive_forms` | verification | rewritten | #19 | `InteractiveFormFact` (AcroForm present, NeedAppearances true, XFA key, Catalog NeedsRendering true) and `FormFieldFact` per field: `/Fields` entries and kids with `/T` (veraPDF's field test), with `/AA` presence (R-6.4.1-2/3, R-6.4.2-x). Signature fields are a separate row |
 | Signatures, signature references, PKCS#7 | `signatures`, `signature_references`, `pkcs7` | verification | pending | – | `pkcs7` quality A |
 | Permissions dictionary | `permissions` | verification | pending | – | R-6.1.12-x |
-| Embedded files and associated files (`/AF`) | `src/checks/attachments.rs` (PdfCraft route) | verification | pending | – | Re-implement on owned stack; logic is a guide |
-| Optional content | none | verification | pending | – | Not covered in 0.8 |
+| Embedded files and associated files (`/AF`) | `src/checks/attachments.rs` (PdfCraft route) | verification | rewritten | #20 | Written fresh (the 0.8 route was pdfcraft). `FileSpecFact` for every dictionary with `/Type /Filespec` reachable from the trailer's Root and Info, and every value of the `/EmbeddedFiles` name tree (both, as veraPDF): EF key, string F and UF, AFRelationship, and whether some reachable `/AF` array refers to it (veraPDF registers `/AF` from nearly every owner, so every `/AF` counts). `EmbeddedFileFact` per stream of `/EF` with its MIME `/Subtype` (R-6.8-1 to -4) |
+| Optional content | none | verification | rewritten | #20 | `OptionalContentConfigFact` for `/D` and each `/Configs` dictionary: Name string, duplicate name, groups missing from `/Order` and `/AS` presence (R-6.9-1 to -4). Groups are matched by `/Name` string, as veraPDF does, not by object |
 | Logical structure (6.7) | none | verification | pending | – | Not in the 3b profile's required set; check before starting |
 
 ## 5. PDF/A evaluation and public API
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (45 of 146 rules after #19), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (56 of 146 rules after #20), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |
