@@ -8,7 +8,7 @@ use strictpdf_parser::{Dictionary, ValueKind};
 use crate::{Deref, Document, Field, NullCause, ObjectOrigin, ResolvedObject, TrailerField};
 
 /// What the Catalog's `/Type` entry says. The Catalog is returned whatever
-/// it says, so that a wrong `/Type` is a finding, not a dead end.
+/// it says, so that a wrong `/Type` is a problem, not a dead end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CatalogType {

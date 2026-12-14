@@ -527,7 +527,7 @@ fn trailers_must_agree_with_the_object_range() {
     pdf.xref_stream(2, &[(1, E::Used(catalog))], "/Size 3 /Root 1 0 R");
     expect_error(&pdf, Kind::InvalidFreeEntry, "object 0");
 
-    // Classic-section findings are fatal for the inventory.
+    // Classic-section problems are fatal for the inventory.
     let mut pdf = Pdf::new();
     let catalog = pdf.obj(1, "<< /Type /Catalog >>");
     pdf.classic(
