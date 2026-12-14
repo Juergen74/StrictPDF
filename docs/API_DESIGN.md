@@ -235,7 +235,9 @@ object and trailer value with the operands the content scan sees. `OutputIntents
 Catalog's output intents and the ICC headers of their profiles. `ColourUse` (PR #18) comes from the same content
 scan: the device and ICC-based colour spaces content puts to use. `Annotations`, `Actions`,
 `AdditionalActions`, `FormFields` and `InteractiveForm` (PR #19) come from one walk of the Catalog
-(OpenAction, AA, Outlines, AcroForm field tree) and every page's `/AA` and `/Annots`. Facts about the file as a whole (every revision's
+(OpenAction, AA, Outlines, AcroForm field tree) and every page's `/AA` and `/Annots`. `FileSpecifications` and
+`EmbeddedFiles` (PR #20) come from a walk of every object reachable from the trailer;
+`OptionalContentConfigs`, `CatalogFeatures` and `PresentationSteps` from the Catalog and pages. Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the
