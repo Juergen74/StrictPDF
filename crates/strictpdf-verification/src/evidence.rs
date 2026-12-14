@@ -4,8 +4,9 @@ use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::Document;
 
 use crate::{
-    CatalogMetadataFact, ColourUseFact, ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact,
-    HeaderCommentFact, HeaderFact, InlineImageFact, ObjectCountFact, ObjectFramingFact,
+    ActionFact, AdditionalActionsFact, AnnotationFact, CatalogMetadataFact, ColourUseFact,
+    ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact, FormFieldFact, HeaderCommentFact,
+    HeaderFact, InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
     OutputIntentFact, PermanentIdChange, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
     UndefinedOperatorFact, XrefKeywordFact,
 };
@@ -53,6 +54,16 @@ pub enum FactKind {
     OutputIntents,
     /// Device and ICC-based colour spaces content puts to use.
     ColourUse,
+    /// The annotations of every page.
+    Annotations,
+    /// Every reachable action dictionary.
+    Actions,
+    /// The Catalog and pages that have an `/AA` entry.
+    AdditionalActions,
+    /// The fields of the interactive form.
+    FormFields,
+    /// The Catalog's `/AcroForm` and `/NeedsRendering`.
+    InteractiveForm,
 }
 
 impl FactKind {
@@ -150,6 +161,11 @@ pub struct EvidenceSet {
     pub object_syntax: Option<Facts<SyntaxNote>>,
     pub output_intents: Option<Facts<OutputIntentFact>>,
     pub colour_use: Option<Facts<ColourUseFact>>,
+    pub annotations: Option<Facts<AnnotationFact>>,
+    pub actions: Option<Facts<ActionFact>>,
+    pub additional_actions: Option<Facts<AdditionalActionsFact>>,
+    pub form_fields: Option<Facts<FormFieldFact>>,
+    pub interactive_form: Option<Facts<InteractiveFormFact>>,
 }
 
 /// Collects facts about one file.
@@ -213,6 +229,40 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.stream_declarations = request
                 .contains(FactKind::StreamDeclarations)
                 .then_some(declarations);
+        }
+        if [
+            FactKind::Annotations,
+            FactKind::Actions,
+            FactKind::AdditionalActions,
+            FactKind::FormFields,
+            FactKind::InteractiveForm,
+        ]
+        .into_iter()
+        .any(|kind| request.contains(kind))
+        {
+            let facts = match document {
+                Ok(document) => crate::interactive::collect(document, budget),
+                Err(reason) => crate::interactive::InteractiveFacts {
+                    annotations: Facts::unknown(reason.clone()),
+                    actions: Facts::unknown(reason.clone()),
+                    additional_actions: Facts::unknown(reason.clone()),
+                    form_fields: Facts::unknown(reason.clone()),
+                    form: Facts::unknown(reason.clone()),
+                },
+            };
+            set.annotations = request
+                .contains(FactKind::Annotations)
+                .then_some(facts.annotations);
+            set.actions = request.contains(FactKind::Actions).then_some(facts.actions);
+            set.additional_actions = request
+                .contains(FactKind::AdditionalActions)
+                .then_some(facts.additional_actions);
+            set.form_fields = request
+                .contains(FactKind::FormFields)
+                .then_some(facts.form_fields);
+            set.interactive_form = request
+                .contains(FactKind::InteractiveForm)
+                .then_some(facts.form);
         }
         if [
             FactKind::ContentStreams,

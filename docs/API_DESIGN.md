@@ -233,7 +233,9 @@ together in one pass over every content stream reachable from the pages
 tokenizes each once with the parser's `ContentParser`). `ObjectSyntax` (PR #16) merges a census of every
 object and trailer value with the operands the content scan sees. `OutputIntents` (PR #17) reads the
 Catalog's output intents and the ICC headers of their profiles. `ColourUse` (PR #18) comes from the same content
-scan: the device and ICC-based colour spaces content puts to use. Facts about the file as a whole (every revision's
+scan: the device and ICC-based colour spaces content puts to use. `Annotations`, `Actions`,
+`AdditionalActions`, `FormFields` and `InteractiveForm` (PR #19) come from one walk of the Catalog
+(OpenAction, AA, Outlines, AcroForm field tree) and every page's `/AA` and `/Annots`. Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the
