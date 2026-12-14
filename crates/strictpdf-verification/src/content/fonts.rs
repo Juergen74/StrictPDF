@@ -5,9 +5,8 @@
 //!
 //! veraPDF reaches fonts through the `Tf` operators that select them; here
 //! every font in a reachable resource dictionary counts, used or not
-//! (TN0010 A011 treats resources as in use). Of the embedded programs,
-//! TrueType and OpenType ones are read (`super::sfnt`); Type 1 and CFF
-//! programs are not yet.
+//! (TN0010 A011 treats resources as in use). The embedded program each
+//! font kind reads is read too (`super::{sfnt, type1, cff}`).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -45,18 +44,26 @@ pub struct FontFileFact {
     pub object: ObjRef,
     /// The stream's `/Subtype`.
     pub subtype: NameEntry,
-    /// What the program holds, for the kinds StrictPDF reads.
-    pub program: FontProgram,
 }
 
-/// An embedded font program, as far as it was read.
+/// The embedded program a font's kind reads, as far as it was read. Which
+/// stream that is follows veraPDF: `/FontFile`, else a Type1C or OpenType
+/// `/FontFile3`, for Type 1 fonts; `/FontFile2`, else `/FontFile3`, for
+/// TrueType fonts; `/FontFile2`, else a CIDFontType0C or OpenType
+/// `/FontFile3`, for CIDFontType2 fonts; a CIDFontType0C or OpenType
+/// `/FontFile3` for CIDFontType0 fonts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FontProgram {
-    /// A kind StrictPDF does not read yet (Type 1, CFF).
-    NotRead,
-    /// A TrueType or OpenType program (TrueType and CIDFontType2 fonts).
-    Sfnt(SfntFacts),
+    /// No program the font's kind reads (Type 0 and Type 3 fonts never
+    /// have one).
+    None,
+    /// A TrueType program (or OpenType with TrueType rules).
+    TrueType(SfntFacts),
+    /// A Type 1 program.
+    Type1(Type1Facts),
+    /// A CFF program, bare or in an OpenType `CFF ` table.
+    Cff(CffFacts),
     /// The program does not read as its kind.
     Malformed(&'static str),
     /// The stream data cannot be decoded.
@@ -67,12 +74,12 @@ pub enum FontProgram {
 }
 
 impl FontProgram {
-    /// Whether the program was read and is well formed (veraPDF's
-    /// "parsed"), when that is known.
+    /// Whether a program was read and is well formed (veraPDF's
+    /// `containsFontFile`), when that is known.
     pub fn parsed(&self) -> Option<bool> {
         match self {
-            Self::Sfnt(_) => Some(true),
-            Self::Malformed(_) | Self::Undecodable => Some(false),
+            Self::TrueType(_) | Self::Type1(_) | Self::Cff(_) => Some(true),
+            Self::None | Self::Malformed(_) | Self::Undecodable => Some(false),
             _ => None,
         }
     }
@@ -81,18 +88,66 @@ impl FontProgram {
 /// What a TrueType or OpenType program holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SfntFacts {
-    /// CFF outlines (`OTTO`, or a `CFF ` table): not a TrueType program.
+    /// CFF outlines (`OTTO`, or a `CFF ` table).
     pub cff: bool,
     /// The (platform, encoding) of each `cmap` encoding record.
     pub cmaps: Vec<(u16, u16)>,
     /// `maxp` numGlyphs.
     pub num_glyphs: Option<u16>,
+    /// `hhea` numberOfHMetrics: the glyphs with their own width.
+    pub h_metrics: u16,
 }
 
 impl SfntFacts {
     pub fn has_cmap(&self, platform: u16, encoding: u16) -> bool {
         self.cmaps.contains(&(platform, encoding))
     }
+
+    /// The glyph count veraPDF uses: `maxp` numGlyphs, else the number of
+    /// horizontal metrics.
+    pub fn glyph_count(&self) -> u16 {
+        self.num_glyphs.unwrap_or(self.h_metrics)
+    }
+}
+
+/// What a Type 1 program holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Type1Facts {
+    /// The names of the charstrings that set a width, in program order
+    /// (veraPDF's charset of the program).
+    pub glyphs: Vec<Vec<u8>>,
+}
+
+/// What a CFF program holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CffFacts {
+    /// The number of charstrings.
+    pub glyphs: u32,
+    pub charset: CffCharset,
+}
+
+/// A CFF charset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CffCharset {
+    /// A name-keyed font: glyph names by GID, `.notdef` first.
+    Names(Vec<Vec<u8>>),
+    /// A CID-keyed font: (CID, GID) pairs by CID, CID 0 first.
+    Cids(Vec<(u32, u32)>),
+}
+
+/// A font descriptor's `/CIDSet` (§9.8.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CidSet {
+    /// Absent, or not a stream.
+    Absent,
+    /// The first 16384 decoded bytes, as veraPDF reads them.
+    Bytes(Vec<u8>),
+    /// The stream data cannot be decoded.
+    Undecodable,
+    /// The data was not read; the font facts are incomplete.
+    Unread,
 }
 
 /// Entries of a font descriptor (§9.8).
@@ -103,6 +158,12 @@ pub struct FontDescriptorFact {
     /// The first of `/FontFile`, `/FontFile2` and `/FontFile3` that is a
     /// stream.
     pub font_file: Option<FontFileFact>,
+    /// The program the font's kind reads.
+    pub program: FontProgram,
+    /// The glyph names of `/CharSet`, when a string.
+    pub char_set: Option<Vec<Vec<u8>>>,
+    /// `/CIDSet`, read for CIDFonts.
+    pub cid_set: CidSet,
 }
 
 impl FontDescriptorFact {
@@ -231,15 +292,20 @@ pub struct FontFact {
 }
 
 /// A CIDFont's `/CIDToGIDMap` entry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CidToGidMap {
     /// Absent or null.
     Absent,
     /// The name `Identity`.
     Identity,
-    /// A stream.
-    Stream,
+    /// A stream: its GIDs by CID (two bytes each, a last odd byte as the
+    /// high byte).
+    Stream(Vec<u16>),
+    /// A stream whose data cannot be decoded.
+    Undecodable,
+    /// A stream that was not read; the font facts are incomplete.
+    Unread,
     /// Any other value.
     Malformed,
 }
@@ -252,6 +318,40 @@ pub struct CidSystemInfo {
     pub ordering: Option<Vec<u8>>,
     /// `/Supplement`, when a number.
     pub supplement: Option<i64>,
+}
+
+/// The bytes of a `/CIDSet` veraPDF reads.
+const CID_SET_LIMIT: usize = 16384;
+
+/// The outcome of decoding a stream and reading its data.
+enum StreamRead<T> {
+    Read(T),
+    Invalid,
+    Unread,
+}
+
+/// The program readers.
+#[derive(Debug, Clone, Copy)]
+enum Reader {
+    Sfnt,
+    Type1,
+    Cff,
+    /// CFF in an OpenType `CFF ` table.
+    OpenTypeCff,
+}
+
+/// The names of a `/CharSet` string, read with the PDF lexer as veraPDF
+/// does; other tokens are skipped and a token it cannot read ends them.
+fn glyph_names(data: &[u8]) -> Vec<Vec<u8>> {
+    use strictpdf_parser::lexer::{Lexer, LexerLimits, TokenKind};
+    let mut lexer = Lexer::new(data, LexerLimits::default());
+    let mut names = Vec::new();
+    while let Ok(Some(token)) = lexer.next() {
+        if let TokenKind::Name(name) = token.kind {
+            names.push(name);
+        }
+    }
+    names
 }
 
 #[derive(Debug, Default)]
@@ -519,8 +619,25 @@ impl FontsOutput {
         let Some(value) = self.field(document, font, b"CIDToGIDMap", at, budget)? else {
             return Ok(CidToGidMap::Absent);
         };
-        if value.object().is_some_and(|o| o.stream.is_some()) {
-            return Ok(CidToGidMap::Stream);
+        if let Some(stream) = value.object().filter(|o| o.stream.is_some()).cloned() {
+            let gids = |data: &[u8]| {
+                data.chunks(2)
+                    .map(|pair| u16::from_be_bytes([pair[0], pair.get(1).copied().unwrap_or(0)]))
+                    .collect()
+            };
+            return Ok(
+                match self.read_stream(
+                    document,
+                    &stream,
+                    "a filter of a CIDToGIDMap",
+                    budget,
+                    gids,
+                )? {
+                    StreamRead::Read(gids) => CidToGidMap::Stream(gids),
+                    StreamRead::Invalid => CidToGidMap::Undecodable,
+                    StreamRead::Unread => CidToGidMap::Unread,
+                },
+            );
         }
         Ok(match &value.value().kind {
             ValueKind::Name(name) if name == b"Identity" => CidToGidMap::Identity,
@@ -561,38 +678,101 @@ impl FontsOutput {
         })
     }
 
-    fn sfnt_program(
+    /// Decodes a stream and reads its data with `read`.
+    fn read_stream<T>(
         &mut self,
         document: &Document<'_>,
         object: &Arc<ResolvedObject>,
+        feature: &'static str,
         budget: &mut WorkBudget,
-    ) -> Result<FontProgram, IncompleteReason> {
+        read: impl FnOnce(&[u8]) -> T,
+    ) -> Result<StreamRead<T>, IncompleteReason> {
         let Some(access) = document.stream(object, budget) else {
-            return Ok(FontProgram::Undecodable);
+            return Ok(StreamRead::Invalid);
         };
         Ok(match document.decode(&access, budget) {
-            Decoded::Data(data) => match super::sfnt::read(&data.bytes) {
-                Ok(facts) => FontProgram::Sfnt(facts),
-                Err(problem) => FontProgram::Malformed(problem),
-            },
-            Decoded::Invalid { .. } => FontProgram::Undecodable,
+            Decoded::Data(data) => StreamRead::Read(read(&data.bytes)),
+            Decoded::Invalid { .. } => StreamRead::Invalid,
             Decoded::Unsupported { .. } => {
-                self.note(IncompleteReason::Unsupported {
-                    feature: "a filter of an embedded font program",
-                })?;
-                FontProgram::Unread
+                self.note(IncompleteReason::Unsupported { feature })?;
+                StreamRead::Unread
             }
             Decoded::Incomplete(reason) => {
                 self.note(reason)?;
-                FontProgram::Unread
+                StreamRead::Unread
             }
             _ => {
                 self.note(IncompleteReason::Unsupported {
                     feature: "unknown decoding outcome",
                 })?;
-                FontProgram::Unread
+                StreamRead::Unread
             }
         })
+    }
+
+    /// The program the font's kind reads (see [`FontProgram`]).
+    fn font_program(
+        &mut self,
+        document: &Document<'_>,
+        font_subtype: &NameEntry,
+        streams: &[Option<(Arc<ResolvedObject>, NameEntry)>; 3],
+        budget: &mut WorkBudget,
+    ) -> Result<FontProgram, IncompleteReason> {
+        let [file, file2, file3] = streams;
+        let is = |name: &[u8]| font_subtype.is(name);
+        let plain = |stream: &Option<(Arc<ResolvedObject>, NameEntry)>, reader| {
+            stream.as_ref().map(|(s, _)| (s.clone(), reader))
+        };
+        let file3_as = |accepted: &[(&[u8], Reader)]| {
+            let (stream, subtype) = file3.as_ref()?;
+            accepted
+                .iter()
+                .find(|(name, _)| subtype.is(name))
+                .map(|&(_, reader)| (stream.clone(), reader))
+        };
+        let choice = if is(b"Type1") || is(b"MMType1") {
+            plain(file, Reader::Type1).or_else(|| {
+                file3_as(&[(b"Type1C", Reader::Cff), (b"OpenType", Reader::OpenTypeCff)])
+            })
+        } else if is(b"TrueType") {
+            plain(file2, Reader::Sfnt).or_else(|| plain(file3, Reader::Sfnt))
+        } else if is(b"CIDFontType2") {
+            plain(file2, Reader::Sfnt).or_else(|| {
+                file3_as(&[(b"CIDFontType0C", Reader::Cff), (b"OpenType", Reader::Sfnt)])
+            })
+        } else if is(b"CIDFontType0") {
+            file3_as(&[
+                (b"CIDFontType0C", Reader::Cff),
+                (b"OpenType", Reader::OpenTypeCff),
+            ])
+        } else {
+            None
+        };
+        let Some((stream, reader)) = choice else {
+            return Ok(FontProgram::None);
+        };
+        let read = |data: &[u8]| match reader {
+            Reader::Sfnt => super::sfnt::read(data).map(FontProgram::TrueType),
+            Reader::Type1 => super::type1::read(data).map(FontProgram::Type1),
+            Reader::Cff => super::cff::read(data).map(FontProgram::Cff),
+            Reader::OpenTypeCff => super::sfnt::cff_table(data)
+                .and_then(super::cff::read)
+                .map(FontProgram::Cff),
+        };
+        Ok(
+            match self.read_stream(
+                document,
+                &stream,
+                "a filter of an embedded font program",
+                budget,
+                read,
+            )? {
+                StreamRead::Read(Ok(program)) => program,
+                StreamRead::Read(Err(problem)) => FontProgram::Malformed(problem),
+                StreamRead::Invalid => FontProgram::Undecodable,
+                StreamRead::Unread => FontProgram::Unread,
+            },
+        )
     }
 
     fn use_cmap(
@@ -667,11 +847,15 @@ impl FontsOutput {
         };
         let flags = self.number(document, &descriptor, b"Flags", at, budget)?;
         let mut font_file = None;
-        for (key, which) in [
+        let mut streams: [Option<(Arc<ResolvedObject>, NameEntry)>; 3] = Default::default();
+        for (i, (key, which)) in [
             (b"FontFile".as_slice(), FontFileKey::FontFile),
             (b"FontFile2", FontFileKey::FontFile2),
             (b"FontFile3", FontFileKey::FontFile3),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let Some(value) = self.field(document, &descriptor, key, at, budget)? else {
                 continue;
             };
@@ -682,30 +866,52 @@ impl FontsOutput {
                 Some(d) => self.name(document, d, b"Subtype", at, budget)?,
                 None => NameEntry::Absent,
             };
-            // veraPDF reads a TrueType font's FontFile2 or FontFile3, and
-            // a CIDFontType2 font's FontFile2 or OpenType FontFile3, with
-            // its TrueType parser.
-            let true_type = font_subtype.is(b"TrueType");
-            let readable = match which {
-                FontFileKey::FontFile => false,
-                FontFileKey::FontFile2 => true_type || font_subtype.is(b"CIDFontType2"),
-                FontFileKey::FontFile3 => {
-                    true_type || (font_subtype.is(b"CIDFontType2") && subtype.is(b"OpenType"))
-                }
-            };
-            let program = if readable {
-                self.sfnt_program(document, &stream, budget)?
-            } else {
-                FontProgram::NotRead
-            };
-            font_file = Some(FontFileFact {
+            font_file.get_or_insert_with(|| FontFileFact {
                 key: which,
                 object: stream.origin.id,
-                subtype,
-                program,
+                subtype: subtype.clone(),
             });
-            break;
+            streams[i] = Some((stream, subtype));
         }
-        Ok(Some(FontDescriptorFact { flags, font_file }))
+        let program = self.font_program(document, font_subtype, &streams, budget)?;
+        let char_set = match self.kind(document, &descriptor, b"CharSet", at, budget)? {
+            Some(ValueKind::String(s)) => Some(glyph_names(&s.bytes)),
+            _ => None,
+        };
+        let cid_set = if font_subtype.is(b"CIDFontType0") || font_subtype.is(b"CIDFontType2") {
+            self.cid_set(document, &descriptor, at, budget)?
+        } else {
+            CidSet::Absent
+        };
+        Ok(Some(FontDescriptorFact {
+            flags,
+            font_file,
+            program,
+            char_set,
+            cid_set,
+        }))
+    }
+
+    fn cid_set(
+        &mut self,
+        document: &Document<'_>,
+        descriptor: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<CidSet, IncompleteReason> {
+        let Some(value) = self.field(document, descriptor, b"CIDSet", at, budget)? else {
+            return Ok(CidSet::Absent);
+        };
+        let Some(stream) = value.object().filter(|o| o.stream.is_some()).cloned() else {
+            return Ok(CidSet::Absent);
+        };
+        let first = |data: &[u8]| data[..data.len().min(CID_SET_LIMIT)].to_vec();
+        Ok(
+            match self.read_stream(document, &stream, "a filter of a CIDSet", budget, first)? {
+                StreamRead::Read(bytes) => CidSet::Bytes(bytes),
+                StreamRead::Invalid => CidSet::Undecodable,
+                StreamRead::Unread => CidSet::Unread,
+            },
+        )
     }
 }

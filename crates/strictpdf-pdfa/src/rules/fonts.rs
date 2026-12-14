@@ -1,14 +1,16 @@
-//! ISO 19005-3 §6.2.11.2, §6.2.11.3 and §6.2.11.6: font dictionaries.
+//! ISO 19005-3 §6.2.11.2 to §6.2.11.6: font dictionaries and programs.
 //!
-//! The rules read the font dictionary facts: every font of a reachable
-//! resource dictionary and each Type 0 font's descendant CIDFont, and the
-//! TrueType programs read so far. Rules on Type 1 and CFF programs and on
-//! glyphs come with those facts.
+//! The rules read the font facts: every font of a reachable resource
+//! dictionary and each Type 0 font's descendant CIDFont, with the program
+//! its kind reads. Rules on rendering modes and glyphs come with the text
+//! facts.
 
-use strictpdf_core::IncompleteReason;
+use std::collections::BTreeSet;
+
 use strictpdf_verification::{
-    CMapProgram, CidToGidMap, EvidenceRequest, EvidenceSet, FactKind, FontEncoding, FontFact,
-    FontFileKey, FontProgram, FontRole, NameEntry, ReferencedCMap, SfntFacts,
+    CMapProgram, CffCharset, CffFacts, CidSet, CidToGidMap, EvidenceRequest, EvidenceSet, FactKind,
+    FontEncoding, FontFact, FontFileKey, FontProgram, FontRole, NameEntry, ReferencedCMap,
+    SfntFacts,
 };
 
 use super::{each, only_if};
@@ -242,16 +244,36 @@ fn true_type(font: &FontFact) -> bool {
     font.role == FontRole::Resource && font.subtype.is(b"TrueType")
 }
 
-/// The program a font's descriptor embeds.
+/// The program the font's kind reads.
 fn program(font: &FontFact) -> Option<&FontProgram> {
-    Some(&font.descriptor.as_ref()?.font_file.as_ref()?.program)
+    Some(&font.descriptor.as_ref()?.program)
+}
+
+/// veraPDF's `containsFontFile`: a program was read and parsed. A
+/// CIDFontType2 program is not read when its CIDToGIDMap stream cannot be
+/// decoded.
+fn contains_font_file(font: &FontFact) -> Option<bool> {
+    if font.subtype.is(b"CIDFontType2") && font.cid_to_gid_map == CidToGidMap::Undecodable {
+        return Some(false);
+    }
+    program(font).map_or(Some(false), FontProgram::parsed)
+}
+
+/// A subset font: BaseFont starts with six capitals and a plus sign.
+fn is_subset(font: &FontFact) -> bool {
+    match &font.base_font {
+        NameEntry::Name(name) => {
+            name.len() > 6 && name[..6].iter().all(u8::is_ascii_uppercase) && name[6] == b'+'
+        }
+        _ => false,
+    }
 }
 
 /// A simple TrueType font's program, when read and well formed (veraPDF's
 /// TrueTypeFontProgram objects).
 fn true_type_program(font: &FontFact) -> Option<&SfntFacts> {
     match program(font)? {
-        FontProgram::Sfnt(sfnt) if true_type(font) => Some(sfnt),
+        FontProgram::TrueType(sfnt) if true_type(font) => Some(sfnt),
         _ => None,
     }
 }
@@ -615,42 +637,180 @@ rule!(
     "6.2.11.3.2",
     "An embedded Type 2 CIDFont has a CIDToGIDMap stream or /Identity.",
     FONTS,
-    |evidence| {
-        let missing = |f: &FontFact| {
-            !matches!(
-                f.cid_to_gid_map,
-                CidToGidMap::Identity | CidToGidMap::Stream
-            )
-        };
-        let outcome = on_fonts(evidence, cid_font_type2, |f| {
-            // veraPDF's containsFontFile: the program parsed.
-            if !missing(f) || program(f).and_then(FontProgram::parsed) != Some(true) {
-                return None;
-            }
-            Some(match f.cid_to_gid_map {
-                CidToGidMap::Absent => "embedded, without CIDToGIDMap".to_owned(),
-                _ => {
-                    "embedded, with a CIDToGIDMap that is neither a stream nor /Identity".to_owned()
-                }
-            })
-        });
-        // A program StrictPDF does not read (CFF in FontFile3) leaves
-        // containsFontFile open.
-        let open = evidence.fonts.as_ref().is_some_and(|facts| {
-            facts.observations.iter().any(|o| {
-                cid_font_type2(&o.fact)
-                    && missing(&o.fact)
-                    && matches!(program(&o.fact), Some(FontProgram::NotRead))
-            })
-        });
-        if outcome.is_satisfied() && open {
-            return RuleOutcome::Indeterminate(IncompleteReason::Unsupported {
-                feature: "CFF programs of CIDFontType2 fonts",
-            });
+    |evidence| on_fonts(evidence, cid_font_type2, |f| {
+        let missing = matches!(
+            f.cid_to_gid_map,
+            CidToGidMap::Absent | CidToGidMap::Malformed
+        );
+        if !missing || contains_font_file(f) != Some(true) {
+            return None;
         }
-        outcome
-    }
+        Some(match f.cid_to_gid_map {
+            CidToGidMap::Absent => "embedded, without CIDToGIDMap".to_owned(),
+            _ => "embedded, with a CIDToGIDMap that is neither a stream nor /Identity".to_owned(),
+        })
+    })
 );
+
+/// A Type 1 font (veraPDF's PDType1Font objects).
+fn type1(font: &FontFact) -> bool {
+    font.role == FontRole::Resource && subtype_is(font, &[b"Type1", b"MMType1"])
+}
+
+/// A descendant CIDFont (veraPDF's PDCIDFont objects).
+fn cid_font(font: &FontFact) -> bool {
+    font.role == FontRole::Descendant && subtype_is(font, &[b"CIDFontType0", b"CIDFontType2"])
+}
+
+rule!(
+    /// R-6.2.11.4.2-1: an embedded subset Type 1 font's CharSet lists
+    /// exactly the program's glyphs.
+    Type1CharSet,
+    "R-6.2.11.4.2-1",
+    "6.2.11.4.2",
+    "The CharSet of an embedded subset Type 1 font lists all glyphs of its program.",
+    FONTS,
+    |evidence| on_fonts(evidence, type1, |f| {
+        let descriptor = f.descriptor.as_ref()?;
+        let listed = descriptor.char_set.as_ref()?;
+        if contains_font_file(f) != Some(true) || !is_subset(f) {
+            return None;
+        }
+        let program: &[Vec<u8>] = match &descriptor.program {
+            FontProgram::Type1(t) => &t.glyphs,
+            FontProgram::Cff(CffFacts {
+                charset: CffCharset::Names(names),
+                ..
+            }) => names,
+            _ => &[],
+        };
+        char_set_problem(listed, program)
+    })
+);
+
+/// veraPDF's `charSetListsAllGlyphs` (PDF/A-2 and later): the CharSet has
+/// as many names as the program, or one fewer, and both list the same
+/// glyphs apart from `.notdef`.
+fn char_set_problem(listed: &[Vec<u8>], program: &[Vec<u8>]) -> Option<String> {
+    let listed: BTreeSet<&[u8]> = listed.iter().map(Vec::as_slice).collect();
+    let program: BTreeSet<&[u8]> = program.iter().map(Vec::as_slice).collect();
+    let show = |name: &[u8]| format!("/{}", String::from_utf8_lossy(name));
+    if listed.len() != program.len() && listed.len() + 1 != program.len() {
+        return Some(format!(
+            "CharSet lists {} glyphs, the program has {}",
+            listed.len(),
+            program.len()
+        ));
+    }
+    let notdef: &[u8] = b".notdef";
+    if let Some(name) = listed
+        .iter()
+        .find(|n| **n != notdef && !program.contains(*n))
+    {
+        return Some(format!(
+            "CharSet lists {}, which the program lacks",
+            show(name)
+        ));
+    }
+    if let Some(name) = program
+        .iter()
+        .find(|n| **n != notdef && !listed.contains(*n))
+    {
+        return Some(format!(
+            "the program has {}, which CharSet does not list",
+            show(name)
+        ));
+    }
+    None
+}
+
+rule!(
+    /// R-6.2.11.4.2-2: an embedded subset CIDFont's CIDSet lists exactly
+    /// the program's CIDs.
+    CidFontCidSet,
+    "R-6.2.11.4.2-2",
+    "6.2.11.4.2",
+    "The CIDSet of an embedded subset CIDFont lists all glyphs of its program.",
+    FONTS,
+    |evidence| on_fonts(evidence, cid_font, |f| {
+        let descriptor = f.descriptor.as_ref()?;
+        if matches!(descriptor.cid_set, CidSet::Absent | CidSet::Unread)
+            || contains_font_file(f) != Some(true)
+            || !is_subset(f)
+        {
+            return None;
+        }
+        let CidSet::Bytes(bits) = &descriptor.cid_set else {
+            return Some("CIDSet cannot be decoded".to_owned());
+        };
+        cid_set_problem(f, &descriptor.program, bits)
+    })
+);
+
+/// The CIDs a CIDFont's program has (veraPDF's `getCIDList`), and whether
+/// it has a glyph for a CID other than 0 (`containsCID`).
+fn program_cids<'f>(
+    font: &'f FontFact,
+    program: &'f FontProgram,
+) -> (Vec<u32>, Box<dyn Fn(u32) -> bool + 'f>) {
+    match program {
+        FontProgram::Cff(CffFacts {
+            charset: CffCharset::Cids(pairs),
+            ..
+        }) => (
+            pairs.iter().map(|&(cid, _)| cid).collect(),
+            Box::new(move |cid| {
+                pairs
+                    .binary_search_by_key(&cid, |&(c, _)| c)
+                    .is_ok_and(|i| pairs[i].1 != 0)
+            }),
+        ),
+        FontProgram::TrueType(sfnt) => {
+            let glyphs = u32::from(sfnt.glyph_count());
+            match &font.cid_to_gid_map {
+                CidToGidMap::Stream(gids) => {
+                    let contains = move |cid: u32| {
+                        cid != 0
+                            && usize::try_from(cid)
+                                .ok()
+                                .and_then(|i| gids.get(i))
+                                .is_some_and(|&gid| u32::from(gid) < glyphs)
+                    };
+                    let list = (0..u32::try_from(gids.len()).unwrap_or(u32::MAX))
+                        .filter(|&cid| contains(cid))
+                        .collect();
+                    (list, Box::new(contains))
+                }
+                // Identity, also by default.
+                _ => (
+                    (0..u32::from(sfnt.h_metrics)).collect(),
+                    Box::new(move |cid| cid != 0 && cid < glyphs),
+                ),
+            }
+        }
+        _ => (Vec::new(), Box::new(|_| false)),
+    }
+}
+
+/// veraPDF's `cidSetListsAllGlyphs` (PDF/A-2 and later).
+fn cid_set_problem(font: &FontFact, program: &FontProgram, bits: &[u8]) -> Option<String> {
+    let bit = |cid: u32| {
+        usize::try_from(cid / 8)
+            .ok()
+            .and_then(|i| bits.get(i))
+            .is_some_and(|byte| byte & (0x80 >> (cid % 8)) != 0)
+    };
+    let (cids, contains) = program_cids(font, program);
+    if let Some(cid) = cids.iter().find(|&&cid| cid != 0 && !bit(cid)) {
+        return Some(format!(
+            "the program has CID {cid}, which CIDSet does not list"
+        ));
+    }
+    let size = u32::try_from(bits.len() * 8).unwrap_or(u32::MAX);
+    (1..size)
+        .find(|&cid| bit(cid) && !contains(cid))
+        .map(|cid| format!("CIDSet lists CID {cid}, which the program lacks"))
+}
 
 rule!(
     /// R-6.2.11.6-1: a non-symbolic TrueType program has a non-symbolic
