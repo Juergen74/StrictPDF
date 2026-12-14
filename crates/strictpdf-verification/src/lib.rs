@@ -30,6 +30,7 @@ pub use content::graphics::{
     ExtGStateFact, FormEntries, HalftoneFact, ImageEntries, ImageRole, IntentSource,
     RenderingIntentFact, XObjectFact,
 };
+pub use content::spot::{ObjectShape, SpotColourFact, SpotSpace};
 pub use content::text::TextShowFact;
 pub use content::{
     ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,

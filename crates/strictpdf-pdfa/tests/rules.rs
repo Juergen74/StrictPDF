@@ -85,6 +85,8 @@ fn profile_lists_the_slice_rules_and_is_not_complete() {
             "R-6.2.4.3-2",
             "R-6.2.4.3-3",
             "R-6.2.4.3-4",
+            "R-6.2.4.4-1",
+            "R-6.2.4.4-2",
             "R-6.2.5-1",
             "R-6.2.5-2",
             "R-6.2.5-3",
@@ -184,7 +186,7 @@ fn profile_lists_the_slice_rules_and_is_not_complete() {
         ]
     );
     // Supplementary checks are evaluated but not counted.
-    assert_eq!(profile.implemented(), 122);
+    assert_eq!(profile.implemented(), 124);
     assert_eq!(profile.total_rules, 146);
     assert!(!profile.is_complete());
 }

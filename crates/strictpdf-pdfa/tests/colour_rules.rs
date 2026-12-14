@@ -6,7 +6,8 @@ use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenanc
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
     ColourSource, ColourSpaceUse, ColourUseFact, ContentContext, DeviceFamily, EvidenceSet, Facts,
-    IccHeader, IntentSubtype, Observation, OutputIntentFact, OutputProfile,
+    IccHeader, IntentSubtype, ObjectShape, Observation, OutputIntentFact, OutputProfile,
+    SpotColourFact, SpotSpace,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -319,4 +320,122 @@ fn input_profile_rule() {
         eval(ColourSpaceUse::Device(DeviceFamily::Rgb)),
         RuleOutcome::NotApplicable
     );
+}
+
+fn with_spots(spaces: Vec<SpotSpace>, completeness: Completeness) -> EvidenceSet {
+    let mut set = EvidenceSet::default();
+    set.spot_colours = Some(Facts {
+        observations: spaces
+            .into_iter()
+            .map(|space| Observation {
+                fact: SpotColourFact {
+                    space,
+                    context: ContentContext::Page { index: 0 },
+                },
+                provenance: Provenance::at(ByteSpan { start: 0, end: 1 }),
+            })
+            .collect(),
+        completeness,
+    });
+    set
+}
+
+fn names(list: &[&str]) -> Vec<Vec<u8>> {
+    list.iter().map(|n| n.as_bytes().to_vec()).collect()
+}
+
+fn device_n(colorants: &[&str], described: &[&str]) -> SpotSpace {
+    SpotSpace::DeviceN {
+        colorants: names(colorants),
+        described: names(described),
+    }
+}
+
+fn separation(name: &str, alternate: Option<&str>, tint: Option<&str>) -> SpotSpace {
+    let shape = |n: Option<&str>| n.map(|n| ObjectShape::Name(n.as_bytes().to_vec()));
+    SpotSpace::Separation {
+        name: name.as_bytes().to_vec(),
+        alternate: shape(alternate),
+        tint_transform: shape(tint),
+    }
+}
+
+#[test]
+fn devicen_colorants_rule() {
+    let r = rule("R-6.2.4.4-1");
+    let complete = || Completeness::Complete;
+    let outcome = |spaces, completeness| r.evaluate(&with_spots(spaces, completeness));
+    assert_eq!(outcome(vec![], complete()), RuleOutcome::NotApplicable);
+    assert_eq!(
+        outcome(vec![separation("S", Some("A"), Some("T"))], complete()),
+        RuleOutcome::NotApplicable
+    );
+    // Process colorants and None need no description.
+    assert_eq!(
+        outcome(
+            vec![device_n(&["Cyan", "Black", "None", "Spot"], &["Spot"])],
+            complete()
+        ),
+        RuleOutcome::Passed
+    );
+    let RuleOutcome::Failed(violations) =
+        outcome(vec![device_n(&["Cy", "Spot"], &["Spot"])], incomplete())
+    else {
+        panic!("expected a failure");
+    };
+    assert!(violations[0].message.contains("/Cy"), "{violations:?}");
+    assert!(matches!(
+        outcome(vec![device_n(&["Spot"], &["Spot"])], incomplete()),
+        RuleOutcome::Indeterminate(_)
+    ));
+}
+
+#[test]
+fn separation_consistency_rule() {
+    let r = rule("R-6.2.4.4-2");
+    let complete = || Completeness::Complete;
+    let outcome = |spaces, completeness| r.evaluate(&with_spots(spaces, completeness));
+    assert_eq!(
+        outcome(vec![device_n(&["S"], &[])], complete()),
+        RuleOutcome::NotApplicable
+    );
+    assert_eq!(
+        outcome(
+            vec![
+                separation("S", Some("A"), Some("T")),
+                separation("S", Some("A"), Some("T")),
+                separation("Other", Some("B"), Some("T")),
+            ],
+            complete()
+        ),
+        RuleOutcome::Passed
+    );
+    let RuleOutcome::Failed(violations) = outcome(
+        vec![
+            separation("S", Some("A"), Some("T")),
+            separation("Other", Some("B"), Some("T")),
+            separation("S", Some("A"), Some("U")),
+            separation("S", Some("B"), Some("T")),
+        ],
+        complete(),
+    ) else {
+        panic!("expected a failure");
+    };
+    assert_eq!(violations.len(), 1);
+    assert!(violations[0].message.contains("/S "), "{violations:?}");
+    // An unread definition leaves the name undecided.
+    assert!(matches!(
+        outcome(
+            vec![
+                separation("S", Some("A"), Some("T")),
+                separation("S", None, Some("T")),
+            ],
+            complete()
+        ),
+        RuleOutcome::Indeterminate(_)
+    ));
+    assert!(matches!(
+        outcome(vec![separation("S", Some("A"), Some("T"))], incomplete()),
+        RuleOutcome::Indeterminate(_)
+    ));
 }

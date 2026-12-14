@@ -7,7 +7,8 @@ mod common;
 
 use common::collect;
 use strictpdf_verification::{
-    ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily, FactKind, Facts,
+    ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily, FactKind, Facts, ObjectShape,
+    SpotColourFact, SpotSpace,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -196,4 +197,124 @@ fn unreadable_profiles_leave_colour_use_unknown() {
         .unwrap();
     assert!(streams.completeness.is_complete());
     assert_eq!(streams.observations[0].fact.max_nesting, 1);
+}
+
+fn spots(bytes: &[u8]) -> Vec<SpotSpace> {
+    let found: Facts<SpotColourFact> = collect(bytes, FactKind::SpotColours).spot_colours.unwrap();
+    assert!(found.completeness.is_complete(), "{:?}", found.completeness);
+    found
+        .observations
+        .into_iter()
+        .map(|o| o.fact.space)
+        .collect()
+}
+
+#[test]
+fn devicen_spaces_report_colorants_and_their_descriptions() {
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /ColorSpace << \
+         /N1 [/DeviceN [/Cyan /Spot /None] /DeviceCMYK 5 0 R \
+              << /Colorants << /Spot [/Separation /Spot /DeviceCMYK 5 0 R] >> \
+                 /Process << /ColorSpace /DeviceCMYK /Components [/Cyan /Magenta] >> >>] \
+         /N2 [/DeviceN [/Orange] /DeviceRGB 5 0 R] >> >>",
+        vec![
+            O::S("", b"/N1 cs /N2 cs /N1 CS".to_vec()),
+            O::D("<< /FunctionType 2 /Domain [0 1] /N 1 >>"),
+        ],
+    );
+    let found = spots(&bytes);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(
+        found[0],
+        SpotSpace::DeviceN {
+            colorants: vec![b"Cyan".to_vec(), b"Spot".to_vec(), b"None".to_vec()],
+            described: vec![b"Spot".to_vec(), b"Cyan".to_vec(), b"Magenta".to_vec()],
+        }
+    );
+    // The Colorants entry is a Separation space of its own.
+    assert!(matches!(&found[1], SpotSpace::Separation { name, .. } if name == b"Spot"));
+    assert_eq!(
+        found[2],
+        SpotSpace::DeviceN {
+            colorants: vec![b"Orange".to_vec()],
+            described: vec![],
+        }
+    );
+    // Spaces inside Colorants are not colour uses.
+    assert_eq!(
+        uses(&bytes),
+        vec![
+            (device(DeviceFamily::Cmyk), ColourSource::SelectedSpace),
+            (device(DeviceFamily::Rgb), ColourSource::SelectedSpace),
+        ]
+    );
+}
+
+#[test]
+fn separation_definitions_compare_as_objects() {
+    // 5 (direct-like, indirect) and the inline dictionary are the same
+    // function; 6 is a stream compared by its data; 7 differs.
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /ColorSpace << \
+         /A [/Separation /Spot /DeviceCMYK 5 0 R] \
+         /B [/Separation /Spot /DeviceCMYK << /FunctionType 2 /Domain [0 1.0] /N 1 /X null >>] \
+         /C [/Separation /Other 8 0 R 6 0 R] \
+         /D [/Separation /Spot /DeviceCMYK 7 0 R] >> >>",
+        vec![
+            O::S("", b"/A cs /B cs /C cs /D cs".to_vec()),
+            O::D("<< /FunctionType 2 /Domain [0 1] /N 1 >>"),
+            O::S(
+                "/FunctionType 4 /Domain [0 1] /Range [0 1]",
+                b"{ }".to_vec(),
+            ),
+            O::D("<< /FunctionType 2 /Domain [0 1] /N 2 >>"),
+            O::D("/DeviceGray"),
+        ],
+    );
+    let found = spots(&bytes);
+    assert_eq!(found.len(), 3, "{found:?}");
+    let function = |n: &str| {
+        ObjectShape::Dictionary(vec![
+            (
+                b"Domain".to_vec(),
+                ObjectShape::Array(vec![
+                    ObjectShape::Number("0".into()),
+                    ObjectShape::Number("1".into()),
+                ]),
+            ),
+            (b"FunctionType".to_vec(), ObjectShape::Number("2".into())),
+            (b"N".to_vec(), ObjectShape::Number(n.into())),
+        ])
+    };
+    let cmyk = Some(ObjectShape::Name(b"DeviceCMYK".to_vec()));
+    assert_eq!(
+        found[0],
+        SpotSpace::Separation {
+            name: b"Spot".to_vec(),
+            alternate: cmyk.clone(),
+            tint_transform: Some(function("1")),
+        }
+    );
+    let SpotSpace::Separation {
+        alternate,
+        tint_transform,
+        ..
+    } = &found[1]
+    else {
+        panic!("{:?}", found[1]);
+    };
+    assert_eq!(alternate, &Some(ObjectShape::Name(b"DeviceGray".to_vec())));
+    let Some(ObjectShape::Stream { dictionary, data }) = tint_transform else {
+        panic!("{tint_transform:?}");
+    };
+    assert_eq!(data, b"{ }");
+    assert!(dictionary.iter().all(|(key, _)| key != b"Length"));
+    assert_eq!(
+        found[2],
+        SpotSpace::Separation {
+            name: b"Spot".to_vec(),
+            alternate: cmyk,
+            tint_transform: Some(function("2")),
+        }
+    );
 }
