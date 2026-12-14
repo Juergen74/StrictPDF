@@ -124,7 +124,7 @@ precision and implementation-limit checks can be exact later.
 
 Implemented so far: opening, effective xref, resolution, effective trailer,
 Catalog (PR #8), stream access (PR #10), page tree, inherited attributes and
-page boxes (PR #11). Resources and the effective version follow.
+page boxes (PR #11), resources, effective version and extensions (PR #12).
 
 ```rust
 pub enum RevisionPolicy { Latest, Exact(RevisionId) }
@@ -161,8 +161,25 @@ impl<'a> Document<'a> {
                               budget: &mut WorkBudget) -> AttributeLookup<'t>;
     pub fn page_box(&self, tree: &PageTree, page: usize, kind: PageBox,
                     budget: &mut WorkBudget) -> BoxValue;
-    // next: resources, effective version
+    // Resources (PR #12): three steps so every borrow has an owner
+    pub fn resources<'v>(&self, value: &'v ValueRef<'_>, container: ObjectOrigin)
+                         -> Result<Resources<'v>, ResourcesError>;
+    pub fn resource_category<'v>(&self, r: &Resources<'v>, c: ResourceCategory,
+                                 budget: &mut WorkBudget) -> CategoryLookup<'v>;
+    pub fn resource_entries<'c>(&self, c: &'c CategoryValue<'_>,
+                                budget: &mut WorkBudget) -> CategoryEntries<'c>;
+    // Version and extensions (PR #12)
+    pub fn version(&self, catalog: &Catalog, budget: &mut WorkBudget) -> EffectiveVersion;
+    pub fn extensions(&self, catalog: &Catalog, budget: &mut WorkBudget) -> Extensions;
 }
+
+pub enum CategoryEntries<'c> {
+    Named(Vec<ResourceEntry<'c>>),               // kind(), problem(): WrongType, DuplicateName,
+                                                 // Discriminator, StreamMismatch
+    ProcSet(Vec<ProcSetItem<'c>>), WrongContainer { found, provenance }, Incomplete(..),
+}
+pub struct EffectiveVersion { pub header: PdfVersion, pub catalog: CatalogVersion }
+//   effective(): later of the two; None when /Version is present but unreadable
 
 pub enum Resolution {
     Object(Arc<ResolvedObject>),                // body + stream bounds + ObjectOrigin

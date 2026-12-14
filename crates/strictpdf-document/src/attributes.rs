@@ -4,7 +4,7 @@
 use strictpdf_core::{IncompleteReason, ObjRef, Provenance, WorkBudget};
 use strictpdf_parser::{DictionaryEntry, Value, ValueKind};
 
-use crate::{Deref, Document, Field, PageTree, ValueRef};
+use crate::{Deref, Document, Field, ObjectOrigin, PageTree, ValueRef};
 
 /// The page attributes a Page may inherit from its ancestors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,6 +34,9 @@ pub struct Attribute<'t> {
     /// ancestor. PDF/A treats these differently (TN0010 A002/A003), so it
     /// is always reported.
     pub holder: ObjRef,
+    /// How the holder was reached; values written directly in it take
+    /// their provenance from here.
+    pub origin: ObjectOrigin,
     pub inherited: bool,
     pub entry: &'t DictionaryEntry,
     pub value: ValueRef<'t>,
@@ -166,6 +169,7 @@ impl<'a> Document<'a> {
                 Field::Present(entry, Deref::Value(value)) => {
                     return AttributeLookup::Found(Attribute {
                         holder: origin.id,
+                        origin,
                         inherited: depth > 0,
                         entry,
                         value,
@@ -267,6 +271,7 @@ impl<'a> Document<'a> {
                     Field::Present(entry, Deref::Value(value)) => clip(self.rect(
                         &Attribute {
                             holder: origin.id,
+                            origin,
                             inherited: false,
                             entry,
                             value,
