@@ -70,6 +70,17 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
             ("R-6.5.2-1", RuleOutcomeKind::Passed),
             ("R-6.5.2-2", RuleOutcomeKind::Passed),
             ("R-6.6.2.1-1", RuleOutcomeKind::Passed),
+            ("R-6.8-1", RuleOutcomeKind::NotApplicable),
+            ("R-6.8-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.8-3", RuleOutcomeKind::NotApplicable),
+            ("R-6.8-4", RuleOutcomeKind::NotApplicable),
+            ("R-6.9-1", RuleOutcomeKind::NotApplicable),
+            ("R-6.9-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.9-3", RuleOutcomeKind::NotApplicable),
+            ("R-6.9-4", RuleOutcomeKind::NotApplicable),
+            ("R-6.10-1", RuleOutcomeKind::Passed),
+            ("R-6.10-2", RuleOutcomeKind::Passed),
+            ("R-6.11-1", RuleOutcomeKind::Passed),
             (
                 "ISO-32000-1:2008/14.4/permanent-file-identifier",
                 RuleOutcomeKind::Passed
@@ -84,9 +95,9 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
     // claimed. The supplementary check is not counted as a profile rule.
     assert_eq!(report.status, ValidationStatus::Indeterminate);
     assert!(report.findings.is_empty());
-    assert_eq!(report.coverage.implemented, 45);
+    assert_eq!(report.coverage.implemented, 56);
     assert_eq!(report.coverage.total_rules, 146);
-    assert_eq!(report.coverage.passed, 24);
+    assert_eq!(report.coverage.passed, 27);
 }
 
 #[test]

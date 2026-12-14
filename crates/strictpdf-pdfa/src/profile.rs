@@ -2,8 +2,8 @@
 
 use crate::Rule;
 use crate::rules::{
-    actions, annotations, colour, content, file_structure, forms, metadata, objects, streams,
-    supplementary, syntax,
+    actions, annotations, colour, content, features, file_structure, files, forms, metadata,
+    objects, optional_content, streams, supplementary, syntax,
 };
 
 /// An ordered set of rules and how much of the normative profile they cover.
@@ -70,6 +70,17 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &actions::NoCatalogAdditionalActions,
     &actions::NoPageAdditionalActions,
     &metadata::CatalogMetadataPresent,
+    &files::EmbeddedFileMimeType,
+    &files::FileNames,
+    &files::Relationship,
+    &files::Associated,
+    &optional_content::ConfigName,
+    &optional_content::UniqueConfigName,
+    &optional_content::OrderListsGroups,
+    &optional_content::NoAutoState,
+    &features::NoAlternatePresentations,
+    &features::NoPresentationSteps,
+    &features::NoRequirements,
     &supplementary::PermanentFileIdentifier,
     &supplementary::InlineImageInterpolate,
 ];
