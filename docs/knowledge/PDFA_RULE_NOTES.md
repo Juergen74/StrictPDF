@@ -1,0 +1,322 @@
+# PDF/A-3b rule notes
+
+**Status:** harvested 2026-12-14 from `StrictPDF-reference` (0.8.192, commit
+`881f475`), mainly `docs/standards/PDFA3B_STANDARDS_CROSSWALK.md`,
+`docs/IMPLEMENTATION_STATUS.md` §C and
+`docs/assessments/VERAPDF_RUNTIME_MODEL_ASSESSMENT.md`. The table in §4 was
+generated from those two files and then checked by hand; the long-form
+analysis per rule stays in the reference (`docs/standards/VERAPDF_MODEL_MAPPING.md`,
+338 KB) and is linked rather than copied.
+
+Rule ids are those of the pinned profile:
+[veraPDF-validation-profiles `fc5a92f2`, PDFA-3B.xml](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml)
+(146 unique ids). The profile is a reference, not the standard: where it and
+ISO 19005-3 disagree, the notes say so.
+
+## 1. How to read the table
+
+- **Profile condition**: short paraphrase of the profile test.
+- **Evidence the check needs**: the veraPDF model object the rule targets,
+  plus the kind of evidence a StrictPDF verification fact must supply.
+  The codes come from the crosswalk:
+
+  | Code | Evidence | Why it is hard |
+  |---|---|---|
+  | syntax/structure | raw bytes, tokens, xref and revision layout | PDF/A limits differ from base PDF; needs revision-aware physical evidence |
+  | content+resources | decoded content, operator state, resource scope | a resource dictionary alone cannot decide; needs use context |
+  | colour/ICC | ICC bytes, default colour spaces, output intents, overprint, transparency | cross-object identity and inheritance |
+  | image/JPX | image dictionaries and JPEG 2000 boxes | JPX container semantics differ from the PDF dictionary |
+  | font program+glyph use | used glyphs, CMaps, embedded programs | presence of `/FontFile` is not embedding proof |
+  | interactive/revisions | annotations, actions, signatures, revisions | traversal and ownership matter |
+  | XMP/RDF | XMP packets, schemas, extension schemas | prefixes are not namespaces; several packets |
+  | associated files | `/AF`, file specs, `/AFRelationship`, MIME | vocabulary and placement only settled by TN0010 A027 |
+
+- **0.8 native**: `impl` = evaluator covered the profile predicate;
+  `partial` = evaluator existed but only for a documented subset of
+  documents (it never produced a pass outside that subset); `none` = no
+  evaluator. Totals: 3 impl, 89 partial, 54 none.
+- **Known limits in 0.8**: first sentences of the 0.8 scope note. They tell
+  the rewrite which sub-cases were *not* covered and so have no regression
+  evidence yet.
+
+## 2. veraPDF runtime behaviour to keep in mind
+
+veraPDF (Greenfield parser, 1.30.3 inspected) is the reference
+implementation people compare against, but it is not an oracle. Findings
+from source reading and controlled fixtures:
+
+1. **Zero-instance rules count as passed.** A rule with no target objects is
+   not evaluated, but the report shows it as `PASSED`. StrictPDF must report
+   "not applicable" or "not decided" instead.
+2. **Traversal-wide deduplication by model id.** An object reached twice is
+   checked once. With XMP this hides violations: a bad property in the
+   Catalog packet is skipped when an equal property id was already seen in a
+   Page packet (measured false negative for R-6.6.2.3.1-2), and with a shared
+   stream R-6.6.4-1 "passes" with zero checks.
+3. **Xref-enumerated objects are traversed even if unreachable** from the
+   Catalog; physical bytes not in the xref are not.
+4. **Synthetic document-wide booleans.** R-6.1.4-2 has one `CosXRef` per
+   document, set false by the first bad separator and never reset; for a
+   stream-only file it is a default `true` (a pass without a classic table).
+   StrictPDF says not applicable for stream-only files.
+5. **Post-EOF size is a signed byte.** The tail length is searched in the last
+   1024 bytes and narrowed to a Java `byte`, so 256 junk bytes wrap to 0 and
+   pass R-6.1.3-3.
+6. **Header comment defaults.** If the second line is not `%` plus four bytes,
+   all four values become 0 and R-6.1.2-2 fails, even for a truncated short
+   comment that StrictPDF can't establish.
+7. **Deferred rules.** R-6.2.2-2 and R-6.8-4 run after traversal; the
+   `gOutputCS` profile variable is updated as output-intent objects are
+   visited, *after* rules on the current object run (order dependence).
+8. **No universal "unknown".** Missing data becomes a null COS object, an
+   empty link, a false property or an exception, depending on the path.
+   Parse exceptions produce *no* rule result, which is not a pass.
+
+## 3. Technical Note 0010 interpretations that apply to PDF/A-3
+
+TN0010 (PDF Association, reviewed by ISO TC 171 SC 2 WG 5) is the only
+settled interpretation source. Items with Part 3 effect:
+
+| Item | Interpretation | Rules affected |
+|---|---|---|
+| A002, A003 | Named resources must be defined in the *explicitly associated* Resources (Page, Form, Tiling Pattern, Type 3 font, annotation appearance); page-tree inheritance does not count | R-6.2.2-2 |
+| A004 | Count q/Q nesting per content stream, not across Forms | R-6.1.13-8 |
+| A005 | Name and string length use decoded bytes | R-6.1.13-3, -4 |
+| A007 | CID limit applies to CMap syntax | R-6.1.13-10 (profile's `maximalCID` may differ) |
+| A008 | Vertical metrics consistency is out of scope | R-6.2.11.5-1 |
+| A010 | Unreferenced named resources only need low-level syntax (§6.1.2–6.1.13) | all resource rules |
+| A011/A015 | Setting a resource in the graphics state is use; device colours must be device-independent even when unused | R-6.2.4.3-2…-4 |
+| A016 | CharSet/CIDSet are optional | R-6.2.11.4.2-1, -2 |
+| A018 | Non-zero reals between ± the minimum are prohibited | R-6.1.13-5 |
+| A019 | Maximum real: "approximately" wording, practical limit unresolved | R-6.1.13-2 |
+| A020 | Validate XMP values by type only | R-6.6.2.3.1-2 |
+| A021 | `xmpMM:History` is only a "should" | none |
+| A023 | Button widget normal appearance is a subdictionary; multiple widgets via parent field | R-6.3.3-3, -4 |
+| A024 | OPM 1 prohibited with ICCBased CMYK when the matching overprint is on | R-6.2.4.2-2 (clause label differs) |
+| A025 | Embedded CMap `usecmap` should only name predefined CMaps | R-6.2.11.3.3-3 |
+| A026 | DeviceGray allowed for soft-mask images | R-6.2.4.3-4 |
+| A027 | `/AFRelationship` required on the file spec; each embedded file spec in at least one `/AF` array; may be in several | R-6.8-3, R-6.8-4 |
+| A028 | Default colour spaces must be in the explicitly associated Resources | R-6.2.2-2 |
+| A029 | Missing `valueType`/`field` equals empty array | R-6.6.2.3.3-6, -15, -17 |
+
+## 4. Per-rule table
+
+### 6.1 File structure
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.1.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L10) | header starts at zero and matches the PDF 1.0–1.7 pattern | `CosDocument`; syntax/structure | impl | Evaluates the pinned header predicate; not a complete file-structure compliance proof. |
+| [R-6.1.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L23) | the four inspected header bytes each exceed 127 | `CosDocument`; syntax/structure | partial | On a supported parsed header, reads original bytes after the complete LF, CR or CRLF EOL: `%` and then four unsigned bytes; it never scans ahead. The first observed wrong marker or low byte fails with its one-byte original-input span … |
+| [R-6.1.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L38) | last file identifier is present and nonempty | `CosDocument`; syntax/structure | impl | Depends on verified selected trailer evidence; only the profile's ID predicate is covered. |
+| [R-6.1.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L50) | trailer encryption flag is not true | `CosTrailer`; syntax/structure | impl | Detects encryption presence; does not decrypt or validate security handlers. |
+| [R-6.1.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L60) | no bytes follow the final EOF marker | `CosDocument`; syntax/structure | partial | Uses the final owned EOF region in a verified physical inventory, independent of historical revision selection; supports verified classic and xref-stream histories. |
+| [R-6.1.4-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L74) | xref line endings satisfy the model's PDF/A predicate | `CosXRef`; syntax/structure | partial | Checks original separator bytes for each physically established classic revision, independent of selected history; LF, CR and CRLF pass. Extra established whitespace fails at its first extra byte, even if a later revision is incomplete. |
+| [R-6.1.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L84) | hexadecimal strings have an even digit count | `CosString`; syntax/structure | partial | ISO 19005-3:2012 §6.1.6 requires even parity; ISO 32000-1:2008 §7.3.4.3 ignores whitespace and otherwise permits an odd final nibble to be padded. |
+| [R-6.1.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L96) | hexadecimal strings contain only hex digits | `CosString`; syntax/structure | partial | ISO 32000-1:2008 §7.3.4.3 defines the hexadecimal alphabet, applied through ISO 19005-3:2012 §5.1. |
+| [R-6.1.7.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L106) | declared stream length equals actual length | `CosStream`; syntax/structure | none | – |
+| [R-6.1.7.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L119) | stream and endstream delimiters meet the model's EOL predicates | `CosStream`; syntax/structure | partial | Reuses selected-effective indexed-stream enumeration and `BoundaryEvidence`, including graph-unreachable streams and supported xref/object-stream containers. |
+| [R-6.1.7.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L129) | profile checks F, FFilter and FDecodeParms absent; ISO text prints FDecodeParams; owner policy covers both spellings | `CosStream`; syntax/structure | partial | Direct non-null `/F`, `/FFilter`, `/FDecodeParams`, and `/FDecodeParms` occurrences fail with key provenance. The owner-approved project policy covers both decode-parameter spellings … |
+| [R-6.1.7.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L141) | stream filter is in the profile list, or Crypt uses Identity | `CosFilter`; syntax/structure | partial | Uses bounded selected-effective indexed-stream enumeration and resolved filter evidence, including ordered arrays and supported indirect values. |
+| [R-6.1.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L153) | the model's Unicode name has valid UTF-8 | `CosUnicodeName`; syntax/structure | partial | ISO 19005-3:2012 §6.1.8 makes these categories mandatory; ISO 32000-1:2008 §7.3.5 identifies their decoded name bytes as UTF-8. |
+| [R-6.1.9-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L167) | indirect object spacing satisfies the model's PDF/A predicate | `CosIndirect`; syntax/structure | partial | Checks every directly serialized indexed definition retained in a complete verified inventory, including supported classic and stream-only revision histories. |
+| [R-6.1.10-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L177) | inline-image filter or abbreviation is in the profile list | `CosIIFilter`; syntax/structure | partial | Parses a validated inline-image header through `ID`, retaining the unique `/Filter` or `/F` key span and value spans. Failure-only evaluation supports direct filter names and flat arrays of names … |
+| [R-6.1.12-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L189) | permissions dictionary has only UR3 and DocMDP entries | `PDPerms`; interactive/revisions | partial | Checks key names only (direct or indirect Catalog `/Perms`, selected revision); an extra key fails even beside a duplicate-key problem. Absent is `NotApplicable` … |
+| [R-6.1.12-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L203) | if permissions contain DocMDP, digest-location, method and value keys are absent | `PDSigRef`; interactive/revisions | partial | One result per `/Reference` dictionary of a field-owned signature (direct or indirect arrays and elements; shared indirect dictionaries count once). `/DocMDP` is read as key presence only. |
+| [R-6.1.13-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L218) | integer is in the signed 32-bit range | `CosInteger`; syntax/structure | partial | Scans syntax in indexed direct and compressed object definitions across supported verified revisions, each revision's trailer, and supported page/Form/tiling-pattern/Type 3 content streams. |
+| [R-6.1.13-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L230) | real is within plus or minus 3.403e38 | `CosReal`; syntax/structure | partial | Shares the indexed-object, trailer and supported-content coverage of `R-6.1.13-1`. Real magnitudes above 3.403e38 fail … |
+| [R-6.1.13-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L242) | string length is less than 32768 | `CosString`; syntax/structure | partial | Scans decoded strings and dictionary-key names in indexed direct and compressed definitions across supported verified revisions, each revision's trailer, and supported page/Form/tiling-pattern/Type 3 content streams. |
+| [R-6.1.13-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L254) | name representation length is at most 127 | `CosName`; syntax/structure | partial | Shares the indexed-object, trailer and supported-content coverage of `R-6.1.13-3`. Decoded name lengths include `#xx` escapes; over-limit findings retain source coordinates and survive incomplete later evidence. |
+| [R-6.1.13-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L266) | real is zero or its absolute value is at least 1.175e-38 | `CosReal`; syntax/structure | partial | Shares the indexed-object, trailer and supported-content coverage of `R-6.1.13-1`. Nonzero real magnitudes below 1.175e-38 fail; zero passes. |
+| [R-6.1.13-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L278) | indirect-object count is at most 8388607 | `CosDocument`; syntax/structure | partial | Counts in-use and compressed entries of the selected revision's effective xref (free entries excluded; trailer `/Size` and sparse high object numbers are not counted). |
+| [R-6.1.13-8](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L290) | graphics save nesting is at most 28 | `Op_q_gsave`; syntax/structure | partial | Interpreted page streams and invoked Forms retain their existing per-context counting, including failures from incomplete or unbalanced page/Form content. |
+| [R-6.1.13-9](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L302) | DeviceN component count is at most 32 | `PDDeviceN`; syntax/structure | partial | Structural DeviceN model (`[/DeviceN names alternate tint attributes?]`, non-empty direct name array); only the names count is evaluated. |
+| [R-6.1.13-10](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L314) | maximum CID is at most 65535 | `CMapFile`; syntax/structure | partial | New bounded PDF CMap syntax parser (not the SFNT `cmap` parser) feeds the rule. |
+| [R-6.1.13-11](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L326) | each bounding-box dimension is between 3 and 14400 inclusive | `CosBBox`; syntax/structure | partial | Checks MediaBox and CropBox (inherited values count per page) and TrimBox, BleedBox and ArtBox of every page in the selected revision's page tree, with exact decimal arithmetic on direct four-number arrays (direct or one indirect level). |
+
+### 6.2 Graphics, fonts, colour
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.2.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L339) | an undefined operator instance always fails | `Op_Undefined`; content+resources | partial | A proven unknown operator in page content, reached Forms, selected effective indexed Form/tiling-pattern streams, or CharProc streams of a Type 3 font selected by `Tf` in interpreted page/reached-Form content fails with object identity, … |
+| [R-6.2.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L351) | the content model reports no inherited resource names | `PDContentStream`; content+resources | partial | Failure-only supplementary evaluation covers reached Form XObjects with absent `/Resources` and supported named-resource use (`Do`, `Tf`, `gs`, `CS`/`cs`, `sh`, Pattern `SCN`/`scn`, or named `BDC`/`DP` properties), plus Page content with such use when the … |
+| [R-6.2.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L365) | output ICC class is printer or monitor, space is RGB, CMYK or Gray, and version is below 5 | `ICCOutputProfile`; colour/ICC | partial | Checks header fields after bounded header/tag-table structure checks. ICC tag semantics and complete ICC profile validity are not established. |
+| [R-6.2.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L381) | all output intents share the same indirect output profile according to the model | `OutputIntents`; colour/ICC | partial | Compares indirect object/generation identity, not bytes. Structural header/tag-table inspection is not complete ICC profile conformance. |
+| [R-6.2.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L393) | GTS_PDFX output intents do not contain DestOutputProfileRef | `PDOutputIntent`; colour/ICC | partial | Evaluates each sufficiently interpreted output-intent dictionary; malformed or missing subtype evidence is indeterminate. |
+| [R-6.2.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L405) | input ICC class, colour space and version match the profile's allowed sets | `ICCInputProfile`; colour/ICC | partial | Evaluated only for ICCBased spaces actually selected by supported Page/reached-Form content (`CS`/`cs`, device-default dispatch) and direct `/ColorSpace` on invoked images; unreferenced resources are exempt (§6.2.2). |
+| [R-6.2.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L421) | ICCBased CMYK has overprint disabled or OPM zero | `PDICCBasedCMYK`; colour/ICC | partial | Applies to ICCBased CMYK selected at supported page/Form paint uses and tested uncoloured Type 1 pattern slices; uses the effective channel-specific `/OP`/`/op` and `/OPM`. Nested Forms only with a complete Page-to-paint chain. |
+| [R-6.2.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L435) | DeviceRGB resolves to an RGB output colour space | `PDDeviceRGB`; colour/ICC | none | – |
+| [R-6.2.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L445) | DeviceCMYK resolves to a CMYK output colour space | `PDDeviceCMYK`; colour/ICC | none | – |
+| [R-6.2.4.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L455) | DeviceGray has a non-null output colour space | `PDDeviceGray`; colour/ICC | none | – |
+| [R-6.2.4.4-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L465) | the model reports DeviceN colorants present | `PDDeviceN`; colour/ICC | none | – |
+| [R-6.2.4.4-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L477) | same-name Separation tint and alternate definitions are consistent according to the model | `PDSeparation`; colour/ICC | none | – |
+| [R-6.2.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L487) | TR is absent | `PDExtGState`; content+resources | partial | Failure-only for supported Page, inherited-resource and reached-Form `gs` uses, and `gs` in a selected coloured Type 1 pattern with a direct Pattern colour-space selection and verified own resources … |
+| [R-6.2.5-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L497) | TR2 is absent or Default | `PDExtGState`; content+resources | partial | Failure-only for unique direct `/TR2 /Identity` in a verified indirect or inline ExtGState referenced by Page `gs`. The Page prefix through that use is limited to valid `q`, `Q` and resolved `gs`, with no stack underflow or exhausted limits … |
+| [R-6.2.5-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L507) | HTP is absent | `PDExtGState`; content+resources | partial | Failure-only for a unique direct non-null `/HTP` in a verified indirect or inline ExtGState referenced by Page `gs` within the `q`/`Q`/`gs`-only prefix; painting is not required. |
+| [R-6.2.5-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L517) | halftone type is 1 or 5 | `PDHalftone`; content+resources | partial | Failure-only for a unique Page `gs` ExtGState whose direct `/HT` reference resolves to a directly serialized, unfiltered stream with unique direct `/Type /Halftone`, integer `/HalftoneType 6`, valid positive dimensions and exact threshold-data length. |
+| [R-6.2.5-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L529) | HalftoneName is absent | `PDHalftone`; content+resources | partial | Failure-only for a unique Page `gs` in the supported `q`/`Q`/`gs` prefix whose ExtGState has a direct halftone dictionary or one directly resolved indirect dictionary/stream target with one unique non-null `/HalftoneName` … |
+| [R-6.2.5-6](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L539) | profile checks component `/TransferFunction` using raw parent-key names; it skips the Table 134 `/Default` condition. StrictPDF adds a limited private failure-only Page `gs` slice using output-profile device-space context; no-finding cases remain indeterminate. | `PDHalftone`; content+resources | partial | Failure-only for supported Page `gs` references through the restricted `q`/`Q`/`gs` prefix to Type 5 parents with dictionary-based Type 1 components, using one shared inspected `/GTS_PDFA1` output-intent profile to derive supported Gray/RGB/CMYK device-space context. |
+| [R-6.2.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L551) | Rendering intent is one of the four standard names. Private failure-only coverage includes supported root-Page/invoked-Form `ri`, root-Page-selected coloured Type 1 Patterns, uncoloured Type 1 Patterns selected through direct named `[/Pattern /DeviceRGB]` resources with three numeric components or `[/Pattern /DeviceGray]` resources with one numeric component or `[/Pattern /DeviceCMYK]` resources with four numeric components or direct `[/Pattern [/CalGray dictionary]]` with one numeric component or direct `[/Pattern [/CalRGB dictionary]]` or `[/Pattern [/Lab dictionary]]` with three numeric components, supported Page/Form ExtGState `/RI`, and narrow Page/Form Image `/Intent`. DeviceGray and DeviceCMYK DefaultGray/DefaultCMYK/OutputIntent compliance, CalGray/CalRGB calibration validity, Lab parameter validity and other bases remain outside this slice; no-finding cases remain Indeterminate. A separate owner-approved failure-only base-PDF stream-definition slice covers selected direct device-backed and shape-only CalGray/CalRGB/Lab-backed `ri`-only patterns without claiming execution. | `CosRenderingIntent`; colour/ICC | partial | Failure-only for supported root-Page and invoked-Form direct `ri`, selected Type 1 coloured/uncoloured Pattern `ri`, selected ExtGState `/RI`, and narrow Page/Form image `/Intent` paths. |
+| [R-6.2.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L563) | image Alternates is absent | `PDXImage`; image/JPX | partial | Failure-only evaluation scans verified selected-effective indexed streams, identifies image dictionaries from a unique direct `/Subtype /Image` and optional unique direct `/Type /XObject`, then reports any top-level decoded `/Alternates` key regardless of value. |
+| [R-6.2.8-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L573) | image OPI is absent | `PDXImage`; image/JPX | partial | Uses the same verified selected-effective indexed-stream and direct image-identification evidence as `R-6.2.8-1`. |
+| [R-6.2.8-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L583) | image Interpolate is false | `PDXImage`; image/JPX | partial | Failure-only evaluation reports a direct true or non-Boolean value, or a supported once-resolved indirect true, non-Boolean, or stream target. Findings point to the original direct value or declaring reference span … |
+| [R-6.2.8.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L621) | JPEG 2000 has one, three or four colour channels | `JPEG2000`; image/JPX | partial | Failure-only evaluation accepts a unique direct `/JPXDecode` filter with no preceding filter and null/absent `/DecodeParms`, then parses a contiguous JPX box stream with `jpxb` compatibility, one codestream, at most one codestream header and one layer header, … |
+| [R-6.2.8.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L633) | JPEG 2000 has an overriding colour space or satisfies the profile's colour-specification count alternatives | `JPEG2000`; image/JPX | none | – |
+| [R-6.2.8.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L645) | JPEG 2000 has an overriding colour space or method 1, 2 or 3 | `JPEG2000`; image/JPX | none | – |
+| [R-6.2.8.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L657) | JPEG 2000 has an overriding colour space, no enum colour space, or enum value other than 19 | `JPEG2000`; image/JPX | none | – |
+| [R-6.2.8.3-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L667) | JPEG 2000 has no bpcc box and bit depth is 1 through 38 | `JPEG2000`; image/JPX | none | – |
+| [R-6.2.8-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L593) | image is a mask, has no bit depth, or has depth 1, 2, 4, 8 or 16 | `PDXImage`; image/JPX | partial | Applies ISO 32000-1:2008 §8.9.5.1 Table 89 through ISO 19005-3:2012 §5.1. |
+| [R-6.2.8-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L607) | mask bit depth is absent or 1 | `PDMaskImage`; image/JPX | partial | Applies ISO 32000-1:2008 §8.9.5.1 Table 89 through ISO 19005-3:2012 §5.1. |
+| [R-6.2.9-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L680) | Form excludes PS Subtype2, PS entry and OPI | `PDXForm`; content+resources | none | – |
+| [R-6.2.9-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L690) | Form Ref entry is absent | `PDXForm`; content+resources | none | – |
+| [R-6.2.9-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L700) | XObject subtype is not PS | `PDXObject`; content+resources | none | – |
+| [R-6.2.10-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L710) | blend mode is in the profile's standard-mode list | `CosBM`; colour/ICC | none | – |
+| [R-6.2.10-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L724) | page has an output colour space, a group colour space, or no transparency | `PDPage`; colour/ICC | none | – |
+| [R-6.2.11.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L736) | font Type is Font | `PDFont`; font program+glyph use | partial | Evaluates discovered page Font resources, not all PDF model objects or actual text use. |
+| [R-6.2.11.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L753) | font subtype is in the profile's seven-subtype list | `PDFont`; font program+glyph use | partial | Supported declarations include Type1/MMType1, TrueType, Type3, Type0, CIDFontType0/2; this evaluator checks the dictionary subtype only. Separate SFNT directory evidence is not a PDF/A rule result. |
+| [R-6.2.11.2-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L772) | font is Type3 or the model has a font name | `PDFont`; font program+glyph use | none | – |
+| [R-6.2.11.2-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L786) | simple font is standard or FirstChar is present | `PDSimpleFont`; font program+glyph use | none | – |
+| [R-6.2.11.2-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L799) | simple font is standard or LastChar is present | `PDSimpleFont`; font program+glyph use | none | – |
+| [R-6.2.11.2-6](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L812) | simple font is standard or Widths count equals LastChar minus FirstChar plus one | `PDSimpleFont`; font program+glyph use | none | – |
+| [R-6.2.11.2-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L828) | font-file subtype is absent or Type1C, CIDFontType0C or OpenType | `PDFont`; font program+glyph use | partial | Checks accessible FontFile3 dictionary/stream evidence; directory-level SFNT inspection is limited to the supported TrueType-outline subset and does not prove full font-program validity. |
+| [R-6.2.11.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L844) | Type0 CMap is Identity-H/V or its registry, ordering and supplement agree as specified | `PDType0Font`; font program+glyph use | none | – |
+| [R-6.2.11.3.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L861) | CIDFontType2 has CIDToGIDMap unless no font file is present | `PDCIDFont`; font program+glyph use | none | – |
+| [R-6.2.11.3.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L873) | CMap name is on the predefined list or the model finds an embedded file | `PDCMap`; font program+glyph use | none | – |
+| [R-6.2.11.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L887) | CMap WMode matches its dictionary WMode | `CMapFile`; font program+glyph use | none | – |
+| [R-6.2.11.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L900) | referenced CMap name is on the predefined list | `PDReferencedCMap`; font program+glyph use | none | – |
+| [R-6.2.11.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L914) | font is Type3 or Type0, uses rendering mode 3, or has a font file | `PDFont`; font program+glyph use | partial | Evaluated for fonts used by reached text-showing operators; unsupported/incomplete content remains Indeterminate. |
+| [R-6.2.11.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L926) | glyph uses rendering mode 3, or presence is unknown or true | `Glyph`; font program+glyph use | none | – |
+| [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | none | – |
+| [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | none | – |
+| [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | none | – |
+| [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | none | – |
+| [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | none | – |
+| [R-6.2.11.6-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L995) | nonsymbolic font or no Encoding entry | `PDTrueTypeFont`; font program+glyph use | none | – |
+| [R-6.2.11.6-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1005) | nonsymbolic font, one cmap, or cmap30 present | `TrueTypeFontProgram`; font program+glyph use | none | – |
+| [R-6.2.11.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1017) | glyph name is not .notdef | `Glyph`; font program+glyph use | none | – |
+
+### 6.3 Annotations
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1027) | annotation subtype belongs to the profile's allowed list | `PDAnnot`; interactive/revisions | partial | Only annotations reached through verified page trees and supported arrays are evaluated; missing or malformed names are indeterminate. |
+| [R-6.3.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1041) | Popup annotation or F flag entry present | `PDAnnot`; interactive/revisions | partial | Malformed or unavailable flags remain indeterminate; incomplete discovery never proves absence. |
+| [R-6.3.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1053) | when F exists, required print bit is set and four excluded bits are clear | `PDAnnot`; interactive/revisions | partial | Nonnegative integer tokens are reduced modulo 512 to evaluate the mapped profile bits through bit position 9, with shared work charged per token byte; this remains exact above `u64::MAX`. |
+| [R-6.3.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1070) | zero-size, Popup or Link annotation, or AP exists | `PDAnnot`; interactive/revisions | partial | Supported page-array occurrences only; exact decimal comparisons resolve direct or bounded indirect numeric coordinates through the selected-revision resolver, including its supported first-revision compressed members. |
+| [R-6.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1080) | AP is absent or contains only N according to the model | `PDAnnot`; interactive/revisions | partial | Direct and indirect appearance dictionaries are supported; empty or extra-key dictionaries fail. Complete applicability is not established. |
+| [R-6.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1092) | button widget with normal appearance has a dictionary containing appearances | `PDAnnot`; interactive/revisions | partial | Uses supported direct or verified inherited field type and the inspected veraPDF runtime's nonempty stream-valued state interpretation; it does not validate stream contents. |
+| [R-6.3.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1104) | non-button normal appearance is a stream | `PDAnnot`; interactive/revisions | partial | Distinguishes indirect stream objects from direct or indirect dictionaries; unsupported, unresolved and limited evidence remains conservative. |
+
+### 6.4 Interactive forms
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1117) | widget has neither A nor AA | `PDWidgetAnnot`; interactive/revisions | partial | Reconciles supported page Widgets and field-tree membership; null keys and incomplete discovery remain conservative. |
+| [R-6.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1129) | form field has no AA | `PDFormField`; interactive/revisions | partial | The profile predicate does not check field `/A`; ISO/profile discrepancy U4 remains unresolved. |
+| [R-6.4.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1139) | NeedAppearances is absent or false | `PDAcroForm`; interactive/revisions | partial | Direct/indirect AcroForm and Boolean values are supported; malformed and unresolved evidence is indeterminate. |
+| [R-6.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1149) | AcroForm XFA is absent | `PDAcroForm`; interactive/revisions | partial | Key presence does not require resolving the payload; explicit null is indeterminate. |
+| [R-6.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1159) | document NeedsRendering is false | `CosDocument`; interactive/revisions | partial | Present false and null are indeterminate because the profile and ISO key-presence restriction differ; true fails. |
+| [R-6.4.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1169) | signature ByteRange covers the entire document according to the model | `PDSignature`; interactive/revisions | partial | Exact original hexadecimal gap and supported revision boundaries; earlier signatures under later revisions remain indeterminate. |
+| [R-6.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1182) | signing certificate is present in PKCS data | `PKCSDataObject`; interactive/revisions | partial | Supported issuer/serial identity matching; uncertain Names and certificate choices remain indeterminate. |
+| [R-6.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1195) | PKCS data contains exactly one SignerInfo | `PKCSDataObject`; interactive/revisions | partial | Counts supported parsed SignerInfos; malformed and unsupported SignedData cannot pass. |
+
+### 6.5 Actions
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.5.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1210) | action subtype is in the profile's allowed list | `PDAction`; interactive/revisions | partial | Graph and applicability are bounded; incomplete discovery remains conservative. |
+| [R-6.5.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1224) | named action is NextPage, PrevPage, FirstPage or LastPage | `PDNamedAction`; interactive/revisions | partial | Only established Named actions are evaluated; unresolved names and subtype are conservative. |
+| [R-6.5.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1238) | document has no additional actions | `PDDocument`; interactive/revisions | partial | Raw key presence fails even for null; runtime behavior differs for null. |
+| [R-6.5.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1248) | page has no additional actions | `PDPage`; interactive/revisions | partial | One result per verified page; failed page-tree discovery remains indeterminate. |
+
+### 6.6 Metadata
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.6.2.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1258) | document metadata is present | `PDDocument`; XMP/RDF | partial | Checks supported Catalog metadata resolution and stream dictionary evidence. An absent or wrong direct `/Type` remains Failed when `/Subtype` resolution errors … |
+| [R-6.6.2.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1270) | XMP packet bytes attribute is absent | `XMPPackage`; XMP/RDF | partial | Inspects top-level `xpacket` processing instructions before the XML root in the selected Catalog packet and uniquely established `/Type /Metadata`, `/Subtype /XML` streams indexed in any verified revision, including graph-disconnected streams. |
+| [R-6.6.2.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1280) | XMP packet encoding attribute is absent | `XMPPackage`; XMP/RDF | partial | Same current and historical indexed `/Type /Metadata`, `/Subtype /XML` stream scope as `R-6.6.2.1-2`; an exact `encoding` pseudo-attribute in a top-level pre-root `xpacket` processing instruction fails. |
+| [R-6.6.2.1-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1290) | XMP serialization is valid according to the model | `XMPPackage`; XMP/RDF | partial | Malformed XML fails in the selected Catalog packet and uniquely typed current or historically indexed Metadata XML streams. |
+| [R-6.6.2.1-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1304) | XMP actual encoding is UTF-8 | `XMPPackage`; XMP/RDF | partial | Invalid UTF-8 bytes and a uniquely parsed XML declaration naming another encoding fail for uniquely established current or historically indexed Metadata XML streams. |
+| [R-6.6.2.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1318) | property is predefined or defined in the main or current package | `XMPProperty`; XMP/RDF | none | – |
+| [R-6.6.2.3.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1328) | property value type is correct according to the model | `XMPProperty`; XMP/RDF | none | – |
+| [R-6.6.2.3.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1340) | extension schema object contains no undefined fields | `ExtensionSchemaObject`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1352) | extension schema container is a valid bag and has the model's expected prefix | `ExtensionSchemasContainer`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1365) | schema name is valid text and has the expected prefix | `ExtensionSchemaDefinition`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1378) | schema namespace URI is valid and has the expected prefix | `ExtensionSchemaDefinition`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1391) | schema prefix is valid text and has the expected prefix | `ExtensionSchemaDefinition`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1404) | schema property sequence is valid and its prefix is absent or expected | `ExtensionSchemaDefinition`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-6](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1417) | schema value-type sequence is valid and its prefix is absent or expected | `ExtensionSchemaDefinition`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1430) | property name is valid text and has the expected prefix | `ExtensionSchemaProperty`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-8](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1443) | property value type is valid text, defined, and has the expected prefix | `ExtensionSchemaProperty`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-9](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1457) | property category is external or internal, valid text and has the expected prefix | `ExtensionSchemaProperty`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-10](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1471) | property description is valid text and has the expected prefix | `ExtensionSchemaProperty`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-11](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1484) | value-type name is valid text and has the expected prefix | `ExtensionSchemaValueType`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-12](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1497) | value-type namespace URI is valid and has the expected prefix | `ExtensionSchemaValueType`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-13](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1510) | value-type prefix is valid text and has the expected prefix | `ExtensionSchemaValueType`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-14](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1523) | value-type description is valid text and has the expected prefix | `ExtensionSchemaValueType`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-15](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1536) | value-type field sequence is valid and its prefix is absent or expected | `ExtensionSchemaValueType`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-16](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1549) | field name is valid text and has the expected prefix | `ExtensionSchemaField`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-17](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1562) | field value type is valid text, defined, and has the expected prefix | `ExtensionSchemaField`; XMP/RDF | none | – |
+| [R-6.6.2.3.3-18](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1576) | field description is valid text and has the expected prefix | `ExtensionSchemaField`; XMP/RDF | none | – |
+| [R-6.6.4-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1589) | main XMP package contains PDF/A identification | `MainXMPPackage`; XMP/RDF | partial | Checks supported `part`, `conformance`, `amd`, or `corr` property occurrences in selected Catalog XMP, including `amd`-only and `corr`-only identification; duplicate or incomplete evidence is indeterminate. |
+| [R-6.6.4-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1599) | PDF/A identification part equals 3 | `PDFAIdentification`; XMP/RDF | partial | Same supported XMP parsing scope as above; an identified `amd`-only or `corr`-only packet no longer bypasses this required property predicate. |
+| [R-6.6.4-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1611) | identification conformance is A, B or U | `PDFAIdentification`; XMP/RDF | partial | Evaluates the pinned predicate; an identified `amd`-only or `corr`-only packet no longer bypasses this required property predicate. A passing value does not establish that the document satisfies that conformance level. |
+| [R-6.6.4-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1623) | part-property prefix is absent or pdfaid | `PDFAIdentification`; XMP/RDF | partial | ISO 19005-3:2012 §6.6.4 Table 8 prescribes the prefix; the pinned profile predicate is `partPrefix == null // partPrefix == "pdfaid"`. |
+| [R-6.6.4-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1635) | conformance-property prefix is absent or pdfaid | `PDFAIdentification`; XMP/RDF | partial | ISO 19005-3:2012 §6.6.4 Table 8 prescribes the prefix; the pinned profile predicate is `conformancePrefix == null // conformancePrefix == "pdfaid"`. |
+| [R-6.6.4-6](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1647) | amendment-property prefix is absent or pdfaid | `PDFAIdentification`; XMP/RDF | partial | ISO 19005-3:2012 §6.6.4 Table 8 prescribes the prefix; the pinned profile predicate is `amdPrefix == null // amdPrefix == "pdfaid"`. |
+| [R-6.6.4-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1659) | corrigendum-property prefix is absent or pdfaid | `PDFAIdentification`; XMP/RDF | partial | ISO 19005-3:2012 §6.6.4 Table 8 prescribes the prefix; the pinned profile predicate is `corrPrefix == null // corrPrefix == "pdfaid"`. |
+
+### 6.8 Embedded / associated files
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1671) | embedded file Subtype matches the profile's MIME-like regular expression | `EmbeddedFile`; associated files | partial | Only discovered supported file specifications and stream dictionaries are inspected. |
+| [R-6.8-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1683) | file specification without EF or with both F and UF | `CosFileSpecification`; associated files | partial | Traversal limited to supported name trees and Catalog `/AF` references. |
+| [R-6.8-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1696) | file specification has AFRelationship | `CosFileSpecification`; associated files | partial | Checks presence in discovered specifications; full normative relationship ownership is not established. |
+| [R-6.8-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1706) | file specification is associated according to the model | `CosFileSpecification`; associated files | partial | Supported graph traversal is incomplete; do not treat as complete Associated Files conformance. |
+
+### 6.9
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.9-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1716) | optional-content configuration Name is nonempty | `PDOCConfig`; interactive/revisions | partial | Fails a verified selected-revision `/D` or `/Configs` configuration with a missing, directly or once-resolved null, or direct non-string `/Name`; also fails a once-resolved indirect non-stream, non-null, non-string target. |
+| [R-6.9-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1726) | optional-content configuration Name is not duplicated | `PDOCConfig`; interactive/revisions | partial | Failure-only exact comparison of nonempty decoded Unicode scalar sequences, using strict Table D.2 PDFDocEncoding and BOM-prefixed UTF-16BE (including valid surrogate pairs). |
+| [R-6.9-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1738) | model reports no OCG missing from Order | `PDOCConfig`; interactive/revisions | partial | Fails when a verified selected-revision OCG from a fully checked direct or once-resolved `/OCGs` array is omitted from a fully checked direct or once-resolved `/Order`. |
+| [R-6.9-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1750) | optional-content configuration AS is absent | `PDOCConfig`; interactive/revisions | partial | Fails any direct non-null `/AS` value, irrespective of type, and a once-resolved indirect non-null, non-stream, non-reference target. |
+
+### 6.10
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.10-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1760) | document has no alternate presentations | `PDDocument`; interactive/revisions | partial | ISO 19005-3:2012 §6.10 prohibits the local name-dictionary key; ISO 32000-1:2008 §7.3.10 supports equivalent direct/indirect values. Checks the verified selected Catalog and its inline or once-resolved non-stream `/Names` dictionary with unique local keys. |
+| [R-6.10-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1770) | page PresSteps is absent | `PDPage`; interactive/revisions | partial | Evaluates verified Page leaves of the selected tree. Absence, direct or once-resolved indirect null, an absent selected-effective-xref entry, and an exact-generation free entry are treated as omitted under ISO 32000-1:2008 §§7.3.7 and 7.3.9. |
+
+### 6.11
+
+| Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
+|---|---|---|---|---|
+| [R-6.11-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1780) | catalog Requirements is absent | `CosDocument`; interactive/revisions | partial | Checks the verified selected-revision Catalog, including direct dictionaries and generation-zero compressed Catalog members resolved by the existing first-revision object-stream path when linearization is not declared. |
+
+## 5. Supplementary checks (not profile rules)
+
+0.8 also had four failure-only checks with ISO clause ids. They never count
+toward the 146 and can never produce a pass.
+
+| Id | What fails | Notes |
+|---|---|---|
+| `ISO-19005-3:2012/6.2.8.1/inline-image-interpolate` | Inline image `/I true` (Interpolate) in interpreted page or reached Form content | 0.8 stopped at the first inline image per stream (`ID` ends parsing) |
+| `ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header` | Embedded JPX ICC profile with a device class or colour space prohibited by ISO 32000-1 Table 68 | Only one unambiguous METH 2/3 profile; no version cut-off |
+| `ISO-19005-3:2012/6.6.2.1/page-metadata-stream-dictionary` | Page `/Metadata` stream without the required `/Type /Metadata /Subtype /XML` | Not the Catalog profile rule |
+| `ISO-32000-1:2008/12.5.3/annotation-flags-reserved-bits` | Annotation `/F` ≥ 1024 | Values ≤ 1023 prove nothing; negative values unresolved |
+
+## 6. Open questions carried over
+
+- Whether the catalog `/Version` lower than the header downgrades the version
+  (§7.5.2 vs Table 28).
+- Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.
+- `/AFRelationship` vocabulary and file-spec vs stream `/Subtype` placement for
+  MIME (R-6.8-*), beyond A027.
+- `null` and missing-object semantics for optional entries (§7.3.9) in each
+  rule's applicability.
+- Signature owner discovery (`/Perms`, unreachable signatures, `/Reference`):
+  see the reference's runtime assessment §"Normative Signature Scope".
