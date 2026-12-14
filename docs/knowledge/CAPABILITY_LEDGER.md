@@ -126,7 +126,7 @@ those of MIGRATION_PLAN §6.
 | Compliance status aggregation | `src/validator.rs::status` | pdfa / facade | ported | #9 | `strictpdf_pdfa::status`, with the 0.8 test |
 | Report types | `src/report.rs` | facade | rewritten | #9 | Typed `Location` (with decoded span), per-rule `RuleSummary`, `Coverage` |
 | Public `validate_pdfa3b` | `src/validator.rs` | facade | rewritten | #9 | Runs parser → document → verification → pdfa; never `Compliant` until the profile is complete |
-| PDF/A-3b profile coverage: 146 rules | 3 impl / 89 partial / 54 none | pdfa | in progress | #42, #45 | All 146 evaluated since #42. #45: correctness measured against the veraPDF PDF_A-2b/3b test files by `tools/conformance` (916 of 998 as expected; deviations in `tools/conformance/expected.txt`). Per-rule notes in PDFA_RULE_NOTES §4 |
+| PDF/A-3b profile coverage: 146 rules | 3 impl / 89 partial / 54 none | pdfa | in progress | #42, #45 | All 146 evaluated since #42. #45: correctness measured against the veraPDF PDF_A-2b/3b test files by `tools/conformance` (916 of 998 as expected; deviations in `tools/conformance/expected.txt`). #46: undefined operators and colour use only in content that is run (A010); transparency group `/CS` as colour use: 917 of 998 as expected, 13 deviations explained, 68 open. Per-rule notes in PDFA_RULE_NOTES §4 |
 
 ## 6. Dropped
 

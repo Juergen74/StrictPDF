@@ -31,6 +31,7 @@ pub(crate) mod jpx;
 mod operators;
 pub(crate) mod overprint;
 mod paint;
+mod reached;
 mod scan;
 pub(crate) mod sfnt;
 pub(crate) mod spot;
@@ -218,6 +219,18 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         &transparency_completeness,
         budget,
     );
+    // What content does counts only in content that is run (TN0010 A010):
+    // undefined operators and colour use. Page content is always run;
+    // `explicit` knows every other stream.
+    let reached = reached::streams(&out.resources, &walker.appearances, &walker.type3_glyphs);
+    let run = |provenance: &strictpdf_core::Provenance| {
+        provenance.object.is_none_or(|stream| {
+            !walker.explicit.contains_key(&stream) || reached.contains(&stream)
+        })
+    };
+    out.undefined.retain(|o| run(&o.provenance));
+    out.colour.uses.retain(|o| run(&o.provenance));
+    out.colour.spots.retain(|o| run(&o.provenance));
     let colour_completeness = match out.colour_gap.take() {
         Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
         _ => completeness.clone(),
