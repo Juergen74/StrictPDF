@@ -7,7 +7,7 @@ use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
     ColourSource, ColourSpaceUse, ColourUseFact, ContentContext, DeviceFamily, EvidenceSet, Facts,
     IccHeader, IntentSubtype, ObjectShape, Observation, OutputIntentFact, OutputProfile,
-    SpotColourFact, SpotSpace,
+    PageTransparencyFact, SpotColourFact, SpotSpace,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -456,4 +456,80 @@ fn devicen_component_limit_rule() {
         outcome(vec![device_n(&many, &[])]),
         RuleOutcome::Failed(_)
     ));
+}
+
+#[test]
+fn page_group_colour_space_rule() {
+    let r = rule("R-6.2.10-2");
+    let eval = |pages: &[(bool, bool)], intents: Vec<OutputIntentFact>, known: Completeness| {
+        let mut set = EvidenceSet::default();
+        set.page_transparency = Some(Facts {
+            observations: pages
+                .iter()
+                .enumerate()
+                .map(|(page, &(transparency, group_colour_space))| Observation {
+                    fact: PageTransparencyFact {
+                        page,
+                        transparency,
+                        group_colour_space,
+                    },
+                    provenance: Provenance::at(ByteSpan { start: 0, end: 1 }),
+                })
+                .collect(),
+            completeness: Completeness::Complete,
+        });
+        set.output_intents = Some(Facts {
+            observations: intents
+                .into_iter()
+                .map(|fact| Observation {
+                    fact,
+                    provenance: Provenance::at(ByteSpan { start: 0, end: 1 }),
+                })
+                .collect(),
+            completeness: known,
+        });
+        r.evaluate(&set)
+    };
+    let pdfa = || {
+        vec![intent(
+            b"GTS_PDFA1",
+            stream(9, header(b"prtr", b"CMYK", 4)),
+            false,
+        )]
+    };
+    let bare = [(false, false), (true, true), (true, false)];
+    match eval(&bare, vec![], Completeness::Complete) {
+        RuleOutcome::Failed(v) => assert_eq!(v.len(), 1),
+        other => panic!("expected Failed, got {other:?}"),
+    }
+    assert_eq!(
+        eval(&bare, pdfa(), Completeness::Complete),
+        RuleOutcome::Passed
+    );
+    // An intent that is not GTS_PDFA1 does not help.
+    assert!(
+        eval(
+            &bare,
+            vec![intent(
+                b"GTS_PDFX",
+                stream(9, header(b"prtr", b"CMYK", 4)),
+                false
+            )],
+            Completeness::Complete
+        )
+        .is_failed()
+    );
+    // Unknown intents: a page that would fail is undecided.
+    assert!(matches!(
+        eval(&bare, vec![], incomplete()),
+        RuleOutcome::Indeterminate(_)
+    ));
+    assert_eq!(
+        eval(&[(false, false), (true, true)], vec![], incomplete()),
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        eval(&[], vec![], Completeness::Complete),
+        RuleOutcome::NotApplicable
+    );
 }
