@@ -4,10 +4,10 @@
 
 use strictpdf_verification::{
     EvidenceRequest, EvidenceSet, ExtGStateFact, FactKind, HalftoneFact, ImageEntries, ImageRole,
-    JpxData, JpxHeader, XObjectFact,
+    InlineFlag, JpxData, JpxHeader, XObjectFact,
 };
 
-use super::{each, only_if};
+use super::{all_of, each, only_if};
 use crate::RuleOutcome;
 
 const XOBJECTS: EvidenceRequest = EvidenceRequest::of(FactKind::XObjects);
@@ -221,12 +221,20 @@ rule!(
     NoImageInterpolate,
     "R-6.2.8-3",
     "6.2.8",
-    "An image XObject's Interpolate entry is absent or false.",
-    XOBJECTS,
-    |evidence| on_images(evidence, |x, i| {
-        i.interpolate
-            .then(|| format!("{} has Interpolate true", xobject(x)))
-    })
+    "An image's Interpolate entry (I for an inline image) is absent or false.",
+    XOBJECTS.union(EvidenceRequest::of(FactKind::InlineImages)),
+    |evidence| all_of([
+        on_images(evidence, |x, i| {
+            i.interpolate
+                .then(|| format!("{} has Interpolate true", xobject(x)))
+        }),
+        // veraPDF's PDInlineImage is a PDXImage; a value that is not a
+        // boolean reads as false there.
+        each(evidence.inline_images.as_ref(), |fact| {
+            (fact.interpolate == InlineFlag::Value(true))
+                .then(|| "inline image has I (Interpolate) true".to_owned())
+        }),
+    ])
 );
 
 rule!(
