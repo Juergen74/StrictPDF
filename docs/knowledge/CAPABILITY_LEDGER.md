@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 44 |
-| in progress | 6 |
-| pending | 20 |
+| rewritten | 45 |
+| in progress | 7 |
+| pending | 18 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -99,8 +99,8 @@ those of MIGRATION_PLAN §6.
 | Type 3 `.notdef` | `type3_notdef` | verification | pending | – | |
 | Images, alternates, inline-image filters and interpolate | `image_alternates`, `inline_image_filter`, `inline_image_interpolate` | verification | in progress | #15 | #15: every inline image of every reached stream (0.8 stopped at the first per stream): R-6.1.10-1 and the supplementary interpolate check. #21: `XObjectFact` for every image and form XObject in reached resources, plus image `/Mask` and `/SMask` streams with their role (R-6.2.8-1..5, R-6.2.9-1..3) |
 | JPX channels and embedded ICC | `jpx_channels` | verification | pending | – | |
-| Document XMP metadata (historical revisions) | `historical_metadata`, `src/xmp.rs` | verification | pending | – | `roxmltree` lives here |
-| Page metadata streams | `page_metadata` | verification | pending | – | |
+| Document XMP metadata (historical revisions) | `historical_metadata`, `src/xmp.rs` | verification | in progress | #22 | `xmp::xml` is our own minimal namespace-aware XML reader (no `roxmltree`, no new dependency; DOCTYPE is a problem). `xmp::rdf` reads XMP's RDF serialization with the XMP Toolkit's structure and problems, as veraPDF uses it. `XmpPacketFact` for every `/Type /Metadata /Subtype /XML` stream of the selected revision (R-6.6.2.1-2..5, R-6.6.4-1..7). Earlier revisions and extension schemas (R-6.6.2.3.x) follow |
+| Page metadata streams | `page_metadata` | verification | rewritten | #22 | No page-specific code: every metadata stream is a packet fact, `catalog` marks the document's |
 | Annotations | `annotations` | verification | rewritten | #19 | `AnnotationFact` per entry of each page's `/Annots`: Subtype, F, zero-size Rect, AP keys and normal appearance kind (stream, state dictionary with its stream count), Widget `/FT` inherited through `/Parent`, A/AA presence (R-6.3.x, R-6.4.1-1). Wrongly typed values are recorded as such and judged as veraPDF reads them (a non-integer F is null; a missing Subtype fails R-6.3.1-1), where 0.8 left them indeterminate. An unreadable entry (key twice, unresolvable) leaves the annotation out and the family incomplete |
 | Actions and action graph | `actions`, `action_graph` | verification | rewritten | #19 | `ActionFact` per action object (deduplicated by object id; first route kept as `ActionSource`) from OpenAction, Catalog/page/annotation/field `/AA` (only the trigger events of §12.6.3 for each holder, as 0.8 and veraPDF), annotation and outline `/A`, and `/Next` chains (one or an array, depth 32). Destinations are not actions. `AdditionalActionsFact` for the Catalog and pages with an `/AA` key (R-6.5.2-x). 0.8's edge list and alias identity checks are not needed for the rules |
 | Outlines | parts of `action_graph` | verification | rewritten | #19 | Walked only for item `/A` actions: `/First` and `/Next` links as indirect references, each item once, depth 256. 0.8's outline structure verification (Count, Prev/Last consistency) is not ported; no rule needs it |
@@ -115,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (69 of 146 rules after #21), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (80 of 146 rules after #22), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

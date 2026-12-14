@@ -98,7 +98,7 @@ needs restructuring; **C** reference for ideas only.
 | ExtGState | `extgstate`, `extgstate_tr`, `halftone_transfer_function` | B | |
 | Fonts | `font`, `sfnt`, `sfnt_cache`, `pdf_cmap`, `cid_limit`, `type3_notdef` | A (sfnt, cmap) / B | `sfnt` (4.8k) is a clean leaf |
 | Images | `image_alternates`, `jpx_channels`, `inline_image_*` | B | |
-| Metadata | `historical_metadata`, `page_metadata`, `src/xmp.rs` | B | `roxmltree` dependency lives here |
+| Metadata | `historical_metadata`, `page_metadata`, `src/xmp.rs` | B | 0.8 used `roxmltree`; the rewrite has its own minimal XML reader (decided 2026-12-14, #22) |
 | Interactive | `annotations`, `actions`, `action_graph`, `interactive_forms` | B | All import rule types |
 | Security | `signatures`, `signature_references`, `pkcs7`, `permissions` | B (pkcs7 A) | |
 | Physical facts | `filter_declaration`, `object_limits`, parts of `whole_file` | B | |

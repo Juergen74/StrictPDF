@@ -237,7 +237,7 @@ scan: the device and ICC-based colour spaces content puts to use. `Annotations`,
 `AdditionalActions`, `FormFields` and `InteractiveForm` (PR #19) come from one walk of the Catalog
 (OpenAction, AA, Outlines, AcroForm field tree) and every page's `/AA` and `/Annots`. `FileSpecifications` and
 `EmbeddedFiles` (PR #20) come from a walk of every object reachable from the trailer;
-`OptionalContentConfigs`, `CatalogFeatures` and `PresentationSteps` from the Catalog and pages. `XObjects`, `ExtGStates` and `RenderingIntents` (PR #21) come with the content facts, from every reached resource dictionary and the `ri` operator. Facts about the file as a whole (every revision's
+`OptionalContentConfigs`, `CatalogFeatures` and `PresentationSteps` from the Catalog and pages. `XObjects`, `ExtGStates` and `RenderingIntents` (PR #21) come with the content facts, from every reached resource dictionary and the `ri` operator. `XmpPackets` (PR #22) reads every metadata stream with our own XML reader into an XMP property tree (`XmpNode`). Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the
