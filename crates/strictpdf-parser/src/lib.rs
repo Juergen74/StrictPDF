@@ -10,6 +10,7 @@
 //! ([`parse_object_stream`]), incremental revisions ([`parse_revisions`]) and
 //! the physical inventory of the whole file ([`build_inventory`]).
 
+pub mod content;
 mod decode;
 mod error;
 mod inventory;
@@ -42,6 +43,8 @@ pub use xref::{
 };
 pub use xref_stream::{XrefStream, parse_companion_xref_stream, parse_xref_stream};
 
+#[cfg(test)]
+mod content_tests;
 #[cfg(test)]
 mod inventory_tests;
 #[cfg(test)]

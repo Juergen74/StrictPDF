@@ -61,6 +61,7 @@ pub struct Parser<'a> {
     lexer: Lexer<'a>,
     limits: ObjectLimits,
     values: usize,
+    references: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -77,7 +78,21 @@ impl<'a> Parser<'a> {
             lexer: Lexer::new(input, limits.lexer()),
             limits,
             values: 0,
+            references: true,
         })
+    }
+
+    /// A parser that reads `n g R` as two numbers and a keyword, as content
+    /// streams require (ISO 32000-1 §7.8.2: no indirect references there).
+    pub fn without_references(mut self) -> Self {
+        self.references = false;
+        self
+    }
+
+    /// Starts a fresh value count, for callers that parse a long sequence
+    /// of independent values (content operands) under one limit each.
+    pub fn reset_value_count(&mut self) {
+        self.values = 0;
     }
 
     pub fn position(&self) -> usize {
@@ -314,6 +329,9 @@ impl<'a> Parser<'a> {
         first: &[u8],
         first_span: ByteSpan,
     ) -> Result<Option<(ObjRef, usize)>, SyntaxError> {
+        if !self.references {
+            return Ok(None);
+        }
         let mut look = self.lexer.clone();
         let Some(second) = lookahead(&mut look)? else {
             return Ok(None);

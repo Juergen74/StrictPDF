@@ -1,0 +1,249 @@
+//! Scanning one content stream: decode, tokenize, and keep the state the
+//! facts need (graphics-state nesting, compatibility sections, inline
+//! images). Nothing is drawn and no operand is checked against its
+//! operator; later families add that state here as they need it.
+
+use std::borrow::Cow;
+
+use strictpdf_core::{
+    BudgetKind, ByteSpan, DecodedSpan, IncompleteReason, ObjRef, Provenance, RetainedCharge,
+    WorkBudget,
+};
+use strictpdf_document::{Decoded, Document};
+use strictpdf_parser::SyntaxError;
+use strictpdf_parser::content::{
+    ContentItem, ContentLimits, ContentParser, InlineDataError, inline_data_length,
+};
+
+use super::discovery::Unit;
+use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
+use crate::Observation;
+
+/// Inline image data larger than this (decoded) is not followed.
+const INLINE_INFLATE_LIMIT: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Default)]
+pub(super) struct Output {
+    pub streams: Vec<Observation<ContentStreamFact>>,
+    pub undefined: Vec<Observation<UndefinedOperatorFact>>,
+    pub inline_images: Vec<Observation<InlineImageFact>>,
+}
+
+/// A stream's place in the scanned bytes.
+struct Segment {
+    start: usize,
+    stream: ObjRef,
+    data: ByteSpan,
+}
+
+/// The decoded bytes of a unit: one stream, or a page's streams joined
+/// with a line feed between them (§7.8.2).
+struct Bytes<'a> {
+    bytes: Cow<'a, [u8]>,
+    segments: Vec<Segment>,
+    _charge: Option<RetainedCharge>,
+}
+
+impl Bytes<'_> {
+    fn provenance(&self, span: ByteSpan) -> Provenance {
+        let at = self
+            .segments
+            .partition_point(|s| s.start <= span.start)
+            .saturating_sub(1);
+        let Some(segment) = self.segments.get(at) else {
+            return Provenance::default();
+        };
+        let local = ByteSpan {
+            start: span.start - segment.start,
+            end: span.end.saturating_sub(segment.start),
+        };
+        Provenance::at(segment.data)
+            .with_object(segment.stream)
+            .with_decoded(DecodedSpan {
+                stream: segment.stream,
+                span: local,
+            })
+    }
+
+    fn malformed(&self, error: &SyntaxError) -> IncompleteReason {
+        IncompleteReason::Malformed {
+            at: self.provenance(ByteSpan {
+                start: error.offset,
+                end: error.offset,
+            }),
+            detail: error.detail,
+        }
+    }
+}
+
+fn exhausted(e: strictpdf_core::Exhausted) -> IncompleteReason {
+    IncompleteReason::BudgetExhausted { resource: e.kind }
+}
+
+fn decode<'a>(
+    document: &Document<'a>,
+    unit: &Unit,
+    budget: &mut WorkBudget,
+) -> Result<Bytes<'a>, IncompleteReason> {
+    let mut parts = Vec::with_capacity(unit.streams.len());
+    for object in &unit.streams {
+        let access = document
+            .stream(object, budget)
+            .ok_or(IncompleteReason::Unsupported {
+                feature: "content stream that is not a stream",
+            })?;
+        match document.decode(&access, budget) {
+            Decoded::Data(data) => parts.push(data),
+            Decoded::Unsupported { .. } => {
+                return Err(IncompleteReason::Unsupported {
+                    feature: "content stream filter StrictPDF does not decode",
+                });
+            }
+            Decoded::Invalid { detail, at } => {
+                return Err(IncompleteReason::Malformed { at, detail });
+            }
+            Decoded::Incomplete(reason) => return Err(reason),
+            _ => {
+                return Err(IncompleteReason::Unsupported {
+                    feature: "content stream decoding",
+                });
+            }
+        }
+    }
+    if let [_] = parts.as_slice() {
+        let part = parts.remove(0);
+        let segments = vec![Segment {
+            start: 0,
+            stream: part.stream,
+            data: part.data,
+        }];
+        return Ok(Bytes {
+            bytes: part.bytes,
+            segments,
+            _charge: None,
+        });
+    }
+    let total: usize = parts.iter().map(|p| p.bytes.len() + 1).sum();
+    let charge = budget.retain(total).map_err(exhausted)?;
+    let mut bytes = Vec::with_capacity(total);
+    let mut segments = Vec::with_capacity(parts.len());
+    for part in parts {
+        segments.push(Segment {
+            start: bytes.len(),
+            stream: part.stream,
+            data: part.data,
+        });
+        bytes.extend_from_slice(&part.bytes);
+        bytes.push(b'\n');
+    }
+    Ok(Bytes {
+        bytes: Cow::Owned(bytes),
+        segments,
+        _charge: Some(charge),
+    })
+}
+
+/// Scans one unit. On error nothing is recorded for the unit except the
+/// undefined operators and inline images already seen.
+pub(super) fn scan(
+    document: &Document<'_>,
+    unit: &Unit,
+    out: &mut Output,
+    budget: &mut WorkBudget,
+) -> Result<(), IncompleteReason> {
+    let Some(first) = unit.streams.first() else {
+        return Ok(());
+    };
+    let bytes = decode(document, unit, budget)?;
+    let input: &[u8] = &bytes.bytes;
+    let mut parser =
+        ContentParser::new(input, ContentLimits::default()).map_err(|e| bytes.malformed(&e))?;
+    let mut operations = 0usize;
+    let mut depth = 0usize;
+    let mut max_nesting = 0usize;
+    let mut unmatched_restores = 0usize;
+    let mut compatibility = 0usize;
+    loop {
+        budget.charge(BudgetKind::Work, 1).map_err(exhausted)?;
+        let item = match parser.next_item() {
+            Ok(Some(item)) => item,
+            Ok(None) => break,
+            Err(error) => return Err(bytes.malformed(&error)),
+        };
+        operations += 1;
+        match item {
+            ContentItem::Operation(operation) => {
+                match operation.operator.as_slice() {
+                    b"q" => {
+                        depth += 1;
+                        max_nesting = max_nesting.max(depth);
+                    }
+                    b"Q" => match depth.checked_sub(1) {
+                        Some(d) => depth = d,
+                        None => unmatched_restores += 1,
+                    },
+                    b"BX" => compatibility += 1,
+                    b"EX" => compatibility = compatibility.saturating_sub(1),
+                    _ => {}
+                }
+                if !operators::is_defined(&operation.operator) {
+                    out.undefined.push(Observation {
+                        fact: UndefinedOperatorFact {
+                            operator: operation.operator,
+                            in_compatibility_section: compatibility > 0,
+                        },
+                        provenance: bytes.provenance(operation.operator_span),
+                    });
+                }
+            }
+            ContentItem::InlineImage(header) => {
+                out.inline_images.push(Observation {
+                    fact: inline::fact(&header),
+                    provenance: bytes.provenance(header.span),
+                });
+                let components = match inline::named_colour_space(&header) {
+                    Some(name) => {
+                        inline::components(document, unit.resources.as_deref(), name, budget)?
+                    }
+                    None => None,
+                };
+                let lookup = |_: &[u8]| components;
+                let data = input.get(header.data_start..).unwrap_or_default();
+                let length = inline_data_length(&header, data, &lookup, INLINE_INFLATE_LIMIT)
+                    .map_err(|error| match error {
+                        InlineDataError::Invalid(detail) => IncompleteReason::Malformed {
+                            at: bytes.provenance(header.span),
+                            detail,
+                        },
+                        InlineDataError::Unsupported(feature) => {
+                            IncompleteReason::Unsupported { feature }
+                        }
+                        _ => IncompleteReason::Unsupported {
+                            feature: "inline image data",
+                        },
+                    })?;
+                budget
+                    .charge(
+                        BudgetKind::Work,
+                        u64::try_from(length / 64).unwrap_or(u64::MAX),
+                    )
+                    .map_err(exhausted)?;
+                parser
+                    .end_inline_image(header.data_start + length)
+                    .map_err(|e| bytes.malformed(&e))?;
+            }
+        }
+    }
+    out.streams.push(Observation {
+        fact: ContentStreamFact {
+            context: unit.context.clone(),
+            streams: unit.streams.iter().map(|o| o.origin.id).collect(),
+            operations,
+            max_nesting,
+            open_at_end: depth,
+            unmatched_restores,
+        },
+        provenance: first.origin.provenance(),
+    });
+    Ok(())
+}

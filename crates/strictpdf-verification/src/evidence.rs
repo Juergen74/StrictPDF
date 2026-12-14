@@ -4,9 +4,10 @@ use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::Document;
 
 use crate::{
-    CatalogMetadataFact, EncryptionFact, FileEndFact, FileIdFact, HeaderCommentFact, HeaderFact,
-    ObjectCountFact, ObjectFramingFact, PermanentIdChange, StreamDeclarationFact,
-    StreamFramingFact, XrefKeywordFact,
+    CatalogMetadataFact, ContentStreamFact, EncryptionFact, FileEndFact, FileIdFact,
+    HeaderCommentFact, HeaderFact, InlineImageFact, ObjectCountFact, ObjectFramingFact,
+    PermanentIdChange, StreamDeclarationFact, StreamFramingFact, UndefinedOperatorFact,
+    XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -37,6 +38,13 @@ pub enum FactKind {
     StreamFraming,
     /// External-data keys and filters of every stream dictionary.
     StreamDeclarations,
+    /// Every content stream reachable from the pages: nesting and size.
+    ContentStreams,
+    /// Operators in content streams that ISO 32000-1 Annex A does not
+    /// define.
+    UndefinedOperators,
+    /// Inline images in content streams.
+    InlineImages,
 }
 
 impl FactKind {
@@ -128,6 +136,9 @@ pub struct EvidenceSet {
     pub file_id_history: Option<Facts<PermanentIdChange>>,
     pub stream_framing: Option<Facts<StreamFramingFact>>,
     pub stream_declarations: Option<Facts<StreamDeclarationFact>>,
+    pub content_streams: Option<Facts<ContentStreamFact>>,
+    pub undefined_operators: Option<Facts<UndefinedOperatorFact>>,
+    pub inline_images: Option<Facts<InlineImageFact>>,
 }
 
 /// Collects facts about one file.
@@ -189,6 +200,32 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.stream_declarations = request
                 .contains(FactKind::StreamDeclarations)
                 .then_some(declarations);
+        }
+        if [
+            FactKind::ContentStreams,
+            FactKind::UndefinedOperators,
+            FactKind::InlineImages,
+        ]
+        .into_iter()
+        .any(|kind| request.contains(kind))
+        {
+            let facts = match document {
+                Ok(document) => crate::content::collect(document, budget),
+                Err(reason) => crate::content::ContentFacts {
+                    streams: Facts::unknown(reason.clone()),
+                    undefined_operators: Facts::unknown(reason.clone()),
+                    inline_images: Facts::unknown(reason.clone()),
+                },
+            };
+            set.content_streams = request
+                .contains(FactKind::ContentStreams)
+                .then_some(facts.streams);
+            set.undefined_operators = request
+                .contains(FactKind::UndefinedOperators)
+                .then_some(facts.undefined_operators);
+            set.inline_images = request
+                .contains(FactKind::InlineImages)
+                .then_some(facts.inline_images);
         }
         set
     }
