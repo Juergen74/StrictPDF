@@ -122,53 +122,60 @@ precision and implementation-limit checks can be exact later.
 
 ## 5. strictpdf-document
 
+Implemented so far (PR #8): opening, effective xref, resolution, effective
+trailer, Catalog. Stream access, page tree and resources follow.
+
 ```rust
 pub enum RevisionPolicy { Latest, Exact(RevisionId) }
 
-pub struct Document<'a> { /* borrows FileStructure */ }
+pub struct Document<'a> { /* borrows input + parser Inventory */ }
 
 impl<'a> Document<'a> {
-    pub fn open(file: &FileStructure<'a>, policy: RevisionPolicy,
-                budget: &mut WorkBudget) -> Opened<'a>;
+    /// Err only for caller mistakes (unknown revision, foreign input).
+    pub fn open(input: &'a [u8], inventory: &'a Inventory,
+                policy: RevisionPolicy, options: OpenOptions) -> Result<Self, OpenError>;
 
     pub fn revision(&self) -> RevisionId;
-    pub fn version(&self) -> EffectiveVersion;
-    pub fn trailer(&self) -> &EffectiveTrailer<'a>;
+    pub fn header(&self) -> &Header;
+    pub fn trailer(&self) -> &EffectiveTrailer;   // Size, Root, Info, ID, Encrypt + source revision
+    pub fn is_encrypted(&self) -> bool;
 
-    pub fn resolve(&self, r: ObjRef, budget: &mut WorkBudget) -> Resolution<'a>;
-    pub fn resolve_value(&self, v: &Located<Object<'a>>, budget: &mut WorkBudget)
-        -> Resolution<'a>;
+    pub fn entry(&self, object: u32) -> Option<EffectiveEntry>;
+    pub fn check_free_list(&self, budget: &mut WorkBudget) -> FreeListCheck;
 
-    pub fn stream(&self, r: ObjRef, budget: &mut WorkBudget) -> StreamAccess<'a>;
+    pub fn resolve(&self, r: ObjRef, budget: &mut WorkBudget) -> Resolution;
+    pub fn deref<'v>(&self, v: &'v Value, budget: &mut WorkBudget) -> Deref<'v>;
+    pub fn field<'v>(&self, d: &'v Dictionary, key: &[u8], budget: &mut WorkBudget) -> Field<'v>;
 
-    pub fn catalog(&self) -> Result<Catalog<'a>, Incomplete>;
-    pub fn pages(&self, budget: &mut WorkBudget) -> PageTree<'a>;
+    pub fn catalog(&self, budget: &mut WorkBudget) -> Result<Catalog, CatalogError>;
+    // next: stream(), pages(), resources, effective version
 }
 
-pub struct Opened<'a> { pub document: Option<Document<'a>>, pub completeness: Completeness }
-
-pub enum Resolution<'a> {
-    Resolved { object: Arc<IndirectObject<'a>>, provenance: Provenance },
-    Free, Missing, GenerationMismatch { found: u16 }, Cycle,
+pub enum Resolution {
+    Object(Arc<ResolvedObject>),                // body + stream bounds + ObjectOrigin
+    Free { entry_revision }, Missing, GenerationMismatch { found, entry_revision },
     Incomplete(IncompleteReason),
 }
 
-pub struct Page<'a> {
-    pub index: usize,
-    pub object: ObjRef,
-    pub attributes: InheritedAttributes<'a>,   // Resources, MediaBox, CropBox, Rotate
-    pub boxes: PageBoxes,
-}
+pub enum Deref<'v> { Value(ValueRef<'v>), Null(NullCause), Incomplete(IncompleteReason) }
+pub enum NullCause { Explicit, Free { .. }, Missing { .. }, GenerationMismatch { .. } }
 
-pub struct StreamAccess<'a> {
-    pub declared_filters: Vec<DeclaredFilter>,
-    pub raw: ByteSpan,
-    pub decode: fn(&mut WorkBudget) -> Decoded,  // lazy, sketch only
+pub struct ObjectOrigin { pub id, pub selected, pub entry_revision, pub location: Location }
+pub enum Location {
+    File { span, revision },
+    Compressed { container, container_span, container_revision, index, decoded },
 }
 ```
 
+`null`, and references to free, missing or wrong-generation objects, all
+read as "no value" (`Deref::Null`), keeping the cause (ISO 32000-1 §7.3.10).
+Value spans are file offsets for `Location::File` and decoded offsets for
+`Location::Compressed`; `ObjectOrigin::provenance_of` labels them correctly.
+Unlike 0.8, objects compressed in a later revision resolve.
+
 `Document` holds no font cache, content-interpreter limits or other
-higher-layer state. Those live in verification.
+higher-layer state. Those live in verification. Its only cache is decoded
+object streams, held against the retained budget.
 
 ## 6. strictpdf-verification
 

@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 2 |
-| rewritten | 8 |
-| in progress | 3 |
-| pending | 58 |
+| rewritten | 18 |
+| in progress | 2 |
+| pending | 49 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -36,7 +36,7 @@ those of MIGRATION_PLAN §6.
 | Work and retained-size budgets | `retained_budget`, `fallible_collection`, per-stage limits | core | rewritten | #1 | One `WorkBudget` + `RetainedBudget` instead of ~10 separate budgets |
 | Bounded zlib/Flate decoding with checksum and trailing-data rejection | `src/pdf/filters/flate.rs` | filters | ported | #1 | Thread-local test probe removed |
 | PNG and TIFF predictors | `src/pdf/filters/flate.rs`, `flate` | filters | ported | #1 | Zero-row edge case fixed (`308e160`) |
-| DecodeParms reading (→ predictor parameters) | `flate` | parser | pending | – | M1 with xref streams |
+| DecodeParms reading (→ predictor parameters) | `flate` | parser | rewritten | #4 | Single `FlateDecode` only; other filters Unsupported |
 | Other filters (LZW, ASCIIHex, ASCII85, RunLength, CCITT, DCT, JBIG2, JPX) | none in owned code (PdfCraft only) | filters | pending | – | Needed for content and image checks (M4); decode only what rules need |
 
 ## 2. Parser (M1)
@@ -47,30 +47,30 @@ those of MIGRATION_PLAN §6.
 | Object parser (values, dictionaries keep duplicates) | `parser`, `value` | parser | rewritten | #2 | |
 | Header, indirect objects, streams, direct and indirect `/Length` | `structure`, `indirect_objects` | parser | rewritten | #3 | |
 | Classic xref, trailer, footer, historical footer | `xref` | parser | rewritten | #3 | Corpus smoke test added |
-| Xref streams (`/W`, `/Index`, predictors) | `xref_stream` | parser | in progress | – | Parser thread, M1 |
-| Object streams | `object_stream` | parser | in progress | – | Parser thread, M1 |
-| Incremental revision chains (classic and stream) | `whole_file`, `xref`, `xref_stream` | parser | in progress | – | Parser thread, M1. 0.8 did not support mixed or hybrid (`/XRefStm`) chains; plan for them |
-| Whole-file physical inventory (every byte owned) | `whole_file` | parser | pending | – | M1. Keep only the physical part; occurrence censuses move to verification |
+| Xref streams (`/W`, `/Index`, predictors) | `xref_stream` | parser | rewritten | #4 | |
+| Object streams | `object_stream` | parser | rewritten | #4 | |
+| Incremental revision chains (classic and stream) | `whole_file`, `xref`, `xref_stream` | parser | rewritten | #7 | Mixed and hybrid (`/XRefStm`) chains supported, which 0.8 did not |
+| Whole-file physical inventory (every byte owned) | `whole_file` | parser | rewritten | #7, #8 | Physical part only; censuses move to verification. #8 adds `Inventory::parse_object` for re-reading an inventoried object |
 | Content-stream tokenizer | `content` | parser | pending | – | M4 (content family) |
 | Linearization dictionary and layout | `linearization`, `linearized_layout` | parser | pending | – | M6; at least detect linearization early (EDGE_CASES §8) |
 | Linearization hint tables | `linearization_hints` | parser | pending | – | M6 |
 | Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | pending | – | M4 |
 | Filter declaration census | `filter_declaration` | verification | pending | – | M4 |
-| Encryption detection | `whole_file`, trailer | parser + document | pending | – | M2 (R-6.1.3-2 in the slice is optional) |
+| Encryption detection | `whole_file`, trailer | parser + document | rewritten | #8 | `Document::is_encrypted` from the effective trailer |
 | Hybrid-reference files, PDF 2.0 syntax | not supported | parser | pending | – | 0.8 returned Incomplete |
 
 ## 3. Document model (M3)
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Effective xref per revision | `effective_xref` | document | pending | – | Includes free-pointer target checks |
-| Effective trailer with carry-forward and ID rules | `effective_trailer` | document | pending | – | Don't let the ID check block later stages (DESIGN_RATIONALE §2.5) |
+| Effective xref per revision | `effective_xref` | document | rewritten | #8 | `Document::entry`/`entries` over `Inventory::entry_as_of`; free-list check reports problems as data instead of failing the snapshot |
+| Effective trailer with carry-forward and ID rules | `effective_trailer` | document | in progress | #8 | #8: Size, Root, Info, ID, Encrypt carried forward with source revision. The ID equality check becomes a verification fact (M2 slice), never a gate |
 | Effective PDF version (header vs catalog) | `effective_version` | document | pending | – | |
 | Extensions dictionary | `extensions` | document | pending | – | |
-| Reference resolver (direct and compressed) | `resolver` | document | pending | – | Invert the `document_context` cycle |
-| Document session / analysis context | `document_context`, `OwnedAnalysis` | document | pending | – | Thin `Document<'a>`; SFNT cache and interpreter limits go to `Verifier` |
-| Revision selection and validation environment | `revision_validation_environment` | document | pending | – | |
-| Catalog | `catalog` | document | pending | – | Indirect `/Type` allowed |
+| Reference resolver (direct and compressed) | `resolver` | document | rewritten | #8 | Explicit `Resolution` outcomes; compressed members in any revision (0.8: revision 0 only); decoded object streams cached against the retained budget; `null`/free/missing/stale references decided once as `Deref::Null` with cause |
+| Document session / analysis context | `document_context`, `OwnedAnalysis` | document | rewritten | #8 | Thin `Document<'a>` borrowing input and inventory; lifetimes replace 0.8's runtime identity tokens |
+| Revision selection and validation environment | `revision_validation_environment` | document | rewritten | #8 | `RevisionPolicy::{Latest, Exact}` |
+| Catalog | `catalog` | document | in progress | #8 | Indirect `/Type` allowed; a wrong `/Type` is reported, not fatal. Required-entry checks (`/Pages` indirect) come with the page tree |
 | Page tree | `page_tree` | document | pending | – | |
 | Inherited page attributes | `inherited_attributes` | document | pending | – | |
 | Page attributes and boxes | `page_attributes`, `page_boxes` | document | pending | – | `page_boxes` imported rule types |
