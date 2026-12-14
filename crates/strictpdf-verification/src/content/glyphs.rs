@@ -4,12 +4,14 @@
 //! §6.2.11.4.1, §6.2.11.5, §6.2.11.8).
 //!
 //! Each shown string is split into character codes by the font. Simple
-//! fonts (Type 1, TrueType, Type 3) take one byte per code. Glyphs of
-//! simple fonts are described: TrueType, Type 3, Type 1 with an embedded
-//! Type 1 or name-keyed CFF program, and fonts without a usable program.
-//! Glyphs of composite (Type 0) fonts, of CID-keyed CFF programs in
-//! Type 1 fonts and of CFF programs with Type 1 charstrings are not yet,
-//! and leave the facts incomplete.
+//! fonts (Type 1, TrueType, Type 3) take one byte per code; composite
+//! (Type 0) fonts read codes through their CMap and map them to CIDs.
+//! Described are simple fonts (TrueType, Type 3, Type 1 with an embedded
+//! Type 1 or name-keyed CFF program, and fonts without a usable program)
+//! and Type 0 fonts with Identity-H/V or embedded CMaps over TrueType or
+//! CFF CIDFonts. Predefined CMaps other than Identity, CID-keyed CFF
+//! programs in Type 1 fonts and CFF programs with Type 1 charstrings are
+//! not yet, and leave the facts incomplete.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -18,8 +20,9 @@ use strictpdf_core::{Completeness, IncompleteReason};
 use super::cff_predefined::{EXPERT_ENCODING, STANDARD_ENCODING, STANDARD_STRINGS};
 use super::encodings::{MAC_EXPERT, MAC_OS_ROMAN, MAC_ROMAN, STANDARD, WIN_ANSI};
 use super::fonts::{
-    CffCharset, CffEncoding, CffFacts, CharProc, Differences, DifferencesItem, FontEncoding,
-    FontFact, FontKey, FontProgram, FontRole, SfntFacts, Type1Facts, Width,
+    CMapMappings, CMapProgram, CffCharset, CffEncoding, CffFacts, CharProc, CidToGidMap,
+    Differences, DifferencesItem, FontEncoding, FontFact, FontKey, FontProgram, FontRole,
+    ReferencedCMap, SfntFacts, Type1Facts, Width,
 };
 use super::glyph_list;
 use super::text::TextShowFact;
@@ -50,38 +53,49 @@ const NOTDEF: &[u8] = b".notdef";
 
 /// The glyph facts of every text show.
 pub(crate) fn collect(fonts: &Facts<FontFact>, text: &Facts<TextShowFact>) -> Facts<GlyphFact> {
-    let by_key: HashMap<&FontKey, &FontFact> = fonts
+    let all: HashMap<&FontKey, &FontFact> = fonts
+        .observations
+        .iter()
+        .map(|o| (&o.fact.key, &o.fact))
+        .collect();
+    let resources: HashMap<&FontKey, &FontFact> = fonts
         .observations
         .iter()
         .filter(|o| o.fact.role == FontRole::Resource)
         .map(|o| (&o.fact.key, &o.fact))
         .collect();
     let mut gap: Option<IncompleteReason> = None;
-    let mut seen: HashSet<(&FontKey, u32, i64)> = HashSet::new();
+    let mut seen: HashSet<(&FontKey, i64, i64)> = HashSet::new();
     let mut glyphs = Vec::new();
-    let mut fonts_cache: HashMap<&FontKey, Option<SimpleFont<'_>>> = HashMap::new();
+    let mut fonts_cache: HashMap<&FontKey, Option<GlyphFont<'_>>> = HashMap::new();
     for show in &text.observations {
-        let Some(font) = by_key.get(&show.fact.font) else {
+        let Some(&font) = resources.get(&show.fact.font) else {
             // Not a font dictionary of a reachable resource: no glyphs.
             continue;
         };
-        let simple = fonts_cache.entry(&show.fact.font).or_insert_with(|| {
-            SimpleFont::new(font)
+        let glyph_font = fonts_cache.entry(&show.fact.font).or_insert_with(|| {
+            GlyphFont::new(font, &all)
                 .map_err(|r| gap.get_or_insert(r))
                 .ok()
                 .flatten()
         });
-        let Some(simple) = simple else {
+        let Some(glyph_font) = glyph_font else {
             continue;
         };
-        let codes: std::collections::BTreeSet<u8> =
-            show.fact.strings.iter().flatten().copied().collect();
+        let mode = show.fact.rendering_mode;
+        let mut codes: Vec<i64> = show
+            .fact
+            .strings
+            .iter()
+            .flat_map(|string| glyph_font.codes(string))
+            .collect();
+        codes.sort_unstable();
+        codes.dedup();
         for code in codes {
-            let mode = show.fact.rendering_mode;
-            if !seen.insert((&show.fact.font, u32::from(code), mode)) {
+            if !seen.insert((&show.fact.font, code, mode)) {
                 continue;
             }
-            match simple.glyph(code, mode) {
+            match glyph_font.glyph(code, mode) {
                 Ok(fact) => glyphs.push(Observation {
                     fact,
                     provenance: show.provenance,
@@ -103,6 +117,311 @@ pub(crate) fn collect(fonts: &Facts<FontFact>, text: &Facts<TextShowFact>) -> Fa
         observations: glyphs,
         completeness,
     }
+}
+
+/// A font whose glyphs are described.
+enum GlyphFont<'f> {
+    Simple(SimpleFont<'f>),
+    Composite(Box<Composite<'f>>),
+}
+
+impl<'f> GlyphFont<'f> {
+    /// `None` for a font whose glyphs are not described; an error for one
+    /// not yet supported.
+    fn new(
+        font: &'f FontFact,
+        all: &HashMap<&FontKey, &'f FontFact>,
+    ) -> Result<Option<Self>, IncompleteReason> {
+        if font.subtype.is(b"Type0") {
+            return Ok(Composite::new(font, all)?.map(|c| Self::Composite(Box::new(c))));
+        }
+        Ok(SimpleFont::new(font)?.map(Self::Simple))
+    }
+
+    /// The character codes of a string.
+    fn codes(&self, string: &[u8]) -> Vec<i64> {
+        match self {
+            Self::Simple(_) => string.iter().map(|&b| i64::from(b)).collect(),
+            Self::Composite(c) => c.cmap.codes(string),
+        }
+    }
+
+    fn glyph(&self, code: i64, mode: i64) -> Result<GlyphFact, IncompleteReason> {
+        match self {
+            Self::Simple(simple) => simple.glyph(u8::try_from(code).unwrap_or(0), mode),
+            Self::Composite(c) => Ok(c.glyph(code, mode)),
+        }
+    }
+}
+
+/// veraPDF's `PDType0Font` for one font: its CMap and its descendant's
+/// program.
+struct Composite<'f> {
+    font: &'f FontFact,
+    cid_font: Option<&'f FontFact>,
+    cmap: CMapMappings,
+    program: CidProgram<'f>,
+}
+
+/// The program of a CIDFont, as `PDCIDFont` reads it.
+enum CidProgram<'f> {
+    /// No program that parses: presence and widths are unknown.
+    Invalid,
+    /// `CIDFontType2Program`.
+    TrueType {
+        sfnt: &'f SfntFacts,
+        widths: Vec<f32>,
+        /// `CIDToGIDMap` GIDs by CID; `None` for the identity.
+        map: Option<&'f [u16]>,
+    },
+    /// `CFFCIDFontProgram`: (CID, GID) pairs and widths by GID.
+    CidCff {
+        pairs: &'f [(u32, u32)],
+        widths: &'f [Width],
+    },
+    /// A name-keyed CFF program (`CFFType1FontProgram`) read through the
+    /// CMap: CIDs other than 0 are GIDs.
+    NameCff { cff: Cff<'f>, glyphs: u32 },
+}
+
+impl<'f> Composite<'f> {
+    fn new(
+        font: &'f FontFact,
+        all: &HashMap<&FontKey, &'f FontFact>,
+    ) -> Result<Option<Self>, IncompleteReason> {
+        let Some(mut cmap) = type0_cmap(&font.encoding)? else {
+            return Ok(None);
+        };
+        if cmap.unknown_usecmap {
+            return Err(unsupported("glyphs of CMaps that use predefined CMaps"));
+        }
+        if let FontEncoding::Stream { use_cmap, .. } = &font.encoding {
+            match use_cmap {
+                ReferencedCMap::Name(name) if is_identity(name) => {
+                    cmap.use_cmap(&CMapMappings::identity());
+                }
+                ReferencedCMap::Name(_) | ReferencedCMap::Stream { .. } => {
+                    return Err(unsupported("glyphs of CMaps that use other CMaps"));
+                }
+                _ => {}
+            }
+        }
+        let cid_font = font
+            .descendant
+            .as_ref()
+            .and_then(|key| all.get(key).copied());
+        let program = match cid_font {
+            Some(cid_font) => CidProgram::new(cid_font)?,
+            None => CidProgram::Invalid,
+        };
+        Ok(Some(Self {
+            font,
+            cid_font,
+            cmap,
+            program,
+        }))
+    }
+
+    /// `PDCIDFont.getDefaultWidth`: DW, else 1000.
+    fn default_width(&self) -> Width {
+        self.cid_font
+            .and_then(|f| f.default_cid_width)
+            .unwrap_or(Width(1000.0))
+    }
+
+    /// `PDCIDFont.getWidth`: W for the code's CID, else the default.
+    fn dictionary_width(&self, cid: i64) -> Width {
+        self.cid_font
+            .and_then(|f| f.cid_widths.as_ref())
+            .and_then(|w| w.width(cid))
+            .unwrap_or_else(|| self.default_width())
+    }
+
+    fn glyph(&self, code: i64, mode: i64) -> GlyphFact {
+        let cid = self.cmap.cid(code);
+        let (present, width_program, name) = match &self.program {
+            CidProgram::Invalid => (None, None, None),
+            program => {
+                let present = program.contains(&self.cmap, code, cid);
+                let width = program.width(cid);
+                (
+                    Some(code == 0 || present),
+                    Some(width.unwrap_or_else(|| self.default_width())),
+                    (!present).then(|| NOTDEF.to_vec()),
+                )
+            }
+        };
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        GlyphFact {
+            font: self.font.key.clone(),
+            code: code as u32,
+            rendering_mode: mode,
+            present,
+            width_dictionary: present.map(|_| self.dictionary_width(cid)),
+            width_program,
+            name,
+        }
+    }
+}
+
+fn is_identity(name: &[u8]) -> bool {
+    matches!(name, b"Identity-H" | b"Identity-V")
+}
+
+/// The CMap a Type 0 font's Encoding gives; `None` when veraPDF has none
+/// (no glyphs are then read).
+fn type0_cmap(encoding: &FontEncoding) -> Result<Option<CMapMappings>, IncompleteReason> {
+    match encoding {
+        FontEncoding::Name(name) if is_identity(name) => Ok(Some(CMapMappings::identity())),
+        FontEncoding::Name(_) => Err(unsupported(
+            "glyphs of predefined CMaps other than Identity-H and Identity-V",
+        )),
+        FontEncoding::Stream { program, .. } => match program {
+            CMapProgram::Read { mappings, .. } => Ok(Some((**mappings).clone())),
+            CMapProgram::Unread => Err(unread()),
+            _ => Ok(None),
+        },
+        _ => Ok(None),
+    }
+}
+
+impl<'f> CidProgram<'f> {
+    fn new(cid_font: &'f FontFact) -> Result<Self, IncompleteReason> {
+        let type2 = cid_font.subtype.is(b"CIDFontType2");
+        let program = cid_font.descriptor.as_ref().map(|d| &d.program);
+        Ok(match program {
+            None
+            | Some(FontProgram::None | FontProgram::Malformed(_) | FontProgram::Undecodable) => {
+                Self::Invalid
+            }
+            Some(FontProgram::Unread) => return Err(unread()),
+            Some(FontProgram::TrueType(sfnt)) if type2 => Self::TrueType {
+                sfnt,
+                widths: true_type_widths(sfnt),
+                map: match &cid_font.cid_to_gid_map {
+                    CidToGidMap::Stream(gids) => Some(gids),
+                    CidToGidMap::Unread => return Err(unread()),
+                    CidToGidMap::Undecodable => {
+                        return Err(unsupported("glyphs through an undecodable CIDToGIDMap"));
+                    }
+                    _ => None,
+                },
+            },
+            Some(FontProgram::Cff(facts)) if !type2 => match (&facts.charset, &facts.widths) {
+                (CffCharset::Cids(pairs), Some(widths)) => Self::CidCff { pairs, widths },
+                (CffCharset::Names(_), Some(_)) => Self::NameCff {
+                    cff: Cff::new(facts)?,
+                    glyphs: facts.glyphs,
+                },
+                _ => {
+                    return Err(unsupported(
+                        "glyphs of CFF programs with Type 1 charstrings or an unknown charset",
+                    ));
+                }
+            },
+            Some(_) => return Err(unsupported("glyphs of this CIDFont program kind")),
+        })
+    }
+
+    /// `glyphIsPresent`.
+    fn contains(&self, cmap: &CMapMappings, code: i64, cid: i64) -> bool {
+        match self {
+            Self::Invalid => false,
+            Self::TrueType { sfnt, map, .. } => {
+                let in_map = match map {
+                    None => true,
+                    Some(gids) => usize::try_from(cid).is_ok_and(|c| c < gids.len()),
+                };
+                cmap.contains_code(code)
+                    && cid != 0
+                    && in_map
+                    && sfnt
+                        .num_glyphs
+                        .is_some_and(|n| Self::gid(*map, cid) < i64::from(n))
+            }
+            Self::CidCff { pairs, .. } => {
+                cmap.contains_code(code) && cid_gid(pairs, cid).is_some_and(|gid| gid != 0)
+            }
+            Self::NameCff { cff, glyphs } => {
+                if cid != 0 {
+                    cid > 0 && cid < i64::from(*glyphs)
+                } else {
+                    cff.contains_glyph(&cff.glyph_name_of(code))
+                }
+            }
+        }
+    }
+
+    /// `CIDToGIDMapping.getGID`.
+    fn gid(map: Option<&[u16]>, cid: i64) -> i64 {
+        match map {
+            None => cid,
+            Some(gids) => usize::try_from(cid)
+                .ok()
+                .and_then(|c| gids.get(c))
+                .map_or(0, |&g| i64::from(g)),
+        }
+    }
+
+    /// `getWidthFromProgram`; `None` for veraPDF's -1.
+    fn width(&self, cid: i64) -> Option<Width> {
+        #[allow(clippy::float_cmp)]
+        let known = |w: &Width| w.0 != -1.0;
+        match self {
+            Self::Invalid => None,
+            Self::TrueType {
+                sfnt, widths, map, ..
+            } => {
+                let gid = Self::gid(*map, cid);
+                Some(width_with_check(
+                    widths,
+                    u32::from(sfnt.glyph_count()),
+                    u32::try_from(gid).unwrap_or(u32::MAX),
+                ))
+            }
+            Self::CidCff { pairs, widths } => cid_gid(pairs, cid)
+                .and_then(|gid| widths.get(usize::try_from(gid).ok()?))
+                .copied()
+                .filter(known),
+            // CID 0 asks the program by code, which reads it through the
+            // same CMap: GID 0.
+            Self::NameCff { cff, .. } => usize::try_from(cid)
+                .ok()
+                .and_then(|g| cff.widths.get(g))
+                .copied()
+                .filter(known),
+        }
+    }
+}
+
+/// The GID of a CID in a CID-keyed CFF charset.
+fn cid_gid(pairs: &[(u32, u32)], cid: i64) -> Option<u32> {
+    let cid = u32::try_from(cid).ok()?;
+    pairs
+        .binary_search_by_key(&cid, |&(c, _)| c)
+        .ok()
+        .map(|i| pairs[i].1)
+}
+
+/// The `hmtx` advances per 1000 em.
+fn true_type_widths(sfnt: &SfntFacts) -> Vec<f32> {
+    #[allow(clippy::cast_precision_loss)]
+    let quotient = 1000f32 / f32::from(sfnt.units_per_em);
+    sfnt.advances
+        .iter()
+        .map(|&a| f32::from(a) * quotient)
+        .collect()
+}
+
+/// `getWidthWithCheck`.
+fn width_with_check(widths: &[f32], glyph_count: u32, gid: u32) -> Width {
+    let w = match usize::try_from(gid).ok().and_then(|g| widths.get(g)) {
+        Some(&w) => w,
+        None if widths.is_empty() => 0.0,
+        None if gid < glyph_count => widths[widths.len() - 1],
+        None => widths[0],
+    };
+    Width(f64::from(w))
 }
 
 /// veraPDF's `Encoding` of a simple font: a predefined table and, for an
@@ -283,7 +602,6 @@ impl<'f> SimpleFont<'f> {
                 },
                 false,
             ),
-            b"Type0" => return Err(unsupported("glyphs of composite fonts")),
             _ => return Ok(None),
         };
         let mut encoding = Encoding::of(&font.encoding);
@@ -452,16 +770,10 @@ impl<'f> TrueType<'f> {
         } else {
             Some(encoding_array(encoding)?)
         };
-        #[allow(clippy::cast_precision_loss)]
-        let quotient = 1000f32 / f32::from(sfnt.units_per_em);
         Some(Self {
             sfnt,
             names,
-            widths: sfnt
-                .advances
-                .iter()
-                .map(|&a| f32::from(a) * quotient)
-                .collect(),
+            widths: true_type_widths(sfnt),
         })
     }
 
@@ -471,13 +783,7 @@ impl<'f> TrueType<'f> {
 
     /// `getWidthWithCheck`.
     fn width_of_gid(&self, gid: u32) -> Width {
-        let w = match usize::try_from(gid).ok().and_then(|g| self.widths.get(g)) {
-            Some(&w) => w,
-            None if self.widths.is_empty() => 0.0,
-            None if gid < self.glyph_count() => self.widths[self.widths.len() - 1],
-            None => self.widths[0],
-        };
-        Width(f64::from(w))
+        width_with_check(&self.widths, self.glyph_count(), gid)
     }
 
     fn subtable_gid(&self, platform: u16, encoding: u16, code: u32) -> Option<u32> {
@@ -677,6 +983,11 @@ impl<'f> Cff<'f> {
         }
     }
 
+    /// `getGlyphName` for a code of any size: `.notdef` outside 0-255.
+    fn glyph_name_of(&self, code: i64) -> Vec<u8> {
+        u8::try_from(code).map_or_else(|_| NOTDEF.to_vec(), |c| self.glyph_name(c))
+    }
+
     /// `containsGlyph`: the charset has the name (`.notdef` always).
     fn contains_glyph(&self, name: &[u8]) -> bool {
         self.gids.contains_key(name)
@@ -773,7 +1084,7 @@ fn unsupported(feature: &'static str) -> IncompleteReason {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::content::fonts::{CidSet, CidToGidMap, CmapSubtable, FontDescriptorFact};
+    use crate::content::fonts::{CidSet, CmapSubtable, FontDescriptorFact};
     use strictpdf_core::ObjRef;
 
     fn name(n: &str) -> NameEntry {
@@ -807,6 +1118,8 @@ mod tests {
             cid_system_info: None,
             cid_to_gid_map: CidToGidMap::Absent,
             char_procs: None,
+            cid_widths: None,
+            default_cid_width: None,
         }
     }
 
@@ -1021,10 +1334,124 @@ mod tests {
         assert_eq!(glyph(&f, 65).width_program, Some(Width(500.0)));
     }
 
+    /// A Type 0 font (key 5) with `encoding` and its descendant (key 7)
+    /// of `subtype` with `program`.
+    fn type0(encoding: FontEncoding, subtype: &str, program: FontProgram) -> (FontFact, FontFact) {
+        let mut parent = font("Type0", encoding, None);
+        let mut child = font(subtype, FontEncoding::Absent, Some(program));
+        child.key = FontKey::Object(ObjRef {
+            num: 7,
+            generation: 0,
+        });
+        child.role = FontRole::Descendant;
+        child.cid_widths = Some(crate::content::fonts::CidWidths {
+            singles: BTreeMap::from([(1, Width(500.0))]),
+            ranges: Vec::new(),
+        });
+        parent.descendant = Some(child.key.clone());
+        (parent, child)
+    }
+
+    fn composite<'f>(parent: &'f FontFact, child: &'f FontFact) -> Composite<'f> {
+        let all = HashMap::from([(&parent.key, parent), (&child.key, child)]);
+        Composite::new(parent, &all).unwrap().unwrap()
+    }
+
+    #[test]
+    fn cmaps_split_strings_into_codes() {
+        let identity = CMapMappings::identity();
+        // An odd last byte reads 0xFF after it.
+        assert_eq!(identity.codes(&[0, 1, 0, 2, 0]), vec![1, 2, 0xFF]);
+        let mixed = CMapMappings {
+            codespaces: vec![(vec![0], vec![0x80]), (vec![0x81, 0x40], vec![0x9F, 0xFC])],
+            ..CMapMappings::default()
+        };
+        // 0xA0 starts no codespace: code 0.
+        assert_eq!(
+            mixed.codes(&[0x41, 0x81, 0x40, 0xA0, 0x42]),
+            vec![0x41, 0x8140, 0, 0x42]
+        );
+        // Without codespaces every five bytes are code 0.
+        assert_eq!(CMapMappings::default().codes(&[1; 6]), vec![0, 0]);
+    }
+
+    #[test]
+    fn cid_truetype_glyphs_go_through_the_cmap_and_cid_to_gid_map() {
+        let (parent, mut child) = type0(
+            FontEncoding::Name(b"Identity-H".to_vec()),
+            "CIDFontType2",
+            sfnt(Vec::new()),
+        );
+        let c = composite(&parent, &child);
+        let one = c.glyph(1, 0);
+        assert_eq!(
+            (
+                one.present,
+                one.width_program,
+                one.width_dictionary,
+                one.name
+            ),
+            (Some(true), Some(Width(500.0)), Some(Width(500.0)), None)
+        );
+        // W does not list CID 2: DW, else 1000.
+        let two = c.glyph(2, 0);
+        assert_eq!(
+            (two.width_program, two.width_dictionary),
+            (Some(Width(600.0)), Some(Width(1000.0)))
+        );
+        // GID 5 is past the program's glyphs.
+        let five = c.glyph(5, 0);
+        assert_eq!(
+            (five.present, five.name.as_deref()),
+            (Some(false), Some(NOTDEF))
+        );
+        // Code 0 counts as present, but is named .notdef.
+        let zero = c.glyph(0, 0);
+        assert_eq!(
+            (zero.present, zero.name.as_deref()),
+            (Some(true), Some(NOTDEF))
+        );
+        child.cid_to_gid_map = CidToGidMap::Stream(vec![0, 2]);
+        let c = composite(&parent, &child);
+        assert_eq!(c.glyph(1, 0).width_program, Some(Width(600.0)));
+        assert_eq!(c.glyph(2, 0).present, Some(false));
+    }
+
+    #[test]
+    fn cid_cff_glyphs_go_through_the_charset() {
+        let (parent, child) = type0(
+            FontEncoding::Name(b"Identity-H".to_vec()),
+            "CIDFontType0",
+            FontProgram::Cff(CffFacts {
+                glyphs: 2,
+                charset: CffCharset::Cids(vec![(0, 0), (5, 1)]),
+                encoding: None,
+                widths: Some(vec![Width(100.0), Width(250.0)]),
+            }),
+        );
+        let c = composite(&parent, &child);
+        let five = c.glyph(5, 0);
+        assert_eq!(
+            (five.present, five.width_program),
+            (Some(true), Some(Width(250.0)))
+        );
+        // CID 6 is not in the charset: the program width is DW (1000).
+        let six = c.glyph(6, 0);
+        assert_eq!(
+            (six.present, six.width_program),
+            (Some(false), Some(Width(1000.0)))
+        );
+    }
+
     #[test]
     fn unsupported_fonts_leave_the_facts_incomplete() {
-        let type0 = font("Type0", FontEncoding::Absent, None);
-        assert!(SimpleFont::new(&type0).is_err());
+        let (parent, child) = type0(
+            FontEncoding::Name(b"UniJIS-UCS2-H".to_vec()),
+            "CIDFontType2",
+            FontProgram::None,
+        );
+        let all = HashMap::from([(&parent.key, &parent), (&child.key, &child)]);
+        assert!(Composite::new(&parent, &all).is_err());
         let type1 = font(
             "Type1",
             FontEncoding::Absent,
