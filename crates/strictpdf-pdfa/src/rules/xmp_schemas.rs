@@ -8,7 +8,6 @@
 //! has no `pdfaSchema:property` array is not registered, so its properties
 //! see only the basic simple types.
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use strictpdf_verification::{
@@ -16,125 +15,13 @@ use strictpdf_verification::{
     XmpReading, XmpValue,
 };
 
+use super::xmp_types::{
+    EXTENSION, FIELD, PROPERTY, SCHEMA, Schemas, TYPE, Types, children, is_array, schemas,
+};
 use super::{each, only_if};
 use crate::RuleOutcome;
 
 const PACKETS: EvidenceRequest = EvidenceRequest::of(FactKind::XmpPackets);
-
-const EXTENSION: &str = "http://www.aiim.org/pdfa/ns/extension/";
-const SCHEMA: &str = "http://www.aiim.org/pdfa/ns/schema#";
-const PROPERTY: &str = "http://www.aiim.org/pdfa/ns/property#";
-const TYPE: &str = "http://www.aiim.org/pdfa/ns/type#";
-const FIELD: &str = "http://www.aiim.org/pdfa/ns/field#";
-
-/// Types every container knows: veraPDF's basic validators.
-const BASIC_TYPES: &[&str] = &[
-    "date",
-    "lang alt",
-    "uri",
-    "url",
-    "xpath",
-    "boolean",
-    "integer",
-    "real",
-    "mimetype",
-    "propername",
-    "text",
-    "agentname",
-    "rational",
-    "renditionclass",
-];
-
-/// Types added for PDF/A-2 and -3 (XMP 2005 structures and simple types).
-const PREDEFINED_TYPES: &[&str] = &[
-    "dimensions",
-    "thumbnail",
-    "resourceevent",
-    "resourceref",
-    "version",
-    "job",
-    "flash",
-    "oecf/sfr",
-    "cfapattern",
-    "devicesettings",
-    "gpscoordinate",
-    "locale",
-    "colorant",
-    "font",
-    "beatsplicestretch",
-    "marker",
-    "media",
-    "projectlink",
-    "resamplestretch",
-    "time",
-    "timecode",
-    "timescalestretch",
-];
-
-type Known = Rc<HashSet<String>>;
-
-fn predefined() -> HashSet<String> {
-    BASIC_TYPES
-        .iter()
-        .chain(PREDEFINED_TYPES)
-        .map(|t| (*t).to_owned())
-        .collect()
-}
-
-/// veraPDF's type-name simplification: lower case, without choice
-/// wording, a bare array kind meaning an array of Text.
-fn simplified(name: &str) -> String {
-    let lower = name.to_lowercase();
-    let mut words: Vec<&str> = lower.split(' ').collect();
-    // "(open |closed )?(choice |choice$)(of )?"
-    let mut i = 0;
-    while i < words.len() {
-        let start = i;
-        let mut j = i;
-        if matches!(words[j], "open" | "closed") && words.get(j + 1) == Some(&"choice") {
-            j += 1;
-        }
-        if words[j] == "choice" {
-            j += 1;
-            if words.get(j) == Some(&"of") {
-                j += 1;
-            }
-            words.drain(start..j);
-            continue;
-        }
-        i += 1;
-    }
-    let res = words.join(" ").trim().to_owned();
-    if res.is_empty() {
-        return "text".to_owned();
-    }
-    if res.ends_with("lang alt") {
-        return res;
-    }
-    if ["bag", "alt", "seq"].iter().any(|kind| res.ends_with(kind)) {
-        return format!("{res} text");
-    }
-    res
-}
-
-fn is_known(known: &HashSet<String>, name: &str) -> bool {
-    let mut name = simplified(name);
-    while let Some(rest) = ["bag ", "seq ", "alt "]
-        .iter()
-        .find_map(|p| name.strip_prefix(p))
-    {
-        name = rest.to_owned();
-    }
-    known.contains(&name)
-}
-
-fn children(node: &XmpNode) -> &[XmpNode] {
-    match &node.value {
-        XmpValue::Struct(fields) => fields,
-        XmpValue::Array { items, .. } => items,
-        _ => &[],
-    }
-}
 
 fn child<'n>(node: &'n XmpNode, namespace: &str, name: &str) -> Option<&'n XmpNode> {
     children(node)
@@ -149,10 +36,6 @@ fn items(node: Option<&XmpNode>) -> &[XmpNode] {
     }
 }
 
-fn is_array(node: &XmpNode) -> bool {
-    matches!(node.value, XmpValue::Array { .. })
-}
-
 fn is_simple(node: &XmpNode) -> bool {
     node.text().is_some()
 }
@@ -161,7 +44,7 @@ fn value(node: &XmpNode) -> &str {
     node.text().unwrap_or_default()
 }
 
-fn container(packet: &XmpPacket) -> Option<&XmpNode> {
+pub(super) fn container(packet: &XmpPacket) -> Option<&XmpNode> {
     packet.property(EXTENSION, "schemas")
 }
 
@@ -173,38 +56,14 @@ fn definitions(packet: &XmpPacket) -> &[XmpNode] {
     }
 }
 
-/// Value types each registered schema namespace knows.
-fn registry(packet: &XmpPacket, main: Option<&HashMap<String, Known>>) -> HashMap<String, Known> {
-    let mut map = HashMap::new();
-    for schema in definitions(packet) {
-        let namespace = child(schema, SCHEMA, "namespaceURI").map(value);
-        let property = child(schema, SCHEMA, "property").filter(|p| is_array(p));
-        let (Some(namespace), Some(_)) = (namespace, property) else {
-            continue;
-        };
-        let mut known = match main.and_then(|m| m.get(namespace)) {
-            Some(inherited) => (**inherited).clone(),
-            None => predefined(),
-        };
-        let value_types = child(schema, SCHEMA, "valueType").filter(|v| is_array(v));
-        for value_type in items(value_types) {
-            let name = child(value_type, TYPE, "type").map(value);
-            let type_namespace = child(value_type, TYPE, "namespaceURI");
-            let fields = items(child(value_type, TYPE, "field").filter(|f| is_array(f)))
-                .iter()
-                .filter(|f| {
-                    child(f, FIELD, "name").is_some() && child(f, FIELD, "valueType").is_some()
-                })
-                .count();
-            if let Some(name) = name
-                && (fields == 0 || type_namespace.is_some())
-            {
-                known.insert(simplified(name));
-            }
-        }
-        map.insert(namespace.to_owned(), Rc::new(known));
-    }
-    map
+/// The extension schemas a packet defines; for a packet other than the
+/// Catalog's, extending those of the Catalog's packet (`main`).
+pub(super) fn packet_schemas(packet: &XmpPacket, main: Option<&XmpPacket>) -> Schemas {
+    let base = match main {
+        Some(main) => schemas(container(main), &Schemas::new()),
+        None => Schemas::new(),
+    };
+    schemas(container(packet), &base)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,19 +79,18 @@ struct Object<'p> {
     kind: Kind,
     label: String,
     node: &'p XmpNode,
-    known: Known,
+    known: Rc<Types>,
 }
 
 fn objects<'p>(packet: &'p XmpPacket, main: Option<&XmpPacket>) -> Vec<Object<'p>> {
-    let main_registry = main.map(|m| registry(m, None));
-    let registry = registry(packet, main_registry.as_ref());
-    let basic: Known = Rc::new(BASIC_TYPES.iter().map(|t| (*t).to_owned()).collect());
+    let registry = packet_schemas(packet, main);
+    let basic = Rc::new(Types::simple());
     let mut found = Vec::new();
     for (d, schema) in definitions(packet).iter().enumerate() {
         let namespace = child(schema, SCHEMA, "namespaceURI").map(value);
         let known = namespace
             .and_then(|n| registry.get(n))
-            .cloned()
+            .map(|s| Rc::clone(&s.types))
             .unwrap_or_else(|| Rc::clone(&basic));
         let label = format!("extension schema {}", d + 1);
         for (p, property) in items(child(schema, SCHEMA, "property")).iter().enumerate() {
@@ -270,18 +128,28 @@ fn objects<'p>(packet: &'p XmpPacket, main: Option<&XmpPacket>) -> Vec<Object<'p
     found
 }
 
-fn packet(fact: &XmpPacketFact) -> Option<&XmpPacket> {
+pub(super) fn packet(fact: &XmpPacketFact) -> Option<&XmpPacket> {
     match &fact.reading {
         XmpReading::Packet(packet) => Some(packet),
         _ => None,
     }
 }
 
-fn stream(fact: &XmpPacketFact) -> String {
+pub(super) fn stream(fact: &XmpPacketFact) -> String {
     format!(
         "metadata stream {} {}",
         fact.stream.num, fact.stream.generation
     )
+}
+
+/// The Catalog's packet, if it reads.
+pub(super) fn main_packet(evidence: &EvidenceSet) -> Option<&XmpPacket> {
+    evidence.xmp_packets.as_ref().and_then(|f| {
+        f.observations
+            .iter()
+            .find(|o| o.fact.catalog)
+            .and_then(|o| packet(&o.fact))
+    })
 }
 
 /// `check` on every object of `kinds`; not applicable without one.
@@ -291,12 +159,7 @@ fn on_objects(
     check: impl Fn(&Object<'_>) -> Option<String>,
 ) -> RuleOutcome {
     let facts = evidence.xmp_packets.as_ref();
-    let main = facts.and_then(|f| {
-        f.observations
-            .iter()
-            .find(|o| o.fact.catalog)
-            .and_then(|o| packet(&o.fact))
-    });
+    let main = main_packet(evidence);
     let of_packet = |f: &XmpPacketFact| -> Vec<(String, Option<String>)> {
         let Some(p) = packet(f) else {
             return Vec::new();
@@ -343,7 +206,7 @@ fn value_type(object: &Object<'_>, namespace: &str, prefix: &str) -> Option<Stri
         return Some(problem);
     }
     let name = child(object.node, namespace, "valueType").map(value)?;
-    (!is_known(&object.known, name)).then(|| format!("value type {name} is not defined"))
+    (!object.known.is_known(name)).then(|| format!("value type {name} is not defined"))
 }
 
 /// An optional ordered array written with `prefix`, if any.
@@ -679,22 +542,3 @@ rule!(
         "pdfaField"
     ))
 );
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn type_names_simplify_as_in_verapdf() {
-        assert_eq!(simplified("Closed Choice of Text"), "text");
-        assert_eq!(simplified("open choice"), "text");
-        assert_eq!(simplified("bag ProperName"), "bag propername");
-        assert_eq!(simplified("Seq"), "seq text");
-        assert_eq!(simplified("Lang Alt"), "lang alt");
-        let known = predefined();
-        assert!(is_known(&known, "seq ResourceEvent"));
-        assert!(is_known(&known, "Bag Text"));
-        assert!(is_known(&known, "Closed Choice of Integer"));
-        assert!(!is_known(&known, "Unknown"));
-    }
-}

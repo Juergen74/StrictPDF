@@ -1,4 +1,4 @@
-//! Rules over PDF/A extension schemas in XMP (§6.6.2.3.2, §6.6.2.3.3), on
+//! Rules over XMP properties and PDF/A extension schemas (§6.6.2.3), on
 //! hand-made property trees.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -277,4 +277,111 @@ fn value_types_must_be_defined() {
         p[2] = text(PROPERTY, "pdfaProperty", "category", "external-ish");
     }
     assert!(failed(&on("R-6.6.2.3.3-9", bad_category)));
+}
+
+const ACME: &str = "urn:acme/";
+const PDFAID: &str = "http://www.aiim.org/pdfa/ns/id/";
+const DC: &str = "http://purl.org/dc/elements/1.1/";
+const XML: &str = "http://www.w3.org/XML/1998/namespace";
+
+fn mail(field_namespace: &str) -> XmpNode {
+    node(
+        ACME,
+        "From",
+        Some("acme"),
+        XmpValue::Struct(vec![text(field_namespace, "mail", "name", "Ann")]),
+    )
+}
+
+fn title() -> XmpNode {
+    let mut default = text(RDF, "rdf", "li", "Title");
+    default
+        .qualifiers
+        .push(text(XML, "xml", "lang", "x-default"));
+    array(DC, "dc", "title", XmpArrayKind::Alt, vec![default])
+}
+
+fn properties(id: &str, properties: Vec<XmpNode>) -> RuleOutcome {
+    let mut all = vec![good()];
+    all.extend(properties);
+    evaluate(id, vec![fact(true, all)])
+}
+
+#[test]
+fn defined_properties_of_the_right_type_pass() {
+    let valid = || {
+        vec![
+            text(PDFAID, "pdfaid", "part", "3"),
+            title(),
+            mail("urn:mail/"),
+            text(ACME, "acme", "Date", "2024-01-02T10:20:30+01:00"),
+        ]
+    };
+    for id in ["R-6.6.2.3.1-1", "R-6.6.2.3.1-2"] {
+        assert_eq!(properties(id, valid()), RuleOutcome::Passed, "{id}");
+        // The container itself is not a property.
+        assert_eq!(on(id, good()), RuleOutcome::NotApplicable, "{id}");
+    }
+}
+
+#[test]
+fn undefined_properties_fail_both_rules() {
+    let other = || vec![text(ACME, "acme", "Other", "x")];
+    for id in ["R-6.6.2.3.1-1", "R-6.6.2.3.1-2"] {
+        assert!(failed(&properties(id, other())), "{id}");
+        // A property in the right namespace but in a schema without a
+        // property array is undefined too.
+        let packet = vec![
+            container(
+                XmpArrayKind::Bag,
+                vec![item(vec![
+                    text(SCHEMA, "pdfaSchema", "namespaceURI", ACME),
+                    text(SCHEMA, "pdfaSchema", "prefix", "acme"),
+                ])],
+            ),
+            text(ACME, "acme", "Date", "2024"),
+        ];
+        assert!(failed(&evaluate(id, vec![fact(true, packet)])), "{id}");
+    }
+}
+
+#[test]
+fn values_must_match_their_type() {
+    let cases = [
+        text(PDFAID, "pdfaid", "part", "three"),
+        text(ACME, "acme", "Date", "yesterday"),
+        mail("urn:other/"),
+        array(DC, "dc", "title", XmpArrayKind::Seq, vec![]),
+        text(DC, "dc", "title", "plain"),
+    ];
+    for case in cases {
+        let name = case.name.clone();
+        assert_eq!(
+            properties("R-6.6.2.3.1-1", vec![case.clone()]),
+            RuleOutcome::Passed,
+            "{name}"
+        );
+        assert!(failed(&properties("R-6.6.2.3.1-2", vec![case])), "{name}");
+    }
+}
+
+#[test]
+fn other_packets_use_the_catalog_packet_schemas() {
+    let page = |properties: Vec<XmpNode>| fact(false, properties);
+    for id in ["R-6.6.2.3.1-1", "R-6.6.2.3.1-2"] {
+        let outcome = evaluate(
+            id,
+            vec![fact(true, vec![good()]), page(vec![mail("urn:mail/")])],
+        );
+        assert_eq!(outcome, RuleOutcome::Passed, "{id}");
+        // Without the Catalog's schemas the page property is undefined.
+        let outcome = evaluate(id, vec![fact(true, vec![]), page(vec![mail("urn:mail/")])]);
+        assert!(failed(&outcome), "{id}");
+        // The Catalog packet does not see a page packet's schemas.
+        let outcome = evaluate(
+            id,
+            vec![fact(true, vec![mail("urn:mail/")]), page(vec![good()])],
+        );
+        assert!(failed(&outcome), "{id}");
+    }
 }

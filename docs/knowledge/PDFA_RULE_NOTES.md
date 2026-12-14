@@ -352,7 +352,28 @@ settled interpretation source. Items with Part 3 effect:
   namespace), and for non-Catalog packets the Catalog packet's types for
   the same namespace. An unregistered schema knows only the basic types.
 - Isartor 6-7-8-t01-fail-a, t02-fail-d and t02-fail-k are about undefined
-  properties and property types (R-6.6.2.3.1-1/2), still to come.
+  properties and property types: R-6.6.2.3.1-1/2 (#24) catch them.
+
+### 6.6.2.3.1 XMP properties (#24)
+
+- Subjects: every top-level property of every packet except
+  `pdfaExtension:schemas` (veraPDF's `XMPProperty`). Every packet is
+  checked; veraPDF's cross-packet deduplication is not copied.
+- Defined: in the XMP 2005 tables veraPDF registers for PDF/A-2 and -3
+  (`xmp_predefined.rs`, generated from `XMPConstants`, closed-choice checks
+  off, first registration wins), or by a registered extension schema of the
+  same namespace in the packet itself or in the Catalog's packet. A
+  property is registered only if its value type is known to its schema.
+- Value type: the packet's own definition, else the Catalog packet's, else
+  the predefined one. An undefined property has no type and fails
+  R-6.6.2.3.1-2 as well (veraPDF: null).
+- Checks as veraPDF's validators: Bag/Seq/Alt by array kind, lang alt is
+  an Alt with an `xml:lang` item (or empty), Boolean `True|False`, Integer,
+  Real, MIMEType and GPSCoordinate by their patterns, Date as XMPCore's
+  ISO 8601 parser (out-of-range numbers are clamped, not rejected), struct
+  fields in the type's namespace with known names, everything else any
+  simple value. XPath values are read as text (veraPDF compiles them as
+  Java XPath; no corpus file uses an XPath type).
 
 ## 5. Supplementary checks (not profile rules)
 
