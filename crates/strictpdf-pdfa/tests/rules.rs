@@ -51,7 +51,7 @@ fn unknown() -> IncompleteReason {
 }
 
 #[test]
-fn profile_lists_the_slice_rules_and_is_not_complete() {
+fn profile_lists_every_rule_and_is_complete() {
     let profile = Profile::pdfa3b();
     let ids: Vec<_> = profile.rules().iter().map(|r| r.id().0).collect();
     assert_eq!(
@@ -131,12 +131,15 @@ fn profile_lists_the_slice_rules_and_is_not_complete() {
             "R-6.2.11.3.3-2",
             "R-6.2.11.3.3-3",
             "R-6.2.11.4.1-1",
+            "R-6.2.11.4.1-2",
             "R-6.2.11.4.2-1",
             "R-6.2.11.4.2-2",
+            "R-6.2.11.5-1",
             "R-6.2.11.6-1",
             "R-6.2.11.6-2",
             "R-6.2.11.6-3",
             "R-6.2.11.6-4",
+            "R-6.2.11.8-1",
             "R-6.3.1-1",
             "R-6.3.2-1",
             "R-6.3.2-2",
@@ -205,9 +208,9 @@ fn profile_lists_the_slice_rules_and_is_not_complete() {
         ]
     );
     // Supplementary checks are evaluated but not counted.
-    assert_eq!(profile.implemented(), 143);
+    assert_eq!(profile.implemented(), 146);
     assert_eq!(profile.total_rules, 146);
-    assert!(!profile.is_complete());
+    assert!(profile.is_complete());
 }
 
 #[test]

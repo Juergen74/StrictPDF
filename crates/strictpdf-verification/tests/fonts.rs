@@ -8,7 +8,7 @@ use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
     CMapProgram, CidSet, CidToGidMap, Differences, DifferencesItem, FactKind, FontEncoding,
-    FontFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, ReferencedCMap, SfntFacts,
+    FontFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, ReferencedCMap, Width,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -89,8 +89,12 @@ fn simple_font_entries_and_descriptor() {
     assert_eq!(f.type_entry, name("Font"));
     assert_eq!(f.base_font, name("Arial"));
     assert_eq!(
-        (f.first_char, f.last_char, f.widths),
-        (Some(32), Some(33), Some(2))
+        (f.first_char, f.last_char, f.widths.clone()),
+        (
+            Some(32),
+            Some(33),
+            Some(vec![Some(Width(250.0)), Some(Width(300.0))])
+        )
     );
     assert_eq!(
         f.encoding,
@@ -165,15 +169,13 @@ fn truetype_programs_are_read() {
         ],
         &program,
     );
-    assert_eq!(
-        found[0].descriptor.as_ref().unwrap().program,
-        FontProgram::TrueType(SfntFacts {
-            cff: false,
-            cmaps: vec![(1, 0), (3, 1)],
-            num_glyphs: Some(7),
-            h_metrics: 0,
-        })
-    );
+    let FontProgram::TrueType(sfnt) = &found[0].descriptor.as_ref().unwrap().program else {
+        panic!("not a TrueType program");
+    };
+    assert!(!sfnt.cff);
+    assert_eq!(sfnt.cmaps, vec![(1, 0), (3, 1)]);
+    assert_eq!((sfnt.num_glyphs, sfnt.h_metrics), (Some(7), 0));
+    assert_eq!(sfnt.units_per_em, 2048);
 }
 
 /// The program the descriptor of a font with `subtype` reads, given its
