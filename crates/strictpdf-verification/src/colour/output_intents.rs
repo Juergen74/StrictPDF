@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use strictpdf_core::{BudgetKind, Completeness, IncompleteReason, ObjRef, Provenance, WorkBudget};
-use strictpdf_document::{CatalogError, Decoded, Deref, Document, Field, ResolvedObject, ValueRef};
+use strictpdf_document::{CatalogError, Deref, Document, Field, ResolvedObject, ValueRef};
 
-use super::icc::{IccHeader, read_header};
+use super::icc::{IccHeader, profile_header};
 use crate::{Facts, Observation};
 
 /// The `/S` of an output intent.
@@ -149,7 +149,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
             Field::Absent | Field::Present(_, Deref::Null(_)) => None,
             Field::Present(entry, Deref::Value(value)) if entry.value.as_reference().is_some() => {
                 match stream_of(&value) {
-                    Some(stream) => match header(document, stream, budget) {
+                    Some(stream) => match profile_header(document, stream, budget) {
                         Ok(header) => Some(OutputProfile::Stream {
                             reference: stream.origin.id,
                             header,
@@ -186,32 +186,4 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
 
 fn stream_of<'v>(value: &'v ValueRef<'_>) -> Option<&'v Arc<ResolvedObject>> {
     value.object().filter(|o| o.stream.is_some())
-}
-
-/// The ICC header of a profile stream. A profile that cannot be decoded
-/// or whose header is malformed leaves the intent unknown.
-fn header(
-    document: &Document<'_>,
-    stream: &Arc<ResolvedObject>,
-    budget: &mut WorkBudget,
-) -> Result<IccHeader, IncompleteReason> {
-    let access = document
-        .stream(stream, budget)
-        .ok_or(IncompleteReason::Unsupported {
-            feature: "output profile that is not a stream",
-        })?;
-    let data = match document.decode(&access, budget) {
-        Decoded::Data(data) => data,
-        Decoded::Incomplete(reason) => return Err(reason),
-        Decoded::Invalid { detail, at } => return Err(IncompleteReason::Malformed { at, detail }),
-        _ => {
-            return Err(IncompleteReason::Unsupported {
-                feature: "output profile filter StrictPDF does not decode",
-            });
-        }
-    };
-    read_header(&data.bytes).map_err(|detail| IncompleteReason::Malformed {
-        at: stream.origin.provenance(),
-        detail,
-    })
 }

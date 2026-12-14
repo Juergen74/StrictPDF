@@ -16,6 +16,7 @@ mod syntax;
 
 pub use colour::icc::IccHeader;
 pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
+pub use content::colour::{ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily};
 pub use content::{
     ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
     UndefinedOperatorFact,
