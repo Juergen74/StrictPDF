@@ -8,6 +8,7 @@ members = [
     "crates/strictpdf-verification",
     "crates/strictpdf-pdfa",
     "crates/strictpdf",
+    "tools/conformance",
     "tools/corpus-diff",
     "tools/layer-check",
     "tools/test-pdf",

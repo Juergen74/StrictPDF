@@ -1,0 +1,87 @@
+# Deviations from the veraPDF corpus file names (see src/lib.rs).
+# One per line: file relative to the corpus root | verdict | why
+#
+# "open:" marks a deviation nobody has looked into yet. Replace it with the
+# reason once investigated, or remove the line when the deviation is fixed.
+PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-b.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-c.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-pass-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.13 Implementation limits/veraPDF test suite 6-1-13-t09-pass-a.pdf | Undecided | open: R-6.2.2-2, R-6.2.10-2
+PDF_A-2b/6.1 File structure/6.1.13 Implementation limits/veraPDF test suite 6-1-13-t09-pass-b.pdf | Undecided | open: R-6.2.2-2, R-6.2.10-2
+PDF_A-2b/6.1 File structure/6.1.3 File trailer/veraPDF test suite 6-1-3-t01-fail-c.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.3 File trailer/veraPDF test suite 6-1-3-t01-pass-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-a.pdf | Undecided | open: whole file undecided (offset does not point to a classic xref line)
+PDF_A-2b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-b.pdf | Undecided | open: whole file undecided (object zero must have generation 65535)
+PDF_A-2b/6.1 File structure/6.1.6 String objects/veraPDF test suite 6-1-6-t01-pass-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
+PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t01-fail-a.pdf | Undecided | open: whole file undecided (stream keyword requires LF or CRLF)
+PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t01-fail-b.pdf | Undecided | open: whole file undecided (stream keyword requires LF or CRLF)
+PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t02-fail-a.pdf | Undecided | open: whole file undecided (endstream is absent at the declared boundary)
+PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t03-fail-a.pdf | Undecided | open: whole file undecided (endstream is absent at the declared boundary)
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-h.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t04-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t04-fail-h.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t05-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t05-fail-h.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-f.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-f.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-g.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-d.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t02-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t02-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t02-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4 Embedding/6.2.11.4.1 General/veraPDF test suite 6-2-11-4-1-t02-fail-c.pdf | CaughtElsewhere | open: only R-6.2.11.5-1, R-6.2.11.8-1 fail
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-d.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-pass-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-pass-d.pdf | Undecided | open: whole file undecided (invalid xref free entry)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.8 Use of .notdef glyph/veraPDF test suite 6-2-11-8-t01-fail-a.pdf | Undecided | open: whole file undecided (offset begins inside a regular token)
+PDF_A-2b/6.2 Graphics/6.2.2 Content streams/veraPDF test suite 6-2-2-t01-pass-a.pdf | FalseFailure | open: R-6.2.2-1 fails
+PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-b.pdf | Undecided | open: R-6.2.3-1, R-6.2.3-2, R-6.2.3-3, R-6.2.4.3-2
+PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-c.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t01-fail-j.pdf | Undecided | open: whole file undecided (bytes between structures are not white space, a comment or an indexed object)
+PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-b.pdf | FalseFailure | open: R-6.2.4.3-3 fails
+PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t03-fail-d.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-b.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-c.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-d.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-e.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-f.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-g.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-h.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-fail-b.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
+PDF_A-2b/6.2 Graphics/6.2.5 Extended graphics state/veraPDF test suite 6-2-5-t05-fail-a.pdf | CaughtElsewhere | open: only R-6.2.6-1 fail
+PDF_A-2b/6.2 Graphics/6.2.8 Images/6.2.8.1 General/veraPDF test suite 6-2-8-1-t02-fail-b.pdf | Missed | open: no rule fails
+PDF_A-2b/6.2 Graphics/6.2.8 Images/6.2.8.1 General/veraPDF test suite 6-2-8-1-t03-fail-a.pdf | CaughtElsewhere | open: only R-6.2.6-1 fail
+PDF_A-2b/6.5 Action/6.5.2 Trigger events/veraPDF test suite 6-5-2-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.4.1-1, R-6.4.1-2 fail
+PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.2 Extension schemas/veraPDF test suite 6-6-2-3-2-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.6.2.3.1-1, R-6.6.2.3.1-2 fail
+PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.2 Extension schemas/veraPDF test suite 6-6-2-3-2-t01-pass-c.pdf | Undecided | open: whole file undecided (offset does not point to a classic xref line)
+PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.3 Extension schema container schemas/veraPDF test suite 6-6-2-3-3-t03-fail-b.pdf | CaughtElsewhere | open: only R-6.6.2.3.1-2 fail
+PDF_A-2b/6.6 Metadata/6.6.4 Version and conformance level identification/veraPDF test suite 6-6-4-t01-fail-c.pdf | Missed | open: no rule fails
+PDF_A-2b/6.6 Metadata/6.6.4 Version and conformance level identification/veraPDF test suite 6-6-4-t01-fail-e.pdf | Missed | open: no rule fails
