@@ -155,6 +155,29 @@ pub(super) enum Invoked {
     Type3(FontKey),
 }
 
+/// Content a stream causes to be run, with the page's resources as the
+/// fallback for names its own resources lack.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) enum Child {
+    /// An XObject painted with `Do` (a form, when it is one).
+    XObject(ObjRef),
+    /// A tiling pattern selected with `scn`/`SCN`.
+    Pattern(ObjRef),
+    /// A Type 3 font text is shown with.
+    Type3(FontKey),
+    /// The group of a soft mask set with `gs`.
+    SoftMask(ObjRef),
+}
+
+/// The resource names a stream looks up, and what it runs.
+#[derive(Debug, Default, Clone)]
+pub(super) struct StreamResources {
+    pub context: Option<ContentContext>,
+    /// Distinct names by category, with where each was first used.
+    pub names: Vec<(ResourceCategory, Vec<u8>, Provenance)>,
+    pub children: Vec<Child>,
+}
+
 /// What one scanned stream contributes to overprinting.
 #[derive(Debug, Default, Clone)]
 pub(super) struct StreamOverprint {
@@ -251,6 +274,14 @@ pub(super) fn value_of<'v>(
     }
 }
 
+/// Colour space family names that need no resource.
+fn is_family(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"DeviceGray" | b"DeviceRGB" | b"DeviceCMYK" | b"Pattern"
+    )
+}
+
 /// Deepest chain of named colour spaces followed.
 const SPACE_DEPTH: usize = 4;
 
@@ -263,6 +294,9 @@ pub(super) struct PaintTracker<'u, 'd, 'a> {
     pub overprint: StreamOverprint,
     seen_paints: HashSet<OverprintPaint>,
     seen_invoked: HashSet<(Invoked, OverprintState)>,
+    pub resources: StreamResources,
+    seen_names: HashSet<(ResourceCategory, Vec<u8>)>,
+    seen_children: HashSet<Child>,
 }
 
 impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
@@ -278,11 +312,17 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
             saved: Vec::new(),
             transparency: StreamTransparency::default(),
             overprint: StreamOverprint {
-                context: Some(context),
+                context: Some(context.clone()),
                 ..StreamOverprint::default()
             },
             seen_paints: HashSet::new(),
             seen_invoked: HashSet::new(),
+            resources: StreamResources {
+                context: Some(context),
+                ..StreamResources::default()
+            },
+            seen_names: HashSet::new(),
+            seen_children: HashSet::new(),
         }
     }
 
@@ -328,7 +368,15 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
         };
         let document = self.document;
         if let Some(mask) = value_of(document, state, b"SMask", budget)? {
-            self.state.base.soft_mask = mask.value().as_dictionary().is_some();
+            let mask = mask.value().as_dictionary().cloned();
+            self.state.base.soft_mask = mask.is_some();
+            if let Some(mask) = mask
+                && let Some(group) = value_of(document, &mask, b"G", budget)?
+                && let Some(object) = group.object().filter(|o| o.stream.is_some())
+            {
+                let id = object.origin.id;
+                self.child(Child::SoftMask(id));
+            }
         }
         if let Some(blend) = value_of(document, state, b"BM", budget)? {
             let normal = |v: &Value| v.as_name() == Some(b"Normal".as_slice());
@@ -505,6 +553,18 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
         }
     }
 
+    fn uses(&mut self, category: ResourceCategory, name: &[u8], at: Provenance) {
+        if self.seen_names.insert((category, name.to_vec())) {
+            self.resources.names.push((category, name.to_vec(), at));
+        }
+    }
+
+    fn child(&mut self, child: Child) {
+        if self.seen_children.insert(child.clone()) {
+            self.resources.children.push(child);
+        }
+    }
+
     fn invoke(&mut self, invoked: Invoked) {
         let key = (invoked, self.state.overprint);
         if self.seen_invoked.insert(key.clone()) {
@@ -530,7 +590,28 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
             }
             b"gs" => {
                 if let Some(name) = last_name {
+                    self.uses(ResourceCategory::ExtGState, name, at);
                     self.ext_gstate(name, budget)?;
+                }
+            }
+            b"sh" => {
+                if let Some(name) = last_name {
+                    self.uses(ResourceCategory::Shading, name, at);
+                }
+                self.paint(
+                    Paints {
+                        fill: true,
+                        stroke: false,
+                    },
+                    false,
+                    at,
+                );
+            }
+            b"BDC" | b"DP" => {
+                if let [_, properties] = operands
+                    && let Some(name) = properties.as_name()
+                {
+                    self.uses(ResourceCategory::Properties, name, at);
                 }
             }
             b"g" | b"rg" | b"k" | b"G" | b"RG" | b"K" => {
@@ -549,6 +630,11 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
                 }
             }
             b"cs" | b"CS" => {
+                if let Some(name) = last_name
+                    && !is_family(name)
+                {
+                    self.uses(ResourceCategory::ColorSpace, name, at);
+                }
                 let space = Sym::Known(match last_name {
                     Some(name) => self.space_named(name, 0, budget)?,
                     None => SpaceKind::Other,
@@ -562,12 +648,18 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
                 }
             }
             b"scn" | b"SCN" => {
+                if let Some(name) = last_name {
+                    self.uses(ResourceCategory::Pattern, name, at);
+                }
                 let pattern = match last_name {
                     Some(name) => self
                         .resource(ResourceCategory::Pattern, name, budget)?
                         .and_then(|(_, object, stream)| object.filter(|_| stream)),
                     None => None,
                 };
+                if let Some(pattern) = pattern {
+                    self.child(Child::Pattern(pattern));
+                }
                 if operator == b"scn" {
                     self.state.fill_pattern = pattern;
                 } else {
@@ -578,6 +670,7 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
                 if let [name, _] = operands
                     && let Some(name) = name.as_name()
                 {
+                    self.uses(ResourceCategory::Font, name, at);
                     self.state.font = self.font(name, budget)?;
                 }
             }
@@ -589,6 +682,9 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
                 }
             }
             b"Tj" | b"TJ" | b"'" | b"\"" => {
+                if let Some(font) = self.state.font.clone() {
+                    self.child(Child::Type3(font));
+                }
                 if let Some(paints) = text_paints(self.state.text_mode) {
                     self.paint(paints, true, at);
                     if let Some(font) = self.state.font.clone() {
@@ -608,12 +704,16 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
                     false,
                     at,
                 );
+                if let Some(name) = last_name {
+                    self.uses(ResourceCategory::XObject, name, at);
+                }
                 if let Some(name) = last_name
                     && let Some((_, Some(object), true)) =
                         self.resource(ResourceCategory::XObject, name, budget)?
                 {
                     self.transparency.painted.insert(Painted::XObject(object));
                     self.invoke(Invoked::Form(object));
+                    self.child(Child::XObject(object));
                 }
             }
             _ => {
@@ -625,8 +725,18 @@ impl<'u, 'd, 'a> PaintTracker<'u, 'd, 'a> {
         Ok(())
     }
 
-    /// An inline image paints like a fill.
-    pub fn inline_image(&mut self) {
+    /// An inline image paints like a fill; a colour space it names is a
+    /// resource.
+    pub fn inline_image(&mut self, entries: &Dictionary, at: Provenance) {
+        if let Some(name) = entries
+            .iter()
+            .find(|e| e.key == b"CS" || e.key == b"ColorSpace")
+            .and_then(|e| e.value.as_name())
+            && !is_family(name)
+            && !matches!(name, b"G" | b"RGB" | b"CMYK" | b"I" | b"Indexed")
+        {
+            self.uses(ResourceCategory::ColorSpace, name, at);
+        }
         let base = self.state.base;
         self.transparency.direct |= base.soft_mask || base.blend || self.state.fill_alpha;
     }

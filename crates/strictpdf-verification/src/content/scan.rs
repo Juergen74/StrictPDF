@@ -18,7 +18,7 @@ use strictpdf_parser::content::{
 use super::colour::{ColourOut, Profiles, Tracker};
 use super::discovery::Unit;
 use super::graphics::{IntentSource, RenderingIntentFact};
-use super::paint::{Gathered, PaintTracker, StreamOverprint, StreamTransparency};
+use super::paint::{Gathered, PaintTracker, StreamOverprint, StreamResources, StreamTransparency};
 use super::text::{TextShowFact, TextTracker};
 use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
 use crate::Observation;
@@ -46,6 +46,7 @@ pub(super) struct Output {
     pub text_gap: Option<IncompleteReason>,
     pub transparency: Gathered<StreamTransparency>,
     pub overprint: Gathered<StreamOverprint>,
+    pub resources: Gathered<StreamResources>,
     /// The first reason a painting state could not be established.
     pub paint_gap: Option<IncompleteReason>,
 }
@@ -283,7 +284,7 @@ pub(super) fn scan(
                 }
             }
             ContentItem::InlineImage(header) => {
-                paint.inline_image();
+                paint.inline_image(&header.entries, bytes.provenance(header.span));
                 let result = colour.inline_image(
                     &header.entries,
                     bytes.provenance(header.span),
@@ -350,6 +351,8 @@ pub(super) fn scan(
         .insert(&unit.context, first.origin.id, paint.transparency);
     out.overprint
         .insert(&unit.context, first.origin.id, paint.overprint);
+    out.resources
+        .insert(&unit.context, first.origin.id, paint.resources);
     out.streams.push(Observation {
         fact: ContentStreamFact {
             context: unit.context.clone(),
