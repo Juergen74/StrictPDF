@@ -8,7 +8,7 @@
 //! (TN0010 A011 treats resources as in use). The embedded program each
 //! font kind reads is read too (`super::{sfnt, type1, cff}`).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use strictpdf_core::{ByteSpan, IncompleteReason, ObjRef, Provenance, WorkBudget};
@@ -96,11 +96,40 @@ pub struct SfntFacts {
     pub num_glyphs: Option<u16>,
     /// `hhea` numberOfHMetrics: the glyphs with their own width.
     pub h_metrics: u16,
+    /// `head` unitsPerEm; 2048 without a `head` table, as veraPDF assumes.
+    pub units_per_em: u16,
+    /// The `hmtx` advance widths, by GID (as many as the table holds, up
+    /// to numberOfHMetrics).
+    pub advances: Vec<u16>,
+    /// The `cmap` subtables, in record order.
+    pub subtables: Vec<CmapSubtable>,
+    /// The glyph names of a `post` table in format 2 or 2.5, with their
+    /// GIDs (the last GID for a repeated name); `None` without such a table.
+    pub post_names: Option<BTreeMap<Vec<u8>, u16>>,
+}
+
+/// A `cmap` subtable as veraPDF reads it: formats 0, 4 and 6 map codes to
+/// GIDs; other formats map nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CmapSubtable {
+    pub platform: u16,
+    pub encoding: u16,
+    /// GIDs by character code.
+    pub mapping: BTreeMap<u32, u16>,
+    /// The first code the subtable maps (veraPDF's sample code).
+    pub sample: Option<u32>,
 }
 
 impl SfntFacts {
     pub fn has_cmap(&self, platform: u16, encoding: u16) -> bool {
         self.cmaps.contains(&(platform, encoding))
+    }
+
+    /// The first subtable for (platform, encoding).
+    pub fn subtable(&self, platform: u16, encoding: u16) -> Option<&CmapSubtable> {
+        self.subtables
+            .iter()
+            .find(|s| s.platform == platform && s.encoding == encoding)
     }
 
     /// The glyph count veraPDF uses: `maxp` numGlyphs, else the number of
@@ -164,6 +193,8 @@ pub struct FontDescriptorFact {
     pub char_set: Option<Vec<Vec<u8>>>,
     /// `/CIDSet`, read for CIDFonts.
     pub cid_set: CidSet,
+    /// `/MissingWidth`, when a number.
+    pub missing_width: Option<Width>,
 }
 
 impl FontDescriptorFact {
@@ -239,7 +270,7 @@ impl Differences {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DifferencesItem {
-    /// An integer: the code of the next name (a real is truncated).
+    /// An integer: the code of the next name (veraPDF ignores reals).
     Code(i64),
     /// A glyph name.
     Name(Vec<u8>),
@@ -281,6 +312,41 @@ pub enum CMapProgram {
     /// The data was not read (an unsupported filter, a gap); the font
     /// facts are incomplete.
     Unread,
+}
+
+/// An integer or real as a width.
+fn number_value(kind: &ValueKind) -> Option<Width> {
+    match kind {
+        ValueKind::Integer(n) | ValueKind::Real(n) => n.as_f64().map(Width),
+        _ => None,
+    }
+}
+
+/// The width a Type 3 glyph procedure sets, as veraPDF's
+/// `Type3CharProcParser` reads it: `wx wy d0`, or `wx wy llx lly urx ury
+/// d1`, with `wx` a number.
+fn type3_width(data: &[u8]) -> Option<Width> {
+    use strictpdf_parser::lexer::{Lexer, LexerLimits, TokenKind};
+    let mut lexer = Lexer::new(data, LexerLimits::default());
+    let mut tokens = Vec::with_capacity(7);
+    while tokens.len() < 7 {
+        match lexer.next() {
+            Ok(Some(token)) => tokens.push(token.kind),
+            _ => break,
+        }
+    }
+    let keyword =
+        |i: usize, word: &[u8]| matches!(tokens.get(i), Some(TokenKind::Keyword(k)) if k == word);
+    if !keyword(2, b"d0") && !keyword(6, b"d1") {
+        return None;
+    }
+    match tokens.first() {
+        Some(TokenKind::Integer(n) | TokenKind::Real(n)) => std::str::from_utf8(n)
+            .ok()
+            .and_then(|t| t.parse::<f64>().ok())
+            .map(Width),
+        _ => None,
+    }
 }
 
 /// Reads `/WMode n def`, `/Name usecmap` and the CIDs of `cidrange` and
@@ -394,8 +460,9 @@ pub struct FontFact {
     /// `/FirstChar` and `/LastChar`, when numbers (reals truncated).
     pub first_char: Option<i64>,
     pub last_char: Option<i64>,
-    /// The length of `/Widths`, when an array.
-    pub widths: Option<usize>,
+    /// `/Widths`, when an array: each item through references, when a
+    /// number.
+    pub widths: Option<Vec<Option<Width>>>,
     pub encoding: FontEncoding,
     /// `/FontDescriptor`, when a dictionary.
     pub descriptor: Option<FontDescriptorFact>,
@@ -404,6 +471,33 @@ pub struct FontFact {
     pub cid_system_info: Option<CidSystemInfo>,
     /// `/CIDToGIDMap` (CIDFonts, §9.7.4).
     pub cid_to_gid_map: CidToGidMap,
+    /// A Type 3 font's `/CharProcs`, when a dictionary.
+    pub char_procs: Option<BTreeMap<Vec<u8>, CharProc>>,
+}
+
+/// A number of a font (a width), compared by its bits.
+#[derive(Debug, Clone, Copy)]
+pub struct Width(pub f64);
+
+impl PartialEq for Width {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+
+impl Eq for Width {}
+
+/// A Type 3 glyph procedure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CharProc {
+    /// A stream: the width its `d0` or `d1` sets, when the stream starts
+    /// as veraPDF's `Type3CharProcParser` expects.
+    Stream { width: Option<Width> },
+    /// Another non-null value.
+    Other,
+    /// The stream data was not read (an unsupported filter, a gap).
+    Unread,
 }
 
 /// A CIDFont's `/CIDToGIDMap` entry.
@@ -722,12 +816,21 @@ impl FontsOutput {
         budget: &mut WorkBudget,
     ) -> Result<FontFact, IncompleteReason> {
         let widths = match self.kind(document, dictionary, b"Widths", at, budget)? {
-            Some(ValueKind::Array(items)) => Some(items.len()),
+            Some(ValueKind::Array(items)) => Some(
+                items
+                    .iter()
+                    .map(|item| match document.deref(item, budget) {
+                        Deref::Value(v) => number_value(&v.value().kind),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
             _ => None,
         };
         let encoding = self.encoding(document, dictionary, at, budget)?;
         let subtype = self.name(document, dictionary, b"Subtype", at, budget)?;
         let descriptor = self.descriptor(document, dictionary, &subtype, at, budget)?;
+        let subtype_is_type3 = subtype.is(b"Type3");
         Ok(FontFact {
             object: match key {
                 FontKey::Object(id) => Some(id),
@@ -746,7 +849,55 @@ impl FontsOutput {
             descriptor,
             cid_system_info: self.system_info(document, dictionary, false, at, budget)?,
             cid_to_gid_map: self.cid_to_gid_map(document, dictionary, at, budget)?,
+            char_procs: if subtype_is_type3 {
+                self.char_procs(document, dictionary, at, budget)?
+            } else {
+                None
+            },
         })
+    }
+
+    /// A Type 3 font's glyph procedures with the widths they set. A stream
+    /// that cannot be decoded has no width; one not read leaves the glyph
+    /// facts, not the font facts, incomplete.
+    fn char_procs(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<BTreeMap<Vec<u8>, CharProc>>, IncompleteReason> {
+        let Some(value) = self.field(document, dictionary, b"CharProcs", at, budget)? else {
+            return Ok(None);
+        };
+        let Some(procs) = value.value().as_dictionary().cloned() else {
+            return Ok(None);
+        };
+        let mut out = BTreeMap::new();
+        for entry in &procs.entries {
+            let proc = match document.deref(&entry.value, budget) {
+                Deref::Value(v) => match v.object().filter(|o| o.stream.is_some()) {
+                    Some(object) => {
+                        let object = object.clone();
+                        match document.stream(&object, budget) {
+                            None => CharProc::Stream { width: None },
+                            Some(access) => match document.decode(&access, budget) {
+                                Decoded::Data(data) => CharProc::Stream {
+                                    width: type3_width(&data.bytes),
+                                },
+                                Decoded::Invalid { .. } => CharProc::Stream { width: None },
+                                _ => CharProc::Unread,
+                            },
+                        }
+                    }
+                    None => CharProc::Other,
+                },
+                Deref::Incomplete(_) => CharProc::Unread,
+                _ => continue,
+            };
+            out.entry(entry.key.clone()).or_insert(proc);
+        }
+        Ok(Some(out))
     }
 
     fn cid_to_gid_map(
@@ -841,10 +992,6 @@ impl FontsOutput {
                     ValueKind::Integer(n) => n
                         .as_i64()
                         .map_or(DifferencesItem::Other, DifferencesItem::Code),
-                    #[allow(clippy::cast_possible_truncation)]
-                    ValueKind::Real(n) => n
-                        .as_f64()
-                        .map_or(DifferencesItem::Other, |r| DifferencesItem::Code(r as i64)),
                     ValueKind::Name(name) => DifferencesItem::Name(name.clone()),
                     _ => DifferencesItem::Other,
                 },
@@ -1063,7 +1210,11 @@ impl FontsOutput {
         } else {
             CidSet::Absent
         };
+        let missing_width = self
+            .kind(document, &descriptor, b"MissingWidth", at, budget)?
+            .and_then(|kind| number_value(&kind));
         Ok(Some(FontDescriptorFact {
+            missing_width,
             flags,
             font_file,
             program,

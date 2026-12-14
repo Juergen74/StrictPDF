@@ -12,7 +12,7 @@ use strictpdf_core::{Completeness, IncompleteReason};
 use strictpdf_verification::{
     CMapProgram, CffCharset, CffFacts, CidSet, CidToGidMap, Differences, EvidenceRequest,
     EvidenceSet, FactKind, FontEncoding, FontFact, FontFileKey, FontKey, FontProgram, FontRole,
-    NameEntry, ReferencedCMap, SfntFacts, in_adobe_glyph_list,
+    GlyphFact, NameEntry, ReferencedCMap, SfntFacts, in_adobe_glyph_list,
 };
 
 use super::{each, only_if};
@@ -378,7 +378,7 @@ rule!(
     "A simple font other than an unembedded standard 14 font has a Widths array of LastChar - FirstChar + 1 entries.",
     FONTS,
     |evidence| on_fonts(evidence, simple_not_standard, |f| {
-        let Some(size) = f.widths else {
+        let Some(size) = f.widths.as_ref().map(Vec::len) else {
             return Some("no Widths array".to_owned());
         };
         let expected = match (f.first_char, f.last_char) {
@@ -728,6 +728,80 @@ rule!(
             _ => "embedded, with a CIDToGIDMap that is neither a stream nor /Identity".to_owned(),
         })
     })
+);
+
+const GLYPHS: EvidenceRequest = EvidenceRequest::of(FactKind::Glyphs);
+
+/// The glyph, by font dictionary and code.
+fn glyph_label(glyph: &GlyphFact) -> String {
+    let font = match &glyph.font {
+        FontKey::Object(o) => format!("font {} {}", o.num, o.generation),
+        FontKey::Direct { container, .. } => {
+            format!(
+                "a direct font in {} {}",
+                container.num, container.generation
+            )
+        }
+    };
+    format!("{font}, code {}", glyph.code)
+}
+
+fn on_glyphs(evidence: &EvidenceSet, check: impl Fn(&GlyphFact) -> Option<String>) -> RuleOutcome {
+    each(evidence.glyphs.as_ref(), |g| {
+        check(g).map(|problem| format!("{}: {problem}", glyph_label(g)))
+    })
+}
+
+rule!(
+    /// R-6.2.11.4.1-2: a glyph shown other than in rendering mode 3 is in
+    /// the font program.
+    GlyphsPresent,
+    "R-6.2.11.4.1-2",
+    "6.2.11.4.1",
+    "Every glyph used for text other than in rendering mode 3 is in the embedded font program.",
+    GLYPHS,
+    |evidence| on_glyphs(evidence, |g| (g.rendering_mode != 3
+        && g.present == Some(false))
+    .then(|| format!(
+        "not in the font program (rendering mode {})",
+        g.rendering_mode
+    )))
+);
+
+rule!(
+    /// R-6.2.11.5-1: the dictionary and program widths of a glyph shown
+    /// other than in rendering mode 3 differ by at most 1/1000 em.
+    GlyphWidths,
+    "R-6.2.11.5-1",
+    "6.2.11.5",
+    "The font dictionary and the font program agree on the width of every glyph used for text other than in rendering mode 3.",
+    GLYPHS,
+    |evidence| on_glyphs(evidence, |g| {
+        if g.rendering_mode == 3 {
+            return None;
+        }
+        let (Some(dictionary), Some(program)) = (g.width_dictionary, g.width_program) else {
+            return None;
+        };
+        ((program.0 - dictionary.0).abs() > 1.0).then(|| {
+            format!(
+                "width {} in the font dictionary, {} in the font program",
+                dictionary.0, program.0
+            )
+        })
+    })
+);
+
+rule!(
+    /// R-6.2.11.8-1: no shown glyph is `.notdef`.
+    NoNotdefGlyphs,
+    "R-6.2.11.8-1",
+    "6.2.11.8",
+    "No text uses the .notdef glyph.",
+    GLYPHS,
+    |evidence| on_glyphs(evidence, |g| (g.name.as_deref()
+        == Some(b".notdef".as_slice()))
+    .then(|| format!("the .notdef glyph (rendering mode {})", g.rendering_mode)))
 );
 
 const FONTS_AND_TEXT: EvidenceRequest =
