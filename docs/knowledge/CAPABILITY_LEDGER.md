@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 31 |
+| rewritten | 33 |
 | in progress | 2 |
-| pending | 36 |
+| pending | 34 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -45,7 +45,7 @@ those of MIGRATION_PLAN §6.
 |---|---|---|---|---|---|
 | Lexer with spans and limits | `lexer` | parser | rewritten | #2 | |
 | Object parser (values, dictionaries keep duplicates) | `parser`, `value` | parser | rewritten | #2 | |
-| Header, indirect objects, streams, direct and indirect `/Length` | `structure`, `indirect_objects` | parser | rewritten | #3 | |
+| Header, indirect objects, streams, direct and indirect `/Length` | `structure`, `indirect_objects` | parser | rewritten | #3, #14 | #14: streams with `/F` (external data) are delimited by `/Length` like any other and marked `Stream::external`, instead of failing the inventory; the document layer does not decode them |
 | Classic xref, trailer, footer, historical footer | `xref` | parser | rewritten | #3 | Corpus smoke test added |
 | Xref streams (`/W`, `/Index`, predictors) | `xref_stream` | parser | rewritten | #4 | |
 | Object streams | `object_stream` | parser | rewritten | #4 | |
@@ -55,7 +55,7 @@ those of MIGRATION_PLAN §6.
 | Linearization dictionary and layout | `linearization`, `linearized_layout` | parser | pending | – | M6; at least detect linearization early (EDGE_CASES §8) |
 | Linearization hint tables | `linearization_hints` | parser | pending | – | M6 |
 | Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | in progress | #13 | #13: indirect-object count of the effective view (`ObjectCountFact`, R-6.1.13-7). Number, string and name limits follow with the syntax census |
-| Filter declaration census | `filter_declaration` | verification | pending | – | M4 |
+| Filter declaration census | `filter_declaration` | verification | rewritten | #14 | Stream filters: `DeclaredFilters` with chain position and the `Crypt` filter name (default Identity, as 0.8). Inline-image filters follow with the content interpreter |
 | Encryption detection | `whole_file`, trailer | parser + document | rewritten | #8 | `Document::is_encrypted` from the effective trailer |
 | Hybrid-reference files, PDF 2.0 syntax | not supported | parser | pending | – | 0.8 returned Incomplete |
 
@@ -81,7 +81,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Stream evidence (lengths, EOLs, `/F` keys) | `stream_evidence` (evidence part) | verification | pending | – | R-6.1.7.x |
+| Stream evidence (lengths, EOLs, `/F` keys) | `stream_evidence` (evidence part) | verification | rewritten | #14 | `StreamFramingFact` and `StreamDeclarationFact` for every stream written in the file, all revisions, xref and object streams included (0.8: selected-effective indexed streams). Indirect values read in the stream's own revision through `Document::read_physical`. A final EOL that `/Length` counts is data: the stream then lacks the EOL before `endstream` (R-6.1.7.1-2), as in veraPDF and 0.8 |
 | Object spacing and other physical occurrence censuses | `whole_file` (census part) | verification | rewritten | #13 | `ObjectFramingFact` for every directly written object of every revision (R-6.1.9-1); object-stream members have no framing. 0.8's two-revision census and its special cases are not needed: the inventory covers the whole file |
 | File-level physical facts: header comment, bytes after `%%EOF`, `xref` keyword line, encryption | `native_validation` (inline evaluators) | verification | rewritten | #13 | `HeaderCommentFact`, `FileEndFact`, `XrefKeywordFact` (every classic revision), `EncryptionFact` (R-6.1.2-2, R-6.1.3-3, R-6.1.4-2, R-6.1.3-2). Read from bytes the inventory owns; stream-only files have no xref keyword facts, so R-6.1.4-2 is not applicable there |
 | Content interpretation (page, Form, Type 3 CharProcs) | `content_interpreter` (13.5k lines) | verification | pending | – | Rebuild as a fact producer |
@@ -114,7 +114,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (9 of 146 rules after #13), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (13 of 146 rules after #14), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

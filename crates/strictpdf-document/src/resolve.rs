@@ -263,6 +263,34 @@ impl Document<'_> {
         }
     }
 
+    /// Reads an object located by the physical inventory as it is written,
+    /// without going through any cross-reference entry: for facts about
+    /// every object in the file, superseded ones included. `entry_revision`
+    /// in the origin is the revision whose bytes hold the object.
+    ///
+    /// Charges the same work as [`Document::resolve`].
+    pub fn read_physical(
+        &self,
+        object: &PhysicalObject,
+        budget: &mut WorkBudget,
+    ) -> Result<Arc<ResolvedObject>, IncompleteReason> {
+        budget.charge(BudgetKind::Work, 1).map_err(exhausted)?;
+        let parsed = self.parse(object, budget)?;
+        Ok(Arc::new(ResolvedObject {
+            origin: ObjectOrigin {
+                id: object.id,
+                selected: self.revision(),
+                entry_revision: revision_id(object.revision),
+                location: Location::File {
+                    span: object.span,
+                    revision: revision_id(object.revision),
+                },
+            },
+            body: parsed.body,
+            stream: parsed.stream,
+        }))
+    }
+
     /// The inventoried object at `offset`, which must be `expected`.
     fn physical(
         &self,

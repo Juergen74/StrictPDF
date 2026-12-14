@@ -303,3 +303,44 @@ fn stream_objects_follow_the_selected_revision() {
         [ObjRef::new(3, 0)]
     );
 }
+
+#[test]
+fn external_stream_data_is_not_decoded() {
+    let pdf = with_stream("/F (data.txt)", b"", &[], "");
+    let inv = inventory(&pdf);
+    let doc = open(&pdf, &inv);
+    let mut budget = WorkBudget::unlimited();
+    let access = doc.stream(&object(&doc, 3), &mut budget).unwrap();
+    assert!(matches!(
+        doc.decode(&access, &mut budget),
+        Decoded::Unsupported { feature } if feature.contains("external")
+    ));
+}
+
+#[test]
+fn physical_objects_are_read_without_the_xref() {
+    // Object 3 is replaced by the update; the original is still readable.
+    let mut pdf = with_stream("", b"old", &[], "");
+    let prev = last_xref_offset(&pdf);
+    let at = pdf.stream_obj(3, "", b"new");
+    pdf.classic(
+        &[(3, E::Used(at))],
+        &format!("/Size 4 /Root 1 0 R /Prev {prev}"),
+    );
+    let inv = inventory(&pdf);
+    let doc = open(&pdf, &inv);
+    let original = inv
+        .objects
+        .iter()
+        .find(|o| o.id.num == 3 && o.revision == 0)
+        .unwrap();
+    let read = doc
+        .read_physical(original, &mut WorkBudget::unlimited())
+        .unwrap();
+    assert_eq!(
+        read.stream.as_ref().unwrap().data.slice(&pdf.bytes),
+        Some(&b"old"[..])
+    );
+    assert_eq!(read.origin.entry_revision, strictpdf_core::RevisionId(0));
+    assert_eq!(read.origin.selected, strictpdf_core::RevisionId(1));
+}
