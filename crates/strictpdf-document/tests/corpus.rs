@@ -14,7 +14,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use strictpdf_core::{RevisionId, WorkBudget};
-use strictpdf_document::{CatalogType, Decoded, Document, OpenOptions, Resolution, RevisionPolicy};
+use strictpdf_document::{
+    BoxValue, CatalogType, Decoded, Document, OpenOptions, PageBox, PageTreeLimits, Resolution,
+    RevisionPolicy,
+};
 use strictpdf_parser::{EntryKind, StructureLimits, build_inventory};
 
 fn pdfs(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -43,6 +46,8 @@ struct Summary {
     resolved: usize,
     outcomes: BTreeMap<String, usize>,
     streams: BTreeMap<String, usize>,
+    trees: BTreeMap<String, usize>,
+    pages: usize,
 }
 
 fn run(root: &Path) -> Summary {
@@ -56,6 +61,7 @@ fn run(root: &Path) -> Summary {
     };
     for file in &files {
         let bytes = std::fs::read(file).unwrap();
+        let started = std::time::Instant::now();
         let Ok(inventory) = build_inventory(&bytes, limits) else {
             *summary
                 .outcomes
@@ -101,6 +107,27 @@ fn run(root: &Path) -> Summary {
                 };
                 *summary.streams.entry(outcome).or_default() += 1;
             }
+            let tree = document.page_tree(PageTreeLimits::default(), &mut budget);
+            summary.pages += tree.pages.len();
+            let tree_outcome = if !tree.completeness.is_complete() {
+                format!("incomplete: {:?}", tree.completeness)
+            } else if tree.problems.is_empty() {
+                "complete".to_string()
+            } else {
+                format!("complete with problems: {:?}", tree.problems)
+            };
+            *summary.trees.entry(tree_outcome).or_default() += 1;
+            for page in 0..tree.pages.len() {
+                match document.page_box(&tree, page, PageBox::MediaBox, &mut budget) {
+                    BoxValue::Declared { .. } => {}
+                    other => {
+                        *summary
+                            .trees
+                            .entry(format!("page MediaBox {other:?}"))
+                            .or_default() += 1;
+                    }
+                }
+            }
             let outcome = match document.catalog(&mut budget) {
                 Ok(catalog) => match catalog.kind {
                     CatalogType::Catalog => "catalog".to_string(),
@@ -121,11 +148,19 @@ fn run(root: &Path) -> Summary {
             };
             *summary.outcomes.entry(outcome).or_default() += 1;
         }
+        // Everything here is linear; a slow file points at quadratic work.
+        if started.elapsed().as_secs() >= 2 {
+            println!("slow: {} {:?}", file.display(), started.elapsed());
+        }
     }
     println!("{} files, {} opened", summary.files, summary.opened);
     for (outcome, count) in &summary.outcomes {
         println!("{count:5}  {outcome}");
     }
+    for (outcome, count) in &summary.trees {
+        println!("{count:5}  page tree {outcome}");
+    }
+    println!("{} pages", summary.pages);
     for (outcome, count) in &summary.streams {
         println!("{count:5}  stream {outcome}");
     }

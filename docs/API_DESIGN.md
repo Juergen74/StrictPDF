@@ -123,7 +123,8 @@ precision and implementation-limit checks can be exact later.
 ## 5. strictpdf-document
 
 Implemented so far: opening, effective xref, resolution, effective trailer,
-Catalog (PR #8), stream access (PR #10). Page tree and resources follow.
+Catalog (PR #8), stream access (PR #10), page tree, inherited attributes and
+page boxes (PR #11). Resources and the effective version follow.
 
 ```rust
 pub enum RevisionPolicy { Latest, Exact(RevisionId) }
@@ -154,7 +155,13 @@ impl<'a> Document<'a> {
     pub fn raw(&self, access: &StreamAccess) -> &'a [u8];
     pub fn decode(&self, access: &StreamAccess, budget: &mut WorkBudget) -> Decoded<'a>;
     pub fn stream_objects(&self, budget: &mut WorkBudget) -> Result<Vec<ObjRef>, IncompleteReason>;
-    // next: pages(), resources, effective version
+    // Pages (PR #11)
+    pub fn page_tree(&self, limits: PageTreeLimits, budget: &mut WorkBudget) -> PageTree;
+    pub fn page_attribute<'t>(&self, tree: &'t PageTree, page: usize, a: Inheritable,
+                              budget: &mut WorkBudget) -> AttributeLookup<'t>;
+    pub fn page_box(&self, tree: &PageTree, page: usize, kind: PageBox,
+                    budget: &mut WorkBudget) -> BoxValue;
+    // next: resources, effective version
 }
 
 pub enum Resolution {
@@ -177,6 +184,12 @@ pub enum FilterChain { Declared(Vec<DeclaredFilter>), Malformed { detail, at }, 
 pub enum Decoded<'a> {
     Data(DecodedStream<'a>),                    // Cow: borrowed when unfiltered
     Unsupported { feature }, Invalid { detail, at }, Incomplete(IncompleteReason),
+}
+
+pub struct PageTree {
+    pub nodes: Vec<PageNode>, pub pages: Vec<usize>,    // pages index into nodes
+    pub problems: Vec<PageTreeProblem>,                 // Count, Parent, Kids, types, revisits
+    pub completeness: Completeness,                     // Incomplete if a subtree was skipped
 }
 ```
 
