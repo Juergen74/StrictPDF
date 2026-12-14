@@ -51,6 +51,7 @@ pub(crate) mod graphics;
 pub(crate) mod metadata;
 pub(crate) mod objects;
 pub(crate) mod optional_content;
+pub(crate) mod signatures;
 pub(crate) mod streams;
 pub(crate) mod supplementary;
 pub(crate) mod syntax;
