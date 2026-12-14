@@ -11,6 +11,7 @@ pub(crate) mod file_id;
 pub(crate) mod framing;
 pub(crate) mod header;
 pub(crate) mod history;
+pub(crate) mod streams;
 pub(crate) mod xref;
 
 /// An end-of-line marker (ISO 32000-1 §7.2.2): CR, LF, or CR followed by LF.

@@ -255,6 +255,16 @@ impl<'a> Document<'a> {
                 feature: Cow::Borrowed("stream data of an encrypted document"),
             };
         }
+        if access
+            .object
+            .stream
+            .as_ref()
+            .is_some_and(|s| s.external.is_some())
+        {
+            return Decoded::Unsupported {
+                feature: Cow::Borrowed("stream data in an external file"),
+            };
+        }
         let raw = self.raw(access);
         let data = DecodedStream {
             stream: origin.id,

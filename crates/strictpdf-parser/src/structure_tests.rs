@@ -301,14 +301,6 @@ fn invalid_streams_never_guess() {
             b"1 0 obj << /Length 1 >> stream\na\nendstream%comment\nendobj",
             Kind::MissingEndstream,
         ),
-        (
-            b"1 0 obj << /Length 0 /F (external) >> stream\nendstream endobj",
-            Kind::ExternalStream,
-        ),
-        (
-            b"1 0 obj << /Length 0 /#46 null >> stream\nendstream endobj",
-            Kind::ExternalStream,
-        ),
     ] {
         err(input, 0, kind);
     }
@@ -317,11 +309,18 @@ fn invalid_streams_never_guess() {
 }
 
 #[test]
-fn external_stream_error_points_at_the_file_key() {
-    let input = b"7 2 obj\n<< /Length 0 /F 90 0 R >>\nstream\nendstream\nendobj";
-    let error = object(input, 0).unwrap_err();
-    assert_eq!(error.kind, Kind::ExternalStream);
-    assert_eq!(&input[error.offset..error.offset + 2], b"/F");
+fn external_streams_are_delimited_by_length_and_marked() {
+    let input = b"7 2 obj\n<< /Length 1 /F 90 0 R >>\nstream\n \nendstream\nendobj";
+    let parsed = complete(input, 0);
+    let stream = parsed.stream.unwrap();
+    assert_eq!(stream.data.len(), 1);
+    let key = stream.external.unwrap();
+    assert_eq!(&input[key.start..key.end], b"/F");
+    // `/#46` is the name F too.
+    let input = b"1 0 obj << /Length 0 /#46 null >> stream\nendstream endobj";
+    assert!(complete(input, 0).stream.unwrap().external.is_some());
+    let input = b"1 0 obj << /Length 0 >> stream\nendstream endobj";
+    assert!(complete(input, 0).stream.unwrap().external.is_none());
 }
 
 #[test]

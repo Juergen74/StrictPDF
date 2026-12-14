@@ -96,6 +96,9 @@ pub struct Stream {
     pub data: ByteSpan,
     /// The `endstream` keyword.
     pub endstream: ByteSpan,
+    /// The `/F` key, when the stream's data is in an external file
+    /// (§7.3.8.2). The bytes in this file are then not the stream's data.
+    pub external: Option<ByteSpan>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,13 +356,12 @@ fn parse_stream(
             "stream keyword requires LF or CRLF",
         ));
     };
-    if let Some(file_key) = dictionary.iter().find(|entry| entry.key == b"F") {
-        return Err(SyntaxError::new(
-            Kind::ExternalStream,
-            file_key.key_span.start,
-            "external stream data is unsupported",
-        ));
-    }
+    // §7.3.8.2: with `/F` the data lives in another file and the bytes
+    // here are ignored by readers, but `/Length` still delimits them.
+    let external = dictionary
+        .iter()
+        .find(|entry| entry.key == b"F")
+        .map(|entry| entry.key_span);
     let mut lengths = dictionary.iter().filter(|entry| entry.key == b"Length");
     let Some(length) = lengths.next() else {
         return Err(SyntaxError::new(
@@ -453,6 +455,7 @@ fn parse_stream(
         indirect_length,
         data: span(start, end),
         endstream: span(marker, marker_end),
+        external,
     }))
 }
 

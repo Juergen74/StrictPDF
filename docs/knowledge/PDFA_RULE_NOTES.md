@@ -318,6 +318,11 @@ above it passes when nothing changed:
 
 ## 6. Open questions carried over
 
+- §6.1.7.1 when `/Length` counts a final EOL and `endstream` follows directly
+  (Isartor 6-1-7-t03): the rewrite (#14), like veraPDF and 0.8, treats the
+  EOL as data, so R-6.1.7.1-2 fails and R-6.1.7.1-1 passes. A literal
+  reading could fail R-6.1.7.1-1 instead.
+
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
 - Exact maximum real value (TN0010 A019) and profile threshold for R-6.1.13-2.

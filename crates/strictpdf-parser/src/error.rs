@@ -43,8 +43,6 @@ pub enum SyntaxErrorKind {
     /// The stream data boundary cannot be established from `/Length`.
     StreamBoundary,
     MissingEndstream,
-    /// The stream dictionary has an `/F` key: its data lives in another file.
-    ExternalStream,
     // Cross-reference tables and file trailer (§7.5.4, §7.5.5).
     MissingStartxref,
     InvalidStartxref,
@@ -136,7 +134,6 @@ impl SyntaxError {
             SyntaxErrorKind::ResourceLimit
                 | SyntaxErrorKind::NestingLimit
                 | SyntaxErrorKind::UnsupportedSyntax
-                | SyntaxErrorKind::ExternalStream
                 | SyntaxErrorKind::UnownedBytes
         )
     }
