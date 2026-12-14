@@ -72,7 +72,10 @@ fn corpus_structure_smoke() {
                 }
             }
         };
-        let key = format!("header {}: {outcome}", if header.is_ok() { "ok" } else { "bad" });
+        let key = format!(
+            "header {}: {outcome}",
+            if header.is_ok() { "ok" } else { "bad" }
+        );
         *outcomes.entry(key).or_default() += 1;
     }
     println!("{} files", files.len());
