@@ -34,6 +34,7 @@ pub use content::graphics::{
     ExtGStateFact, FormEntries, HalftoneFact, ImageEntries, ImageRole, IntentSource, JpxData,
     RenderingIntentFact, XObjectFact,
 };
+pub use content::inherited::InheritedResourceFact;
 pub use content::jpx::JpxHeader;
 pub use content::overprint::CmykOverprintFact;
 pub use content::spot::{ObjectShape, SpotColourFact, SpotSpace};

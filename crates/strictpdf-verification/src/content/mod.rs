@@ -21,6 +21,7 @@ pub(crate) mod colour;
 mod discovery;
 pub(crate) mod fonts;
 pub(crate) mod graphics;
+pub(crate) mod inherited;
 mod inline;
 pub(crate) mod jpx;
 mod operators;
@@ -125,6 +126,7 @@ pub(crate) struct ContentFacts {
     pub text_shows: Facts<text::TextShowFact>,
     pub page_transparency: Facts<transparency::PageTransparencyFact>,
     pub cmyk_overprint: Facts<overprint::CmykOverprintFact>,
+    pub inherited_resources: Facts<inherited::InheritedResourceFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -199,6 +201,18 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         &transparency_completeness,
         budget,
     );
+    let inherited_resources = inherited::collect(
+        document,
+        &out.resources,
+        &inherited::Inputs {
+            page_resources: &walker.page_resources,
+            explicit: &walker.explicit,
+            appearances: &walker.appearances,
+            type3_glyphs: &walker.type3_glyphs,
+        },
+        &transparency_completeness,
+        budget,
+    );
     let colour_completeness = match out.colour_gap.take() {
         Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
         _ => completeness.clone(),
@@ -247,6 +261,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         },
         page_transparency,
         cmyk_overprint,
+        inherited_resources,
         text_shows: Facts {
             observations: out.text_shows,
             completeness: match out.text_gap {

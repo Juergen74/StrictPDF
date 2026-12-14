@@ -7,8 +7,8 @@ use crate::{
     ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
     CmykOverprintFact, ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact,
     ExtGStateFact, FileEndFact, FileIdFact, FileSpecFact, FontFact, FormFieldFact,
-    HeaderCommentFact, HeaderFact, InlineImageFact, InteractiveFormFact, ObjectCountFact,
-    ObjectFramingFact, OptionalContentConfigFact, OutputIntentFact, PageBoxFact,
+    HeaderCommentFact, HeaderFact, InheritedResourceFact, InlineImageFact, InteractiveFormFact,
+    ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact, OutputIntentFact, PageBoxFact,
     PageTransparencyFact, PermanentIdChange, PermissionsFact, PresentationStepsFact,
     RenderingIntentFact, SignatureFact, SpotColourFact, StreamDeclarationFact, StreamFramingFact,
     StructureNameFact, SyntaxNote, TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact,
@@ -108,6 +108,8 @@ pub enum FactKind {
     /// Painted sides whose colour space is ICCBased CMYK, with the
     /// overprint state.
     CmykOverprint,
+    /// Resource names content takes from resources not explicitly its own.
+    InheritedResources,
 }
 
 impl FactKind {
@@ -228,6 +230,7 @@ pub struct EvidenceSet {
     pub structure_names: Option<Facts<StructureNameFact>>,
     pub page_transparency: Option<Facts<PageTransparencyFact>>,
     pub cmyk_overprint: Option<Facts<CmykOverprintFact>>,
+    pub inherited_resources: Option<Facts<InheritedResourceFact>>,
 }
 
 /// Collects facts about one file.
@@ -406,6 +409,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::SpotColours,
             FactKind::PageTransparency,
             FactKind::CmykOverprint,
+            FactKind::InheritedResources,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -426,6 +430,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     text_shows: Facts::unknown(reason.clone()),
                     page_transparency: Facts::unknown(reason.clone()),
                     cmyk_overprint: Facts::unknown(reason.clone()),
+                    inherited_resources: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
@@ -441,6 +446,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.text_shows = request
                 .contains(FactKind::TextShows)
                 .then(|| facts.text_shows.clone());
+            set.inherited_resources = request
+                .contains(FactKind::InheritedResources)
+                .then(|| facts.inherited_resources.clone());
             set.cmyk_overprint = request
                 .contains(FactKind::CmykOverprint)
                 .then(|| facts.cmyk_overprint.clone());

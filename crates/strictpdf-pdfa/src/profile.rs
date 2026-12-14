@@ -54,6 +54,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &fonts::CMapMaximalCid,
     &syntax::PageBoundarySize,
     &content::DefinedOperators,
+    &content::ExplicitResources,
     &colour::OutputProfileHeader,
     &colour::SharedOutputProfile,
     &colour::NoPdfxProfileRef,
