@@ -225,7 +225,8 @@ object streams, held against the retained budget.
 Implemented so far: `FileHeader`, `FileIdentifier` and
 `CatalogMetadata` facts (PR #9); physical and history facts `HeaderComment`,
 `FileEnd`, `XrefKeywords`, `ObjectFraming`, `ObjectCount`, `Encryption` and
-`FileIdHistory` (PR #13). Facts about the file as a whole (every revision's
+`FileIdHistory` (PR #13); `StreamFraming` and `StreamDeclarations` for every
+stream in the file (PR #14, using `Document::read_physical`). Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the

@@ -584,3 +584,25 @@ fn spans_from_the_document_stay_inside_the_input() {
         }
     }
 }
+
+#[test]
+fn at_revision_opens_the_same_file_at_another_revision() {
+    let mut pdf = test_pdf::simple("", &["<< >>"], "");
+    let prev = test_pdf::last_xref_offset(&pdf);
+    let at = pdf.obj(3, "<< /Changed true >>");
+    pdf.classic(
+        &[(3, test_pdf::E::Used(at))],
+        &format!("/Size 4 /Root 1 0 R /Prev {prev}"),
+    );
+    let inventory = strictpdf_parser::build_inventory(&pdf.bytes, Default::default()).unwrap();
+    let latest = Document::open(
+        &pdf.bytes,
+        &inventory,
+        RevisionPolicy::Latest,
+        OpenOptions::default(),
+    )
+    .unwrap();
+    let first = latest.at_revision(strictpdf_core::RevisionId(0)).unwrap();
+    assert_eq!(first.revision(), strictpdf_core::RevisionId(0));
+    assert!(latest.at_revision(strictpdf_core::RevisionId(2)).is_err());
+}
