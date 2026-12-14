@@ -17,11 +17,12 @@
 
 pub(crate) mod colour;
 mod discovery;
+pub(crate) mod graphics;
 mod inline;
 mod operators;
 mod scan;
 
-use strictpdf_core::{Completeness, ObjRef, WorkBudget};
+use strictpdf_core::{Completeness, IncompleteReason, ObjRef, WorkBudget};
 use strictpdf_document::Document;
 
 use crate::{Facts, Observation};
@@ -105,35 +106,56 @@ pub(crate) struct ContentFacts {
     /// Notable operand values; merged into the object syntax census.
     pub syntax: Facts<crate::SyntaxNote>,
     pub colour: Facts<colour::ColourUseFact>,
+    pub xobjects: Facts<graphics::XObjectFact>,
+    pub ext_gstates: Facts<graphics::ExtGStateFact>,
+    pub intents: Facts<graphics::RenderingIntentFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
     let mut out = scan::Output::default();
-    let mut completeness = Completeness::Complete;
+    // Scan gaps make content facts incomplete; walk gaps make every
+    // family incomplete, resource facts included.
+    let mut scan_gap: Option<IncompleteReason> = None;
+    let mut walk_gap: Option<IncompleteReason> = None;
     let mut walker = discovery::Walker::new(document);
     if let Err(reason) = walker.start(budget) {
-        completeness = Completeness::Incomplete(reason);
+        walk_gap = Some(reason);
     }
+    let stops =
+        |reason: &IncompleteReason| matches!(reason, IncompleteReason::BudgetExhausted { .. });
     while let Some(unit) = walker.next_unit() {
-        let result = scan::scan(document, &unit, &mut out, budget);
-        if let Err(reason) = result.and_then(|()| walker.expand(&unit, budget)) {
-            let stop = matches!(
-                reason,
-                strictpdf_core::IncompleteReason::BudgetExhausted { .. }
-            );
-            if completeness.is_complete() {
-                completeness = Completeness::Incomplete(reason);
+        // A stream that cannot be scanned still has resources to follow.
+        if let Err(reason) = scan::scan(document, &unit, &mut out, budget) {
+            if stops(&reason) {
+                walk_gap.get_or_insert(reason);
+                break;
             }
+            scan_gap.get_or_insert(reason);
+        }
+        if let Err(reason) = walker.expand(&unit, budget) {
+            let stop = stops(&reason);
+            walk_gap.get_or_insert(reason);
             if stop {
                 break;
             }
         }
     }
-    if let Some(reason) = walker.take_problem()
-        && completeness.is_complete()
-    {
-        completeness = Completeness::Incomplete(reason);
+    if let Some(reason) = walker.take_problem() {
+        walk_gap.get_or_insert(reason);
     }
+    let completeness = match walk_gap.clone().or(scan_gap) {
+        Some(reason) => Completeness::Incomplete(reason),
+        None => Completeness::Complete,
+    };
+    let mut graphics = graphics::GraphicsOutput::default();
+    if let Err(reason) = graphics.collect(document, &walker.found, budget) {
+        walk_gap.get_or_insert(reason);
+    }
+    let graphics_completeness = match walk_gap.or(graphics.gap.take()) {
+        Some(reason) => Completeness::Incomplete(reason),
+        None => Completeness::Complete,
+    };
+    out.intents.append(&mut graphics.intents);
     let facts = |observations: Vec<Observation<_>>| Facts {
         observations,
         completeness: completeness.clone(),
@@ -158,6 +180,18 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
                 Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
                 _ => completeness.clone(),
             },
+        },
+        xobjects: Facts {
+            observations: graphics.xobjects,
+            completeness: graphics_completeness.clone(),
+        },
+        ext_gstates: Facts {
+            observations: graphics.ext_gstates,
+            completeness: graphics_completeness.clone(),
+        },
+        intents: Facts {
+            observations: out.intents,
+            completeness: graphics_completeness,
         },
     }
 }

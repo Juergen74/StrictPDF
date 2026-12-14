@@ -297,6 +297,20 @@ settled interpretation source. Items with Part 3 effect:
 |---|---|---|---|---|
 | [R-6.11-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1780) | catalog Requirements is absent | `CosDocument`; interactive/revisions | partial | Checks the verified selected-revision Catalog, including direct dictionaries and generation-zero compressed Catalog members resolved by the existing first-revision object-stream path when linearization is not declared. |
 
+### Graphics facts in the rewrite (#21)
+
+- R-6.2.5-1..3, R-6.2.6-1, R-6.2.8-1..5, R-6.2.9-1..3 and R-6.2.10-1 are
+  implemented over resource-based facts: every XObject and ExtGState in any
+  resource dictionary that content discovery reaches, not only those a `Do` or
+  `gs` invokes. That is a superset of veraPDF's objects; an unused resource can
+  therefore fail a rule. No corpus file changed outcome because of it.
+- Image `/Mask` and `/SMask` streams are facts with a role. R-6.2.8-4 checks
+  only the XObject role (veraPDF exempts masks); R-6.2.8-5 checks only the
+  Mask role (`PDMaskImage`).
+- BM: a name, or the first name of an array, as veraPDF's `CosBM`.
+- A content stream that fails to scan is still expanded, so its resources
+  still give graphics facts; only an exhausted budget makes them incomplete.
+
 ## 5. Supplementary checks (not profile rules)
 
 0.8 also had four failure-only checks with ISO clause ids. They never count

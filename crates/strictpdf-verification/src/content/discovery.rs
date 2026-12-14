@@ -41,6 +41,20 @@ impl Scope {
     }
 }
 
+/// A graphics resource found while expanding resource dictionaries.
+#[derive(Debug)]
+pub(super) enum FoundResource {
+    /// An XObject stream.
+    XObject(Arc<ResolvedObject>),
+    /// An ExtGState dictionary, owned, and where it was read.
+    ExtGState {
+        dictionary: Dictionary,
+        object: Option<ObjRef>,
+        origin: ObjectOrigin,
+        span: ByteSpan,
+    },
+}
+
 /// A content stream to scan, with the resources it runs against.
 #[derive(Debug)]
 pub(super) struct Unit {
@@ -55,6 +69,10 @@ pub(super) struct Walker<'d, 'a> {
     queue: VecDeque<Unit>,
     streams: HashSet<ObjRef>,
     scopes: HashSet<(ObjRef, ByteSpan)>,
+    /// XObjects and ExtGStates of every expanded resource dictionary,
+    /// each once.
+    pub found: Vec<FoundResource>,
+    found_keys: HashSet<(ObjRef, ByteSpan)>,
     /// The first reason part of the document could not be walked.
     problem: Option<IncompleteReason>,
 }
@@ -74,6 +92,8 @@ impl<'d, 'a> Walker<'d, 'a> {
             queue: VecDeque::new(),
             streams: HashSet::new(),
             scopes: HashSet::new(),
+            found: Vec::new(),
+            found_keys: HashSet::new(),
             problem: None,
         }
     }
@@ -368,6 +388,7 @@ impl<'d, 'a> Walker<'d, 'a> {
                     _ => continue,
                 };
                 let dictionary = entry.value.value().and_then(Value::as_dictionary);
+                self.record(category, &entry.value, object.as_ref(), value.origin);
                 match category {
                     ResourceCategory::XObject => {
                         if let Some(object) = object.filter(|o| self.is_form(o, budget)) {
@@ -397,6 +418,46 @@ impl<'d, 'a> Walker<'d, 'a> {
             }
         }
         Ok(())
+    }
+
+    /// Keeps an XObject or ExtGState for the graphics facts.
+    fn record(
+        &mut self,
+        category: ResourceCategory,
+        value: &Deref<'_>,
+        object: Option<&Arc<ResolvedObject>>,
+        container: ObjectOrigin,
+    ) {
+        let Deref::Value(value) = value else {
+            return;
+        };
+        let key = match object {
+            Some(object) => (object.origin.id, object.body.span),
+            None => (container.id, value.value().span),
+        };
+        match category {
+            ResourceCategory::XObject => {
+                if let Some(object) = object.filter(|o| o.stream.is_some())
+                    && self.found_keys.insert(key)
+                {
+                    self.found.push(FoundResource::XObject(Arc::clone(object)));
+                }
+            }
+            ResourceCategory::ExtGState => {
+                if let Some(dictionary) = value.value().as_dictionary()
+                    && object.is_none_or(|o| o.stream.is_none())
+                    && self.found_keys.insert(key)
+                {
+                    self.found.push(FoundResource::ExtGState {
+                        dictionary: dictionary.clone(),
+                        object: object.map(|o| o.origin.id),
+                        origin: object.map_or(container, |o| o.origin),
+                        span: value.value().span,
+                    });
+                }
+            }
+            _ => {}
+        }
     }
 
     fn is_form(&self, object: &Arc<ResolvedObject>, budget: &mut WorkBudget) -> bool {

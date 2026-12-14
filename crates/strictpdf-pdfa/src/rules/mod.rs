@@ -46,6 +46,7 @@ pub(crate) mod features;
 pub(crate) mod file_structure;
 pub(crate) mod files;
 pub(crate) mod forms;
+pub(crate) mod graphics;
 pub(crate) mod metadata;
 pub(crate) mod objects;
 pub(crate) mod optional_content;
