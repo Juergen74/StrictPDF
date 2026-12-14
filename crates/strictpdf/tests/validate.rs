@@ -94,6 +94,25 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
             ("R-6.6.4-5", RuleOutcomeKind::NotApplicable),
             ("R-6.6.4-6", RuleOutcomeKind::NotApplicable),
             ("R-6.6.4-7", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.2-1", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-1", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-2", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-3", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-4", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-5", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-6", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-7", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-8", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-9", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-10", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-11", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-12", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-13", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-14", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-15", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-16", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-17", RuleOutcomeKind::NotApplicable),
+            ("R-6.6.2.3.3-18", RuleOutcomeKind::NotApplicable),
             ("R-6.8-1", RuleOutcomeKind::NotApplicable),
             ("R-6.8-2", RuleOutcomeKind::NotApplicable),
             ("R-6.8-3", RuleOutcomeKind::NotApplicable),
@@ -119,7 +138,7 @@ fn a_file_passing_every_implemented_rule_is_still_not_compliant() {
     // claimed. The supplementary check is not counted as a profile rule.
     assert_eq!(report.status, ValidationStatus::Indeterminate);
     assert!(report.findings.is_empty());
-    assert_eq!(report.coverage.implemented, 80);
+    assert_eq!(report.coverage.implemented, 99);
     assert_eq!(report.coverage.total_rules, 146);
     assert_eq!(report.coverage.passed, 27);
 }
