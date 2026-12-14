@@ -346,6 +346,7 @@ fn names(list: &[&str]) -> Vec<Vec<u8>> {
 
 fn device_n(colorants: &[&str], described: &[&str]) -> SpotSpace {
     SpotSpace::DeviceN {
+        components: colorants.len(),
         colorants: names(colorants),
         described: names(described),
     }
@@ -437,5 +438,22 @@ fn separation_consistency_rule() {
     assert!(matches!(
         outcome(vec![separation("S", Some("A"), Some("T"))], incomplete()),
         RuleOutcome::Indeterminate(_)
+    ));
+}
+
+#[test]
+fn devicen_component_limit_rule() {
+    let r = rule("R-6.1.13-9");
+    let many: Vec<String> = (0..33).map(|i| format!("C{i}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let outcome = |spaces| r.evaluate(&with_spots(spaces, Completeness::Complete));
+    assert_eq!(outcome(vec![]), RuleOutcome::NotApplicable);
+    assert_eq!(
+        outcome(vec![device_n(&many[..32], &[])]),
+        RuleOutcome::Passed
+    );
+    assert!(matches!(
+        outcome(vec![device_n(&many, &[])]),
+        RuleOutcome::Failed(_)
     ));
 }

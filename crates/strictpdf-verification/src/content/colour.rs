@@ -466,8 +466,9 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
             Some(Deref::Incomplete(reason)) => return Err(reason),
             _ => None,
         };
+        let colorants = colorants.unwrap_or_default();
+        let components = colorants.len();
         let colorants = colorants
-            .unwrap_or_default()
             .iter()
             .filter_map(|v| self.document.deref(v, budget).value().cloned())
             .filter_map(|v| v.as_name().map(<[u8]>::to_vec))
@@ -515,6 +516,7 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
             }
         }
         self.spots.pending.push(SpotSpace::DeviceN {
+            components,
             colorants,
             described,
         });

@@ -295,7 +295,9 @@ fn type0_fonts_bring_their_descendant() {
          /DescendantFonts [7 0 R] >>",
         "stream /Type /CMap /CMapName /Custom-H /WMode 1 /UseCMap /Identity-H | \
          /CIDInit /ProcSet findresource begin 12 dict begin begincmap /UniJIS-UCS2-H usecmap \
-         /WMode 0 def /WMode 1 def 1 begincodespacerange <00> <FF> endcodespacerange endcmap",
+         /WMode 0 def /WMode 1 def 1 begincodespacerange <00> <FF> endcodespacerange \
+         2 begincidrange <0000> <00FF> 65000 <0100> <0101> 10 endcidrange \
+         1 begincidchar <01> 500 endcidchar endcmap",
         "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /FontDescriptor << /Flags 32 >> \
          /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>",
     ]);
@@ -314,6 +316,7 @@ fn type0_fonts_bring_their_descendant() {
             program: CMapProgram::Read {
                 wmode: Some(1),
                 usecmap: vec![b"UniJIS-UCS2-H".to_vec()],
+                max_cid: 65_255,
             },
         }
     );

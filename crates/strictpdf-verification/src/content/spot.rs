@@ -53,6 +53,8 @@ pub enum SpotSpace {
     },
     /// `[/DeviceN names alternateSpace tintTransform attributes]`.
     DeviceN {
+        /// The number of entries of the names array.
+        components: usize,
         /// The colorant names (entries that are not names are left out).
         colorants: Vec<Vec<u8>>,
         /// The keys of the attributes' `/Colorants` dictionary and the
