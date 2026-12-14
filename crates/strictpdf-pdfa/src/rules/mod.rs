@@ -155,6 +155,34 @@ pub(crate) fn only_if<T>(
     outcome
 }
 
+/// One outcome for a rule over several fact families: the violations of
+/// all failed outcomes, else the first `Indeterminate`, else `Passed` when
+/// any family had a subject, else `NotApplicable`.
+pub(crate) fn all_of(outcomes: impl IntoIterator<Item = RuleOutcome>) -> RuleOutcome {
+    let mut violations = Vec::new();
+    let mut undecided = None;
+    let mut passed = false;
+    for outcome in outcomes {
+        match outcome {
+            RuleOutcome::Failed(found) => violations.extend(found),
+            RuleOutcome::Passed => passed = true,
+            RuleOutcome::NotApplicable => {}
+            other => {
+                undecided.get_or_insert(other);
+            }
+        }
+    }
+    if !violations.is_empty() {
+        RuleOutcome::Failed(violations)
+    } else if let Some(outcome) = undecided {
+        outcome
+    } else if passed {
+        RuleOutcome::Passed
+    } else {
+        RuleOutcome::NotApplicable
+    }
+}
+
 /// `NotApplicable` read as `Passed`, for rules whose subject always exists
 /// (the document, its pages) even when no fact family observation does.
 pub(crate) fn always_applies(outcome: RuleOutcome) -> RuleOutcome {
