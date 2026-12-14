@@ -184,8 +184,7 @@ pub enum FontEncoding {
     /// An encoding dictionary (§9.6.6.1).
     Dictionary {
         base_encoding: NameEntry,
-        /// The dictionary has a `/Differences` key.
-        differences: bool,
+        differences: Differences,
     },
     /// An embedded CMap stream (Type 0, §9.7.5.3).
     Stream {
@@ -202,6 +201,50 @@ pub enum FontEncoding {
     },
     /// Any other value.
     Malformed,
+}
+
+/// An encoding dictionary's `/Differences` entry (§9.6.6.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Differences {
+    /// The key is not in the dictionary.
+    Absent,
+    /// An array: its items, through references.
+    Array(Vec<DifferencesItem>),
+    /// The key is there with another value (null included, as veraPDF's
+    /// `knownKey` counts it).
+    Other,
+}
+
+impl Differences {
+    /// Whether the dictionary has the key (veraPDF's `containsDifferences`).
+    pub fn present(&self) -> bool {
+        !matches!(self, Self::Absent)
+    }
+
+    /// The glyph names of the array, in order.
+    pub fn names(&self) -> impl Iterator<Item = &[u8]> {
+        let items = match self {
+            Self::Array(items) => items.as_slice(),
+            _ => &[],
+        };
+        items.iter().filter_map(|item| match item {
+            DifferencesItem::Name(name) => Some(name.as_slice()),
+            _ => None,
+        })
+    }
+}
+
+/// An item of a `/Differences` array.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DifferencesItem {
+    /// An integer: the code of the next name (a real is truncated).
+    Code(i64),
+    /// A glyph name.
+    Name(Vec<u8>),
+    /// Anything else.
+    Other,
 }
 
 /// A CMap named by `/UseCMap` (§9.7.5.3).
@@ -766,13 +809,53 @@ impl FontsOutput {
             },
             (ValueKind::Dictionary(dictionary), None) => FontEncoding::Dictionary {
                 base_encoding: self.name(document, dictionary, b"BaseEncoding", at, budget)?,
-                differences: !matches!(
-                    dictionary.get(b"Differences"),
-                    strictpdf_parser::Lookup::Missing
-                ),
+                differences: self.differences(document, dictionary, at, budget)?,
             },
             _ => FontEncoding::Malformed,
         })
+    }
+
+    /// An encoding dictionary's `/Differences`.
+    fn differences(
+        &mut self,
+        document: &Document<'_>,
+        dictionary: &Dictionary,
+        at: Provenance,
+        budget: &mut WorkBudget,
+    ) -> Result<Differences, IncompleteReason> {
+        if matches!(
+            dictionary.get(b"Differences"),
+            strictpdf_parser::Lookup::Missing
+        ) {
+            return Ok(Differences::Absent);
+        }
+        let Some(ValueKind::Array(array)) =
+            self.kind(document, dictionary, b"Differences", at, budget)?
+        else {
+            return Ok(Differences::Other);
+        };
+        let mut items = Vec::with_capacity(array.len());
+        for item in &array {
+            items.push(match document.deref(item, budget) {
+                Deref::Value(value) => match &value.value().kind {
+                    ValueKind::Integer(n) => n
+                        .as_i64()
+                        .map_or(DifferencesItem::Other, DifferencesItem::Code),
+                    #[allow(clippy::cast_possible_truncation)]
+                    ValueKind::Real(n) => n
+                        .as_f64()
+                        .map_or(DifferencesItem::Other, |r| DifferencesItem::Code(r as i64)),
+                    ValueKind::Name(name) => DifferencesItem::Name(name.clone()),
+                    _ => DifferencesItem::Other,
+                },
+                Deref::Incomplete(reason) => {
+                    self.note(reason)?;
+                    DifferencesItem::Other
+                }
+                _ => DifferencesItem::Other,
+            });
+        }
+        Ok(Differences::Array(items))
     }
 
     /// Decodes a stream and reads its data with `read`.

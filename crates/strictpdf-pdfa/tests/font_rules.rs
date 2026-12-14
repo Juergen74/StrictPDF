@@ -7,9 +7,9 @@ use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
     CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, ContentContext,
-    EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact, FontFileFact, FontFileKey,
-    FontKey, FontProgram, FontRole, NameEntry, Observation, ReferencedCMap, SfntFacts,
-    TextShowFact, Type1Facts,
+    Differences, DifferencesItem, EvidenceSet, Facts, FontDescriptorFact, FontEncoding, FontFact,
+    FontFileFact, FontFileKey, FontKey, FontProgram, FontRole, NameEntry, Observation,
+    ReferencedCMap, SfntFacts, TextShowFact, Type1Facts,
 };
 
 fn name(n: &str) -> NameEntry {
@@ -221,7 +221,7 @@ fn cmaps_and_symbolic_truetype_encodings() {
     // A dictionary without BaseEncoding reads as no encoding in veraPDF.
     symbolic.encoding = FontEncoding::Dictionary {
         base_encoding: NameEntry::Absent,
-        differences: true,
+        differences: Differences::Other,
     };
     assert_eq!(
         evaluate("R-6.2.11.6-3", vec![symbolic]),
@@ -395,6 +395,48 @@ fn truetype_cmap_subtables() {
             RuleOutcome::NotApplicable
         );
     }
+}
+
+fn differences(names: &[&str]) -> FontEncoding {
+    let mut items = vec![DifferencesItem::Code(32)];
+    items.extend(
+        names
+            .iter()
+            .map(|n| DifferencesItem::Name(n.as_bytes().to_vec())),
+    );
+    FontEncoding::Dictionary {
+        base_encoding: name("WinAnsiEncoding"),
+        differences: Differences::Array(items),
+    }
+}
+
+#[test]
+fn non_symbolic_truetype_encodings() {
+    let passes = |f: &FontFact| evaluate("R-6.2.11.6-2", vec![f.clone()]) == RuleOutcome::Passed;
+    let mut f = true_type(32, &[(3, 1)]);
+    // No Encoding, or one other than MacRoman/WinAnsi, fails.
+    assert!(!passes(&f));
+    f.encoding = FontEncoding::Name(b"StandardEncoding".to_vec());
+    assert!(!passes(&f));
+    f.encoding = FontEncoding::Name(b"MacRomanEncoding".to_vec());
+    assert!(passes(&f));
+    // Differences with Adobe Glyph List names (and .notdef) and a (3,1) cmap.
+    f.encoding = differences(&["space", "Euro", ".notdef"]);
+    assert!(passes(&f));
+    f.encoding = differences(&["space", "g12"]);
+    assert!(!passes(&f));
+    let mut no_unicode_cmap = true_type(32, &[(1, 0)]);
+    no_unicode_cmap.encoding = differences(&["space"]);
+    assert!(!passes(&no_unicode_cmap));
+    // Without an embedded program any names pass; an unreadable one fails.
+    let mut unembedded = font("TrueType", "Arial");
+    unembedded.encoding = differences(&["g12"]);
+    assert!(passes(&unembedded));
+    let malformed = with_program(unembedded, FontProgram::Malformed("no hhea table"));
+    assert!(!passes(&malformed));
+    // Symbolic fonts are not subject to it.
+    let symbolic = true_type(4, &[(3, 0)]);
+    assert!(passes(&symbolic));
 }
 
 #[test]

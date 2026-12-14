@@ -20,6 +20,8 @@ mod cff_predefined;
 pub(crate) mod colour;
 mod discovery;
 pub(crate) mod fonts;
+pub(crate) mod glyph_list;
+mod glyph_list_names;
 pub(crate) mod graphics;
 pub(crate) mod inherited;
 mod inline;
