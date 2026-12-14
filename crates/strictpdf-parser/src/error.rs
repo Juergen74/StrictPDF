@@ -43,6 +43,9 @@ pub enum SyntaxErrorKind {
     /// The stream data boundary cannot be established from `/Length`.
     StreamBoundary,
     MissingEndstream,
+    // Content streams (§7.8.2, §8.9.7).
+    /// The content stream ends inside an inline image header.
+    UnexpectedEnd,
     // Cross-reference tables and file trailer (§7.5.4, §7.5.5).
     MissingStartxref,
     InvalidStartxref,

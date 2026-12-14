@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 33 |
-| in progress | 2 |
-| pending | 34 |
+| rewritten | 36 |
+| in progress | 4 |
+| pending | 30 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -34,7 +34,7 @@ those of MIGRATION_PLAN §6.
 | Three-state evidence (`Verified`/`Invalid`/`Incomplete`) | `Completeness` in many modules | core | rewritten | #1 | `Completeness` + `IncompleteReason`; add "invalid, then stopped early" (DESIGN_RATIONALE §1.4) |
 | Provenance (selected/source/physical revision, decoded spans) | spread across modules | core | rewritten | #1 | `Provenance`, `DecodedSpan` |
 | Work and retained-size budgets | `retained_budget`, `fallible_collection`, per-stage limits | core | rewritten | #1 | One `WorkBudget` + `RetainedBudget` instead of ~10 separate budgets |
-| Bounded zlib/Flate decoding with checksum and trailing-data rejection | `src/pdf/filters/flate.rs` | filters | ported | #1 | Thread-local test probe removed |
+| Bounded zlib/Flate decoding with checksum and trailing-data rejection | `src/pdf/filters/flate.rs` | filters | ported | #1, #15 | Thread-local test probe removed. #15: `inflate_prefix` gives the extent of a zlib stream followed by other bytes (inline image data) |
 | PNG and TIFF predictors | `src/pdf/filters/flate.rs`, `flate` | filters | ported | #1 | Zero-row edge case fixed (`308e160`) |
 | DecodeParms reading (→ predictor parameters) | `flate` | parser | rewritten | #4, #10 | Single `FlateDecode` only; other filters Unsupported. #10 exports `flate_predictor` for the document layer |
 | Other filters (LZW, ASCIIHex, ASCII85, RunLength, CCITT, DCT, JBIG2, JPX) | none in owned code (PdfCraft only) | filters | pending | – | Needed for content and image checks (M4); decode only what rules need |
@@ -51,11 +51,11 @@ those of MIGRATION_PLAN §6.
 | Object streams | `object_stream` | parser | rewritten | #4 | |
 | Incremental revision chains (classic and stream) | `whole_file`, `xref`, `xref_stream` | parser | rewritten | #7 | Mixed and hybrid (`/XRefStm`) chains supported, which 0.8 did not |
 | Whole-file physical inventory (every byte owned) | `whole_file` | parser | rewritten | #7, #8 | Physical part only; censuses move to verification. #8 adds `Inventory::parse_object` for re-reading an inventoried object |
-| Content-stream tokenizer | `content` | parser | pending | – | M4 (content family) |
+| Content-stream tokenizer | `content` | parser | rewritten | #15 | `ContentParser`: operations with spans and inline image headers. Never searches for `EI`: the data end is computed (`inline_data_length`: unfiltered size from W, H, BPC and colour components, AHx/A85 end markers, Flate extent); other inline filters are Unsupported |
 | Linearization dictionary and layout | `linearization`, `linearized_layout` | parser | pending | – | M6; at least detect linearization early (EDGE_CASES §8) |
 | Linearization hint tables | `linearization_hints` | parser | pending | – | M6 |
 | Object limits census (PDF/A §6.1.13 inputs) | `object_limits` | verification | in progress | #13 | #13: indirect-object count of the effective view (`ObjectCountFact`, R-6.1.13-7). Number, string and name limits follow with the syntax census |
-| Filter declaration census | `filter_declaration` | verification | rewritten | #14 | Stream filters: `DeclaredFilters` with chain position and the `Crypt` filter name (default Identity, as 0.8). Inline-image filters follow with the content interpreter |
+| Filter declaration census | `filter_declaration` | verification | rewritten | #14 | Stream filters: `DeclaredFilters` with chain position and the `Crypt` filter name (default Identity, as 0.8). Inline-image filters: `InlineImageFact` (#15), names kept as written |
 | Encryption detection | `whole_file`, trailer | parser + document | rewritten | #8 | `Document::is_encrypted` from the effective trailer |
 | Hybrid-reference files, PDF 2.0 syntax | not supported | parser | pending | – | 0.8 returned Incomplete |
 
@@ -84,8 +84,9 @@ those of MIGRATION_PLAN §6.
 | Stream evidence (lengths, EOLs, `/F` keys) | `stream_evidence` (evidence part) | verification | rewritten | #14 | `StreamFramingFact` and `StreamDeclarationFact` for every stream written in the file, all revisions, xref and object streams included (0.8: selected-effective indexed streams). Indirect values read in the stream's own revision through `Document::read_physical`. A final EOL that `/Length` counts is data: the stream then lacks the EOL before `endstream` (R-6.1.7.1-2), as in veraPDF and 0.8 |
 | Object spacing and other physical occurrence censuses | `whole_file` (census part) | verification | rewritten | #13 | `ObjectFramingFact` for every directly written object of every revision (R-6.1.9-1); object-stream members have no framing. 0.8's two-revision census and its special cases are not needed: the inventory covers the whole file |
 | File-level physical facts: header comment, bytes after `%%EOF`, `xref` keyword line, encryption | `native_validation` (inline evaluators) | verification | rewritten | #13 | `HeaderCommentFact`, `FileEndFact`, `XrefKeywordFact` (every classic revision), `EncryptionFact` (R-6.1.2-2, R-6.1.3-3, R-6.1.4-2, R-6.1.3-2). Read from bytes the inventory owns; stream-only files have no xref keyword facts, so R-6.1.4-2 is not applicable there |
-| Content interpretation (page, Form, Type 3 CharProcs) | `content_interpreter` (13.5k lines) | verification | pending | – | Rebuild as a fact producer |
-| q/Q nesting | `graphics_nesting` | verification | pending | – | |
+| Content interpretation (page, Form, Type 3 CharProcs) | `content_interpreter` (13.5k lines) | verification | in progress | #15 | Split into `content::discovery` (pages, Form XObjects, tiling patterns, Type 3 CharProcs, annotation appearances with state dictionaries, soft-mask groups; every resource reachable, not only invoked ones; each stream scanned once), `content::scan` (decode, tokenize, per-stream state) and tables (`operators`, `inline`). Colour, font and text state follow with those families. Content in filters other than Flate is Unsupported |
+| q/Q nesting | `graphics_nesting` | verification | rewritten | #15 | `ContentStreamFact` per stream (A004), page `/Contents` arrays as one stream; R-6.1.13-8 not applicable without any `q`, as 0.8. Tiling-pattern content counts too (0.8 did not reach it) |
+| Undefined operators | `content_interpreter` (operator table) | verification | rewritten | #15 | `UndefinedOperatorFact` against the 73 operators of ISO 32000-1 Annex A, with the `BX`/`EX` section flag (R-6.2.2-1 fails either way). 0.8 never decided this rule on the corpus |
 | Colour spaces (device, Cal, Lab, Indexed, Separation, DeviceN) | `colorspace`, `colorspace_semantics`, `devicen` | verification | pending | – | |
 | ICCBased colour spaces and ICC header checks | `icc_based_colorspace` | verification | pending | – | |
 | Output intents | `output_intents` | verification | pending | – | |
@@ -96,7 +97,7 @@ those of MIGRATION_PLAN §6.
 | SFNT (TrueType) program checks | `sfnt`, `sfnt_cache` | verification | pending | – | `sfnt` is a clean leaf (4.8k lines); candidate for near-verbatim port |
 | CMap parsing and CID limits | `pdf_cmap`, `cid_limit` | verification | pending | – | |
 | Type 3 `.notdef` | `type3_notdef` | verification | pending | – | |
-| Images, alternates, inline-image filters and interpolate | `image_alternates`, `inline_image_filter`, `inline_image_interpolate` | verification | pending | – | |
+| Images, alternates, inline-image filters and interpolate | `image_alternates`, `inline_image_filter`, `inline_image_interpolate` | verification | in progress | #15 | #15: every inline image of every reached stream (0.8 stopped at the first per stream): R-6.1.10-1 and the supplementary interpolate check. Image XObjects follow |
 | JPX channels and embedded ICC | `jpx_channels` | verification | pending | – | |
 | Document XMP metadata (historical revisions) | `historical_metadata`, `src/xmp.rs` | verification | pending | – | `roxmltree` lives here |
 | Page metadata streams | `page_metadata` | verification | pending | – | |
@@ -114,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (13 of 146 rules after #14), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (16 of 146 rules after #15), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

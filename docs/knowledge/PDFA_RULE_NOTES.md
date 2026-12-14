@@ -316,12 +316,23 @@ above it passes when nothing changed:
 |---|---|---|
 | `ISO-32000-1:2008/14.4/permanent-file-identifier` | The first `/ID` string of an update differs from the closest earlier revision that has a pair of strings | In 0.8 this was a trailer gate that stopped every later stage (DESIGN_RATIONALE §2.5); now a fact plus this check |
 
+From #15 the inline Interpolate check reads every inline image of every
+reached content stream (page, Form, tiling pattern, Type 3 glyph, annotation
+appearance, soft-mask group), so it passes when all are read and none sets
+`/I true`; a non-Boolean value also fails. It is not applicable when the file
+has no inline image.
+
 ## 6. Open questions carried over
 
 - §6.1.7.1 when `/Length` counts a final EOL and `endstream` follows directly
   (Isartor 6-1-7-t03): the rewrite (#14), like veraPDF and 0.8, treats the
   EOL as data, so R-6.1.7.1-2 fails and R-6.1.7.1-1 passes. A literal
   reading could fail R-6.1.7.1-1 instead.
+
+- R-6.1.13-8 is reported not applicable when no content stream has a `q`
+  (veraPDF has no `Op_q_gsave` object then; 0.8 did the same). R-6.2.2-1
+  passes when every reached content stream was read and none has an
+  undefined operator (#15).
 
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).

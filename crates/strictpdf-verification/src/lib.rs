@@ -7,10 +7,15 @@
 //!
 //! See `docs/ARCHITECTURE.md` section 4.5.
 
+mod content;
 mod evidence;
 mod metadata;
 mod physical;
 
+pub use content::{
+    ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
+    UndefinedOperatorFact,
+};
 pub use evidence::{EvidenceRequest, EvidenceSet, FactKind, Facts, Observation, Verifier};
 pub use metadata::CatalogMetadataFact;
 pub use physical::Eol;
