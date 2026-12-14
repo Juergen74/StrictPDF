@@ -21,9 +21,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 37 |
-| in progress | 3 |
-| pending | 30 |
+| rewritten | 38 |
+| in progress | 4 |
+| pending | 28 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -88,8 +88,8 @@ those of MIGRATION_PLAN §6.
 | q/Q nesting | `graphics_nesting` | verification | rewritten | #15 | `ContentStreamFact` per stream (A004), page `/Contents` arrays as one stream; R-6.1.13-8 not applicable without any `q`, as 0.8. Tiling-pattern content counts too (0.8 did not reach it) |
 | Undefined operators | `content_interpreter` (operator table) | verification | rewritten | #15 | `UndefinedOperatorFact` against the 73 operators of ISO 32000-1 Annex A, with the `BX`/`EX` section flag (R-6.2.2-1 fails either way). 0.8 never decided this rule on the corpus |
 | Colour spaces (device, Cal, Lab, Indexed, Separation, DeviceN) | `colorspace`, `colorspace_semantics`, `devicen` | verification | pending | – | |
-| ICCBased colour spaces and ICC header checks | `icc_based_colorspace` | verification | pending | – | |
-| Output intents | `output_intents` | verification | pending | – | |
+| ICCBased colour spaces and ICC header checks | `icc_based_colorspace` | verification | in progress | #17 | #17: `colour::icc::read_header` (size, `acsp`, reserved bytes, tag table inside the profile, as 0.8) for output profiles. ICCBased spaces in content follow |
+| Output intents | `output_intents` | verification | rewritten | #17 | `OutputIntentFact` per `/OutputIntents` entry: `/S`, profile identity and ICC header, `/DestOutputProfileRef` (R-6.2.3-1 to -3). A profile that is not valid ICC or cannot be decoded leaves the family unknown, as 0.8 |
 | Rendering intents | `rendering_intent` | verification | pending | – | |
 | Functions type 0/2/3/4 | `function`, `function_type2*`, `function_type3*` | verification | pending | – | |
 | ExtGState, TR/TR2, halftones | `extgstate`, `extgstate_tr`, `halftone_transfer_function` | verification | pending | – | |
@@ -115,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (22 of 146 rules after #16), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (25 of 146 rules after #17), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

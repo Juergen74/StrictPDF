@@ -1,7 +1,9 @@
 //! Profiles: ordered rule lists.
 
 use crate::Rule;
-use crate::rules::{content, file_structure, metadata, objects, streams, supplementary, syntax};
+use crate::rules::{
+    colour, content, file_structure, metadata, objects, streams, supplementary, syntax,
+};
 
 /// An ordered set of rules and how much of the normative profile they cover.
 pub struct Profile {
@@ -43,6 +45,9 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &objects::IndirectObjectCount,
     &content::GraphicsStateNesting,
     &content::DefinedOperators,
+    &colour::OutputProfileHeader,
+    &colour::SharedOutputProfile,
+    &colour::NoPdfxProfileRef,
     &metadata::CatalogMetadataPresent,
     &supplementary::PermanentFileIdentifier,
     &supplementary::InlineImageInterpolate,
