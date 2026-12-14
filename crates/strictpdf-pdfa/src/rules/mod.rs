@@ -53,7 +53,10 @@ pub(crate) mod optional_content;
 pub(crate) mod streams;
 pub(crate) mod supplementary;
 pub(crate) mod syntax;
+pub(crate) mod xmp_predefined;
+pub(crate) mod xmp_properties;
 pub(crate) mod xmp_schemas;
+pub(crate) mod xmp_types;
 
 use strictpdf_core::{Completeness, IncompleteReason};
 use strictpdf_verification::Facts;
