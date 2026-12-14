@@ -12,6 +12,8 @@ pub enum SyntaxErrorKind {
     InvalidNameEscape,
     InvalidNumber,
     UnterminatedString,
+    /// No longer produced: hexadecimal strings skip characters that are not
+    /// digits and count them (`StringForm::Hex::non_hex`).
     InvalidHexString,
     UnterminatedArray,
     UnterminatedDictionary,

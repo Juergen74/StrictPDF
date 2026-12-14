@@ -71,7 +71,10 @@ fn whitespace_comments_and_boundaries() {
             TokenKind::ArrayClose,
             TokenKind::String {
                 bytes: vec![],
-                form: StringForm::Hex { odd_digits: false }
+                form: StringForm::Hex {
+                    odd_digits: false,
+                    non_hex: 0
+                }
             },
             TokenKind::DictionaryOpen,
             TokenKind::DictionaryClose,
@@ -160,19 +163,50 @@ fn literal_strings_are_decoded_without_losing_source() {
 }
 
 #[test]
-fn hexadecimal_strings_record_odd_digit_padding() {
+fn hexadecimal_strings_record_padding_and_skipped_characters() {
     assert_eq!(
         string(b"< 00\tA\nF\r1\x0c\0>"),
-        (vec![0, 0xaf, 0x10], StringForm::Hex { odd_digits: true })
+        (
+            vec![0, 0xaf, 0x10],
+            StringForm::Hex {
+                odd_digits: true,
+                non_hex: 0
+            }
+        )
     );
     assert_eq!(
         string(b"<4142>"),
-        (b"AB".to_vec(), StringForm::Hex { odd_digits: false })
+        (
+            b"AB".to_vec(),
+            StringForm::Hex {
+                odd_digits: false,
+                non_hex: 0
+            }
+        )
     );
     assert_eq!(string(b"<>").0, Vec::<u8>::new());
-    error(b"<123g>", Kind::InvalidHexString);
     error(b"<12", Kind::UnterminatedString);
-    error(b"<%>", Kind::InvalidHexString);
+    // Characters other than digits and whitespace are skipped and counted.
+    assert_eq!(
+        string(b"<12 3g4z>"),
+        (
+            vec![0x12, 0x34],
+            StringForm::Hex {
+                odd_digits: false,
+                non_hex: 2
+            }
+        )
+    );
+    assert_eq!(
+        string(b"<%>"),
+        (
+            vec![],
+            StringForm::Hex {
+                odd_digits: false,
+                non_hex: 1
+            }
+        )
+    );
 }
 
 #[test]

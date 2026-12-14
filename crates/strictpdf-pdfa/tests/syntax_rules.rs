@@ -40,6 +40,7 @@ fn incomplete() -> Completeness {
 fn each_rule_fails_on_its_own_note_only() {
     let cases = [
         ("R-6.1.6-1", SyntaxNote::OddHexString),
+        ("R-6.1.6-2", SyntaxNote::NonHexCharacters { count: 1 }),
         (
             "R-6.1.13-1",
             SyntaxNote::IntegerBeyond32Bits {

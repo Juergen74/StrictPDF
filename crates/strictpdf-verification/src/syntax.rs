@@ -36,8 +36,12 @@ pub enum SyntaxNote {
     LongString { length: usize },
     /// A name (dictionary keys included) longer than 127 bytes.
     LongName { length: usize },
-    /// A hexadecimal string with an odd number of digits.
+    /// A hexadecimal string with an odd number of characters other than
+    /// whitespace (digits and skipped characters, as veraPDF counts).
     OddHexString,
+    /// A hexadecimal string with `count` characters that are neither
+    /// digits nor whitespace (skipped when decoding).
+    NonHexCharacters { count: usize },
     /// A name whose bytes are not valid UTF-8.
     NameNotUtf8 { name: Vec<u8> },
 }
@@ -206,8 +210,19 @@ impl Census {
                         here,
                     );
                 }
-                if matches!(string.form, StringForm::Hex { odd_digits: true }) {
-                    self.note(SyntaxNote::OddHexString, here);
+                if let StringForm::Hex {
+                    odd_digits,
+                    non_hex,
+                } = string.form
+                {
+                    // veraPDF counts every character that is not
+                    // whitespace (hexCount), skipped ones included.
+                    if odd_digits != (non_hex % 2 == 1) {
+                        self.note(SyntaxNote::OddHexString, here);
+                    }
+                    if non_hex > 0 {
+                        self.note(SyntaxNote::NonHexCharacters { count: non_hex }, here);
+                    }
                 }
             }
             ValueKind::Name(name) => self.name(name, here),
