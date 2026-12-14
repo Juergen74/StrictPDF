@@ -138,6 +138,62 @@ fn transparency_group_colour_spaces_are_uses_taken_as_written() {
 }
 
 #[test]
+fn painting_with_the_initial_colour_uses_device_gray() {
+    use ColourSource::{ColourOperator, InitialColour};
+    // A path filled before any colour is set paints in DeviceGray
+    // (veraPDF 6-2-4-3-t03-fail-d).
+    let filled = file("/Contents 4 0 R", vec![O::S("", b"0 0 1 1 re f".to_vec())]);
+    assert_eq!(
+        uses(&filled),
+        vec![(device(DeviceFamily::Gray), InitialColour)]
+    );
+    // Setting the fill colour first, or restoring it with Q, is no use of
+    // the initial colour; stroking still is.
+    let set = file(
+        "/Contents 4 0 R",
+        vec![O::S("", b"q 1 0 0 rg 0 0 1 1 re f Q".to_vec())],
+    );
+    assert_eq!(
+        uses(&set),
+        vec![(device(DeviceFamily::Rgb), ColourOperator)]
+    );
+    let restored = file(
+        "/Contents 4 0 R",
+        vec![O::S("", b"q 0 0 0 1 k Q 0 0 1 1 re f".to_vec())],
+    );
+    assert_eq!(
+        uses(&restored),
+        vec![
+            (device(DeviceFamily::Cmyk), ColourOperator),
+            (device(DeviceFamily::Gray), InitialColour),
+        ]
+    );
+    let stroked = file(
+        "/Contents 4 0 R",
+        vec![O::S("", b"1 0 0 rg 0 0 1 1 re B".to_vec())],
+    );
+    assert_eq!(
+        uses(&stroked),
+        vec![
+            (device(DeviceFamily::Rgb), ColourOperator),
+            (device(DeviceFamily::Gray), InitialColour),
+        ]
+    );
+    // Invisible text (mode 3) paints nothing; a form inherits its colour.
+    let invisible = file(
+        "/Contents 4 0 R /Resources << /XObject << /X 5 0 R >> >>",
+        vec![
+            O::S("", b"BT 3 Tr (a) Tj ET /X Do".to_vec()),
+            O::S(
+                "/Type /XObject /Subtype /Form /BBox [0 0 1 1]",
+                b"0 0 1 1 re f".to_vec(),
+            ),
+        ],
+    );
+    assert_eq!(uses(&invisible), vec![]);
+}
+
+#[test]
 fn default_colour_spaces_replace_device_spaces() {
     let bytes = file(
         "/Contents 4 0 R /Resources << /ColorSpace << /DefaultRGB [/ICCBased 5 0 R] >> >>",

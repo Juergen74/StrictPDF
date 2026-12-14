@@ -90,6 +90,8 @@ fn state() -> ExtGStateFact {
 fn on_xobjects(id: &str, facts: Vec<XObjectFact>, completeness: Completeness) -> RuleOutcome {
     let mut set = EvidenceSet::default();
     set.xobjects = Some(many(facts, completeness));
+    // R-6.2.8-3 also reads inline images; there are none.
+    set.inline_images = Some(many(vec![], Completeness::Complete));
     rule(id).evaluate(&set)
 }
 

@@ -179,11 +179,12 @@ fn inline_filter_rule() {
 }
 
 #[test]
-fn inline_interpolate_check() {
-    let r = rule("ISO-19005-3:2012/6.2.8.1/inline-image-interpolate");
-    assert!(r.supplementary());
+fn inline_interpolate_is_part_of_the_image_rule() {
+    // veraPDF's PDInlineImage is a PDXImage, so R-6.2.8-3 covers `/I`.
+    let r = rule("R-6.2.8-3");
     let eval = |interpolate| {
         let mut set = EvidenceSet::default();
+        set.xobjects = Some(many(vec![], Completeness::Complete));
         set.inline_images = Some(many(
             vec![image(InlineFilters::Names(vec![]), interpolate)],
             Completeness::Complete,
@@ -193,5 +194,6 @@ fn inline_interpolate_check() {
     assert_eq!(eval(InlineFlag::Absent), RuleOutcome::Passed);
     assert_eq!(eval(InlineFlag::Value(false)), RuleOutcome::Passed);
     assert!(eval(InlineFlag::Value(true)).is_failed());
-    assert!(eval(InlineFlag::Malformed).is_failed());
+    // Not a boolean: false for veraPDF.
+    assert_eq!(eval(InlineFlag::Malformed), RuleOutcome::Passed);
 }
