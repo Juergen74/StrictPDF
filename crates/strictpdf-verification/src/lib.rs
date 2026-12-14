@@ -22,8 +22,9 @@ pub use colour::icc::IccHeader;
 pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
 pub use content::colour::{ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily};
 pub use content::fonts::{
-    CMapProgram, CidSystemInfo, CidToGidMap, FontDescriptorFact, FontEncoding, FontFact,
-    FontFileFact, FontFileKey, FontProgram, FontRole, ReferencedCMap, SfntFacts,
+    CMapProgram, CffCharset, CffFacts, CidSet, CidSystemInfo, CidToGidMap, FontDescriptorFact,
+    FontEncoding, FontFact, FontFileFact, FontFileKey, FontProgram, FontRole, ReferencedCMap,
+    SfntFacts, Type1Facts,
 };
 pub use content::graphics::{
     ExtGStateFact, FormEntries, ImageEntries, ImageRole, IntentSource, RenderingIntentFact,

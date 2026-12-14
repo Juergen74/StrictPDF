@@ -185,8 +185,8 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L900) | referenced CMap name is on the predefined list | `PDReferencedCMap`; font program+glyph use | none | – |
 | [R-6.2.11.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L914) | font is Type3 or Type0, uses rendering mode 3, or has a font file | `PDFont`; font program+glyph use | partial | Evaluated for fonts used by reached text-showing operators; unsupported/incomplete content remains Indeterminate. |
 | [R-6.2.11.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L926) | glyph uses rendering mode 3, or presence is unknown or true | `Glyph`; font program+glyph use | none | – |
-| [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | none | – |
-| [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | none | – |
+| [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | full | Type 1 and CFF program charsets (#29) |
+| [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | full | CFF and TrueType program CIDs, CIDSet bits (#29) |
 | [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | none | – |
 | [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | full | sfnt cmap records (#28) |
 | [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | none | – |
@@ -427,7 +427,31 @@ settled interpretation source. Items with Part 3 effect:
   CIDToGIDMap stream or `/Identity` passes, and so does a font whose
   program is absent or does not parse. A FontFile3 that is not OpenType
   (a CFF program StrictPDF does not read yet) leaves it Indeterminate.
-- Not yet: R-6.2.11.4.x and R-6.2.11.6-2 (Type 1 and CFF programs, the
+- Font programs (#29): the descriptor's `program` is the stream veraPDF
+  reads for the font's kind: Type 1 fonts `/FontFile`, else a Type1C or
+  OpenType `/FontFile3`; TrueType `/FontFile2`, else `/FontFile3`;
+  CIDFontType2 `/FontFile2`, else a CIDFontType0C or OpenType
+  `/FontFile3`; CIDFontType0 a CIDFontType0C or OpenType `/FontFile3`.
+  Type 1 programs parse when the eexec part (up to `cleartomark`) has a
+  CharStrings dictionary; a glyph counts when its charstring sets a width
+  (`hsbw`/`sbw`, through `callsubr`). CFF programs parse when the INDEXes,
+  Top DICT, CharStrings, charset (and, CID-keyed, FDSelect and Font DICTs)
+  read; OpenType CFF programs are found by their `CFF ` table. A
+  CIDFontType2 whose CIDToGIDMap stream cannot be decoded has no program,
+  as in veraPDF.
+- R-6.2.11.4.2-1 (#29), PDF/A-2/3 semantics: for an embedded subset
+  (`ABCDEF+`) Type 1 font with a `/CharSet` string, the CharSet names (read
+  with the PDF lexer) number the program's glyphs or one fewer, and the
+  two sets agree apart from `.notdef`.
+- R-6.2.11.4.2-2 (#29): for an embedded subset CIDFont with a CIDSet
+  stream, every non-zero CID of the program is in the CIDSet (first 16384
+  bytes, high bit first) and every CIDSet bit from 1 names a glyph the
+  program has. Program CIDs: the CFF charset; for TrueType, CIDs whose
+  CIDToGIDMap stream GID is below numGlyphs, or with Identity (also by
+  default) 0 up to numberOfHMetrics. A CIDSet that cannot be decoded fails.
+  The PDF/A-1 pass file TWG A008 fails it: its CIDSet lists only CID 0,
+  which PDF/A-1's used-glyphs check accepts.
+- Not yet: R-6.2.11.4.1-1 (needs text rendering modes), R-6.2.11.6-2 (the
   Adobe Glyph List), glyph rules.
 
 ## 5. Supplementary checks (not profile rules)
