@@ -333,6 +333,27 @@ settled interpretation source. Items with Part 3 effect:
   pdfaid namespace; `part` must parse as an integer 3. The prefix rules
   are not applicable when their property is absent (as 0.8; veraPDF passes).
 
+### Extension schemas in the rewrite (#23)
+
+- R-6.6.2.3.2-1 and R-6.6.2.3.3-1..18 read `pdfaExtension:schemas` from
+  every packet's tree in `pdfa::rules::xmp_schemas`; verification only
+  supplies the tree.
+- Required fields (schema, namespaceURI, prefix; name, valueType, category,
+  description; type, ...) fail when absent: veraPDF's prefix is then null.
+  `property`, `valueType` and `field` lists are optional; Seq or Alt passes
+  (veraPDF's "ordered"), and no prefix passes.
+- Undefined fields: as veraPDF, the items of an object that is an array
+  are its children and count as undefined.
+- Defined value types, as veraPDF's ValidatorsContainer: names simplified
+  (lower case, "open/closed choice of" dropped, a bare Bag/Seq/Alt means
+  of Text, array prefixes stripped). A schema registered (it has a
+  namespaceURI and a property array) knows the PDF/A-2/3 predefined types
+  plus its own value types (simple ones, or structured ones with a
+  namespace), and for non-Catalog packets the Catalog packet's types for
+  the same namespace. An unregistered schema knows only the basic types.
+- Isartor 6-7-8-t01-fail-a, t02-fail-d and t02-fail-k are about undefined
+  properties and property types (R-6.6.2.3.1-1/2), still to come.
+
 ## 5. Supplementary checks (not profile rules)
 
 0.8 also had four failure-only checks with ISO clause ids. They never count
