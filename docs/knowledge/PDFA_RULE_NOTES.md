@@ -138,7 +138,7 @@ settled interpretation source. Items with Part 3 effect:
 | Rule | Profile condition | Evidence the check needs | 0.8 native | Known limits in 0.8 |
 |---|---|---|---|---|
 | [R-6.2.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L339) | an undefined operator instance always fails | `Op_Undefined`; content+resources | partial | A proven unknown operator in page content, reached Forms, selected effective indexed Form/tiling-pattern streams, or CharProc streams of a Type 3 font selected by `Tf` in interpreted page/reached-Form content fails with object identity, … |
-| [R-6.2.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L351) | the content model reports no inherited resource names | `PDContentStream`; content+resources | partial | Failure-only supplementary evaluation covers reached Form XObjects with absent `/Resources` and supported named-resource use (`Do`, `Tf`, `gs`, `CS`/`cs`, `sh`, Pattern `SCN`/`scn`, or named `BDC`/`DP` properties), plus Page content with such use when the … |
+| [R-6.2.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L351) | the content model reports no inherited resource names | `PDContentStream`; content+resources | full | `content::inherited`: names used by page content whose page takes `/Resources` from the page tree, and names other streams (Form, tiling pattern, Type 3 glyph, appearance, soft-mask group) find only in the page's resources (`InheritedResourceFact`, #40) |
 | [R-6.2.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L365) | output ICC class is printer or monitor, space is RGB, CMYK or Gray, and version is below 5 | `ICCOutputProfile`; colour/ICC | partial | Checks header fields after bounded header/tag-table structure checks. ICC tag semantics and complete ICC profile validity are not established. |
 | [R-6.2.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L381) | all output intents share the same indirect output profile according to the model | `OutputIntents`; colour/ICC | partial | Compares indirect object/generation identity, not bytes. Structural header/tag-table inspection is not complete ICC profile conformance. |
 | [R-6.2.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L393) | GTS_PDFX output intents do not contain DestOutputProfileRef | `PDOutputIntent`; colour/ICC | partial | Evaluates each sufficiently interpreted output-intent dictionary; malformed or missing subtype evidence is indeterminate. |
@@ -319,6 +319,28 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### Inherited resources in the rewrite (#40)
+
+- veraPDF's `PDResourcesHandler` holds the page resources, a flag for
+  page-tree inheritance and, for any other stream, the stream's own
+  resources. A lookup records the name in `inheritedResourceNames` when
+  page content finds it in inherited page resources, or when another
+  stream misses it in its own resources and finds it in the page's.
+  A stream without `/Resources` (a Type 3 glyph falls back to the font's)
+  looks only in the page's, so every name it finds there counts.
+- Recorded uses: `gs`, `sh`, `BDC`/`DP` property names, `cs`/`CS`
+  other than the device and Pattern families, Pattern `scn`/`SCN`,
+  `Tf`, `Do` and inline-image `/ColorSpace` names (not the abbreviations).
+  Device names go through the `/DefaultXXX` lookup, which veraPDF never
+  marks inherited; undefined names are R-6.2.2-1's business, not this one.
+- The scan records names per stream; `content::inherited` walks each page
+  through forms, patterns, Type 3 glyphs and soft masks with that page's
+  resources, plus annotation appearances, and checks definitions then.
+- NotApplicable is reported as Passed, as for R-6.2.2-1.
+- Corpus: TWG A002-pdfa2-fail-a/b/c and A003-pdfa2-fail-a fail; A003-pdfa1-pass-a
+  fails as in 0.8 (its page content takes resources from the Pages node,
+  allowed by PDF/A-1 but not PDF/A-3). 0.8 did not fail A002-fail-b.
 
 ### Overprinting ICCBased CMYK in the rewrite (#39)
 

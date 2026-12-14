@@ -115,6 +115,48 @@ impl Rule for DefinedOperators {
     }
 }
 
+/// R-6.2.2-2: content streams find their named resources in resources
+/// explicitly associated with them (TN0010 A002, A003, A028).
+#[derive(Debug)]
+pub(crate) struct ExplicitResources;
+
+impl Rule for ExplicitResources {
+    fn id(&self) -> RuleId {
+        RuleId("R-6.2.2-2")
+    }
+
+    fn clause(&self) -> Clause {
+        Clause("6.2.2")
+    }
+
+    fn description(&self) -> &'static str {
+        "Content streams use only resources from their explicitly associated Resources dictionary."
+    }
+
+    fn requires(&self) -> EvidenceRequest {
+        EvidenceRequest::of(FactKind::InheritedResources)
+    }
+
+    fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
+        let outcome = each(evidence.inherited_resources.as_ref(), |fact| {
+            let source = match fact.context {
+                ContentContext::Page { .. } => "an ancestor page tree node",
+                _ => "the page",
+            };
+            Some(format!(
+                "/{} resource /{} is taken from {source}",
+                String::from_utf8_lossy(&fact.category),
+                String::from_utf8_lossy(&fact.name)
+            ))
+        });
+        // As for R-6.2.2-1: every reached stream was read.
+        match outcome {
+            RuleOutcome::NotApplicable => RuleOutcome::Passed,
+            outcome => outcome,
+        }
+    }
+}
+
 /// Filters an inline image may use: ISO 32000-1 Table 6 and §8.9.7 (no
 /// JBIG2 or JPX), less LZW and Crypt (ISO 19005-3 §6.1.10).
 fn permitted_inline_filter(name: &[u8]) -> bool {
