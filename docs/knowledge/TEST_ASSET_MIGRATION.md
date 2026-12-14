@@ -36,9 +36,8 @@ count checks). The `linearize` folder was produced locally with
    implementation-limits file is marked *opt-in* and stays out of git.
 3. Leave the other ~280 files to the opt-in corpus run and the diff harness.
 
-Decision for Jonny: option 2 puts third-party PDFs in the repository. If you
-prefer not to, CI can download the pinned corpus instead (slower, network
-needed).
+**Decided 2026-12-14 (Jonny):** option 2. The set is now committed under
+`tests/corpus/`, with attribution in its README and the root `NOTICE`.
 
 ### 1.3 Proposed curated set
 

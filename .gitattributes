@@ -1,0 +1,2 @@
+# Test PDFs must stay byte-exact on every platform (no EOL conversion).
+*.pdf binary
