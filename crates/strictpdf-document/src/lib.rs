@@ -8,22 +8,28 @@
 //! Everything starts from a physical [`Inventory`](strictpdf_parser::Inventory)
 //! built by the parser: a [`Document`] is a view of one revision of it.
 
+mod attributes;
 mod catalog;
 mod deref;
 mod document;
+mod pages;
 mod resolve;
 mod stream;
 mod trailer;
 mod xref;
 
+pub use attributes::{Attribute, AttributeLookup, BoxValue, Inheritable, PageBox, Rect};
 pub use catalog::{Catalog, CatalogError, CatalogType};
 pub use deref::{Deref, Field, NullCause, ValueRef};
 pub use document::{Document, OpenError, OpenOptions, RevisionPolicy};
+pub use pages::{NodeKind, PageNode, PageTree, PageTreeLimits, PageTreeProblem};
 pub use resolve::{Location, ObjectOrigin, Resolution, ResolvedObject};
 pub use stream::{DeclaredFilter, Decoded, DecodedStream, FilterChain, StreamAccess};
 pub use trailer::{EffectiveTrailer, TrailerEntry, TrailerField};
 pub use xref::{EffectiveEntry, FreeListCheck, FreeListProblem};
 
+#[cfg(test)]
+mod pages_tests;
 #[cfg(test)]
 mod stream_tests;
 #[cfg(test)]
