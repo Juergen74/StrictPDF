@@ -144,7 +144,7 @@ fn content_operands_are_included() {
             },
         ]
     );
-    // Content findings point into the decoded content of stream 4.
+    // Notes from content point into the decoded content of stream 4.
     let decoded = found[0].provenance.decoded.unwrap();
     assert_eq!(decoded.stream.num, 4);
     assert_eq!(

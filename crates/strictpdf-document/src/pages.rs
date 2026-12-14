@@ -3,7 +3,7 @@
 //! Traversal is iterative and bounded, follows `/Kids` only on Pages nodes,
 //! and never visits a node twice. Structural problems are recorded as data
 //! and traversal goes on wherever the page list stays well defined: a wrong
-//! `/Count` or `/Parent` is a finding, not a dead end. Where a subtree
+//! `/Count` or `/Parent` is a problem, not a dead end. Where a subtree
 //! cannot be enumerated (a node of unknown type, `/Kids` that is not an
 //! array, a cycle), the problem is recorded and the tree is incomplete.
 

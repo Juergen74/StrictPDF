@@ -196,6 +196,11 @@ the document context.
 (bad options) and I/O. Problems *in the PDF* are diagnostics and facts, never
 `Err`.
 
+**Wording.** Below the pdfa crate, a structural departure from ISO 32000-1
+is a *problem* (`PageTreeProblem`, `EntryProblem`, …) and a recorded
+observation is a *fact*. *Finding* and *violation* are reserved for PDF/A
+rule results in the pdfa crate and the report.
+
 **Determinism.** Same bytes and options give the same report, byte for byte.
 Ordered maps (`BTreeMap`) where output order matters.
 
