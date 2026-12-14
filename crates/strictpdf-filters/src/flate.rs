@@ -49,6 +49,20 @@ fn intermediate_limit(predictor: Predictor, limit: usize) -> Result<usize, Decod
 
 /// Inflates a complete zlib stream. Output never exceeds `limit`.
 pub fn inflate(encoded: &[u8], limit: usize) -> Result<Vec<u8>, DecodeError> {
+    let (output, consumed) = inflate_prefix(encoded, limit)?;
+    if consumed != encoded.len() {
+        return Err(DecodeError::InvalidFlate(
+            "trailing bytes after zlib stream",
+        ));
+    }
+    Ok(output)
+}
+
+/// Inflates the zlib stream at the start of `encoded`, which may be
+/// followed by other bytes, and returns the output and the number of input
+/// bytes the stream occupies. For data whose end is not declared, such as
+/// inline images (ISO 32000-1 §8.9.7). Output never exceeds `limit`.
+pub fn inflate_prefix(encoded: &[u8], limit: usize) -> Result<(Vec<u8>, usize), DecodeError> {
     let mut decoder = Decompress::new(true);
     let mut output = Vec::new();
     let mut chunk = [0u8; CHUNK_BYTES];
@@ -80,12 +94,9 @@ pub fn inflate(encoded: &[u8], limit: usize) -> Result<Vec<u8>, DecodeError> {
             .map_err(|_| DecodeError::ResourceLimit("Flate output allocation failed"))?;
         output.extend_from_slice(chunk.get(..written).unwrap_or_default());
         if status == Status::StreamEnd {
-            if decoder.total_in() != encoded.len() as u64 {
-                return Err(DecodeError::InvalidFlate(
-                    "trailing bytes after zlib stream",
-                ));
-            }
-            return Ok(output);
+            let consumed = usize::try_from(decoder.total_in())
+                .map_err(|_| DecodeError::ResourceLimit("Flate input count exceeds platform"))?;
+            return Ok((output, consumed));
         }
         if decoder.total_in() == before_in && decoder.total_out() == before_out {
             return Err(DecodeError::InvalidFlate("truncated zlib stream"));
@@ -114,6 +125,17 @@ mod tests {
             bits,
             columns,
         }
+    }
+
+    #[test]
+    fn inflate_prefix_reports_where_the_stream_ends() {
+        let mut data = zip(b"image bytes");
+        let length = data.len();
+        data.extend_from_slice(b"\nEI Q");
+        let (output, consumed) = inflate_prefix(&data, 100).unwrap();
+        assert_eq!((output.as_slice(), consumed), (&b"image bytes"[..], length));
+        assert!(inflate(&data, 100).is_err());
+        assert!(inflate_prefix(&data[..length - 1], 100).is_err());
     }
 
     #[test]
