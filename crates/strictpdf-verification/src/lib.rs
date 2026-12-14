@@ -26,9 +26,10 @@ pub use colour::icc::IccHeader;
 pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
 pub use content::colour::{ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily};
 pub use content::fonts::{
-    CMapProgram, CffCharset, CffFacts, CharProc, CidSet, CidSystemInfo, CidToGidMap, CmapSubtable,
-    Differences, DifferencesItem, FontDescriptorFact, FontEncoding, FontFact, FontFileFact,
-    FontFileKey, FontKey, FontProgram, FontRole, ReferencedCMap, SfntFacts, Type1Facts, Width,
+    CMapProgram, CffCharset, CffEncoding, CffFacts, CharProc, CidSet, CidSystemInfo, CidToGidMap,
+    CmapSubtable, Differences, DifferencesItem, FontDescriptorFact, FontEncoding, FontFact,
+    FontFileFact, FontFileKey, FontKey, FontProgram, FontRole, ReferencedCMap, SfntFacts,
+    Type1Facts, Width,
 };
 pub use content::glyph_list::in_adobe_glyph_list;
 pub use content::glyphs::GlyphFact;

@@ -145,6 +145,14 @@ pub struct Type1Facts {
     /// The names of the charstrings that set a width, in program order
     /// (veraPDF's charset of the program).
     pub glyphs: Vec<Vec<u8>>,
+    /// The advance width of each of those glyphs, truncated to an integer
+    /// and scaled to 1000 units per em by a FontMatrix other than the
+    /// default, as veraPDF keeps them.
+    pub widths: BTreeMap<Vec<u8>, i64>,
+    /// The program's built-in encoding: glyph names by code, "" for an
+    /// entry that is not a name, nothing for a code the encoding does not
+    /// reach (or without `/Encoding`).
+    pub encoding: BTreeMap<u8, Vec<u8>>,
 }
 
 /// What a CFF program holds.
@@ -153,6 +161,25 @@ pub struct CffFacts {
     /// The number of charstrings.
     pub glyphs: u32,
     pub charset: CffCharset,
+    /// The encoding of a name-keyed font; `None` for a CID-keyed one.
+    pub encoding: Option<CffEncoding>,
+    /// The advance widths by GID, per 1000 em, as veraPDF computes them
+    /// from Type 2 charstrings; `None` for a CID-keyed font and for other
+    /// charstring types.
+    pub widths: Option<Vec<Width>>,
+}
+
+/// The encoding of a name-keyed CFF font.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CffEncoding {
+    /// The predefined Standard encoding.
+    Standard,
+    /// The predefined Expert encoding.
+    Expert,
+    /// GIDs by code (256 of them; 0 for a code the encoding leaves out),
+    /// supplements applied.
+    Custom(Vec<u16>),
 }
 
 /// A CFF charset.
