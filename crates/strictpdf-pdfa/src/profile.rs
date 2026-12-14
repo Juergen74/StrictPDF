@@ -3,7 +3,8 @@
 use crate::Rule;
 use crate::rules::{
     actions, annotations, colour, content, features, file_structure, files, forms, graphics,
-    metadata, objects, optional_content, streams, supplementary, syntax, xmp_schemas,
+    metadata, objects, optional_content, streams, supplementary, syntax, xmp_properties,
+    xmp_schemas,
 };
 
 /// An ordered set of rules and how much of the normative profile they cover.
@@ -94,6 +95,8 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &metadata::ConformancePrefix,
     &metadata::AmendmentPrefix,
     &metadata::CorrigendumPrefix,
+    &xmp_properties::PropertyDefined,
+    &xmp_properties::PropertyValueTypeCorrect,
     &xmp_schemas::NoUndefinedFields,
     &xmp_schemas::SchemasContainer,
     &xmp_schemas::SchemaName,
