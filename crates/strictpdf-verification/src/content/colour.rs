@@ -18,6 +18,15 @@ use super::discovery::Scope;
 use crate::Observation;
 use crate::colour::icc::{IccHeader, profile_header};
 
+use super::spot::{self, SpotColourFact, SpotSpace, Spots};
+
+/// What colour tracking reports.
+#[derive(Debug, Default)]
+pub(super) struct ColourOut {
+    pub uses: Vec<Observation<ColourUseFact>>,
+    pub spots: Vec<Observation<SpotColourFact>>,
+}
+
 /// A device colour space family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DeviceFamily {
@@ -80,6 +89,7 @@ pub(super) struct Tracker<'u, 'd, 'a> {
     seen: HashSet<(ColourSpaceUse, ColourSource)>,
     /// Named resources already read, by category and name.
     named: HashMap<(ResourceCategory, Vec<u8>), Option<Named>>,
+    spots: Spots,
 }
 
 /// A named resource, owned.
@@ -102,6 +112,7 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
             context,
             seen: HashSet::new(),
             named: HashMap::new(),
+            spots: Spots::default(),
         }
     }
 
@@ -113,9 +124,10 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
         operands: &[Value],
         at: Provenance,
         profiles: &mut Profiles,
-        out: &mut Vec<Observation<ColourUseFact>>,
+        out: &mut ColourOut,
         budget: &mut WorkBudget,
     ) -> Result_<()> {
+        self.spots.pending.clear();
         let mut uses = Vec::new();
         let source = match operator {
             b"g" | b"G" => {
@@ -198,9 +210,10 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
         entries: &strictpdf_parser::Dictionary,
         at: Provenance,
         profiles: &mut Profiles,
-        out: &mut Vec<Observation<ColourUseFact>>,
+        out: &mut ColourOut,
         budget: &mut WorkBudget,
     ) -> Result_<()> {
+        self.spots.pending.clear();
         let mask = entries.iter().any(|e| {
             (e.key == b"IM" || e.key == b"ImageMask")
                 && e.value.kind == strictpdf_parser::ValueKind::Boolean(true)
@@ -226,11 +239,22 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
         uses: Vec<ColourSpaceUse>,
         source: ColourSource,
         at: Provenance,
-        out: &mut Vec<Observation<ColourUseFact>>,
+        out: &mut ColourOut,
     ) {
+        for space in self.spots.pending.drain(..) {
+            if self.spots.seen.insert(space.clone()) {
+                out.spots.push(Observation {
+                    fact: SpotColourFact {
+                        space,
+                        context: self.context.clone(),
+                    },
+                    provenance: at,
+                });
+            }
+        }
         for space in uses {
             if self.seen.insert((space.clone(), source)) {
-                out.push(Observation {
+                out.uses.push(Observation {
                     fact: ColourUseFact {
                         space,
                         source,
@@ -379,24 +403,134 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
                 }
                 None => Ok(()),
             },
-            b"Separation" | b"DeviceN" => match items.get(2) {
-                Some(alternate) => self.space(
-                    alternate,
-                    inline,
-                    in_default,
-                    depth + 1,
-                    profiles,
-                    uses,
-                    budget,
-                ),
-                None => Ok(()),
-            },
+            b"Separation" | b"DeviceN" => {
+                if family == b"Separation" {
+                    self.separation(items, budget)?;
+                } else {
+                    self.device_n(items, inline, depth, profiles, budget)?;
+                }
+                match items.get(2) {
+                    Some(alternate) => self.space(
+                        alternate,
+                        inline,
+                        in_default,
+                        depth + 1,
+                        profiles,
+                        uses,
+                        budget,
+                    ),
+                    None => Ok(()),
+                }
+            }
             other if items.len() == 1 => {
                 let name = other.to_vec();
                 self.name(&name, inline, in_default, depth, profiles, uses, budget)
             }
             _ => Ok(()),
         }
+    }
+
+    /// Records a Separation space with its definition.
+    fn separation(&mut self, items: &[Value], budget: &mut WorkBudget) -> Result_<()> {
+        let name = match items.get(1).map(|v| self.document.deref(v, budget)) {
+            Some(Deref::Value(v)) => v.value().as_name().map(<[u8]>::to_vec),
+            Some(Deref::Incomplete(reason)) => return Err(reason),
+            _ => None,
+        };
+        let Some(name) = name else {
+            return Ok(());
+        };
+        let alternate = spot::shape(self.document, items.get(2), budget)?;
+        let tint_transform = spot::shape(self.document, items.get(3), budget)?;
+        self.spots.pending.push(SpotSpace::Separation {
+            name,
+            alternate,
+            tint_transform,
+        });
+        Ok(())
+    }
+
+    /// Records a DeviceN space with the colorants its attributes describe,
+    /// and follows the Separation spaces of `/Colorants`. Spaces inside
+    /// `/Colorants` are not uses of device or ICC-based spaces.
+    fn device_n(
+        &mut self,
+        items: &[Value],
+        inline: bool,
+        depth: usize,
+        profiles: &mut Profiles,
+        budget: &mut WorkBudget,
+    ) -> Result_<()> {
+        let colorants = match items.get(1).map(|v| self.document.deref(v, budget)) {
+            Some(Deref::Value(v)) => v.value().as_array().map(<[Value]>::to_vec),
+            Some(Deref::Incomplete(reason)) => return Err(reason),
+            _ => None,
+        };
+        let colorants = colorants
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|v| self.document.deref(v, budget).value().cloned())
+            .filter_map(|v| v.as_name().map(<[u8]>::to_vec))
+            .collect();
+        let mut described = Vec::new();
+        let mut spaces = Vec::new();
+        let attributes = match items.get(4).map(|v| self.document.deref(v, budget)) {
+            Some(Deref::Value(v)) => v.value().as_dictionary().cloned(),
+            Some(Deref::Incomplete(reason)) => return Err(reason),
+            _ => None,
+        };
+        if let Some(attributes) = attributes {
+            let colorant_spaces = self.document.field(&attributes, b"Colorants", budget);
+            if let Field::Incomplete(reason) | Field::Present(_, Deref::Incomplete(reason)) =
+                &colorant_spaces
+            {
+                return Err(reason.clone());
+            }
+            if let Some(dictionary) = colorant_spaces.value().and_then(Value::as_dictionary) {
+                for entry in dictionary.iter() {
+                    described.push(entry.key.clone());
+                    spaces.push(entry.value.clone());
+                }
+            }
+            let process = self.document.field(&attributes, b"Process", budget);
+            if let Field::Incomplete(reason) | Field::Present(_, Deref::Incomplete(reason)) =
+                &process
+            {
+                return Err(reason.clone());
+            }
+            if let Some(process) = process.value().and_then(Value::as_dictionary).cloned() {
+                let components = self.document.field(&process, b"Components", budget);
+                if let Field::Incomplete(reason) | Field::Present(_, Deref::Incomplete(reason)) =
+                    &components
+                {
+                    return Err(reason.clone());
+                }
+                if let Some(components) = components.value().and_then(Value::as_array) {
+                    described.extend(
+                        components
+                            .iter()
+                            .filter_map(|v| v.as_name().map(<[u8]>::to_vec)),
+                    );
+                }
+            }
+        }
+        self.spots.pending.push(SpotSpace::DeviceN {
+            colorants,
+            described,
+        });
+        let mut ignored = Vec::new();
+        for space in spaces {
+            self.space(
+                &space,
+                inline,
+                true,
+                depth + 1,
+                profiles,
+                &mut ignored,
+                budget,
+            )?;
+        }
+        Ok(())
     }
 
     /// A named resource of the stream's resources, cached per stream.

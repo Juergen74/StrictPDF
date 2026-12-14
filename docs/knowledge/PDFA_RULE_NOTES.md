@@ -147,8 +147,8 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L435) | DeviceRGB resolves to an RGB output colour space | `PDDeviceRGB`; colour/ICC | none | – |
 | [R-6.2.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L445) | DeviceCMYK resolves to a CMYK output colour space | `PDDeviceCMYK`; colour/ICC | none | – |
 | [R-6.2.4.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L455) | DeviceGray has a non-null output colour space | `PDDeviceGray`; colour/ICC | none | – |
-| [R-6.2.4.4-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L465) | the model reports DeviceN colorants present | `PDDeviceN`; colour/ICC | none | – |
-| [R-6.2.4.4-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L477) | same-name Separation tint and alternate definitions are consistent according to the model | `PDSeparation`; colour/ICC | none | – |
+| [R-6.2.4.4-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L465) | the model reports DeviceN colorants present | `PDDeviceN`; colour/ICC | full | DeviceN spaces content uses, and those in `/Colorants`; process colorant names and `None` need no entry (#32) |
+| [R-6.2.4.4-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L477) | same-name Separation tint and alternate definitions are consistent according to the model | `PDSeparation`; colour/ICC | full | Separation spaces compared as object shapes (references followed, streams by decoded data) (#32) |
 | [R-6.2.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L487) | TR is absent | `PDExtGState`; content+resources | partial | Failure-only for supported Page, inherited-resource and reached-Form `gs` uses, and `gs` in a selected coloured Type 1 pattern with a direct Pattern colour-space selection and verified own resources … |
 | [R-6.2.5-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L497) | TR2 is absent or Default | `PDExtGState`; content+resources | partial | Failure-only for unique direct `/TR2 /Identity` in a verified indirect or inline ExtGState referenced by Page `gs`. The Page prefix through that use is limited to valid `q`, `Q` and resolved `gs`, with no stack underflow or exhausted limits … |
 | [R-6.2.5-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L507) | HTP is absent | `PDExtGState`; content+resources | partial | Failure-only for a unique direct non-null `/HTP` in a verified indirect or inline ExtGState referenced by Page `gs` within the `q`/`Q`/`gs`-only prefix; painting is not required. |
@@ -319,6 +319,29 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### Spot colour spaces in the rewrite (#32)
+
+- `SpotColourFact` reports every Separation and DeviceN (NChannel included)
+  space where colour use facts follow spaces (`cs`/`CS`, painted images,
+  inline images, shadings; Indexed bases, alternates, Pattern underlying
+  spaces), plus the spaces of DeviceN `/Colorants`, once per stream.
+  Spaces inside `/Colorants` are not colour uses (the device rules do not
+  see their alternates); veraPDF links them, which can differ for a
+  device alternate there.
+- R-6.2.4.4-1 follows veraPDF's `areColorantsPresent`: a colorant name
+  passes when it is `None`, Cyan, Magenta, Yellow or Black, a
+  `/Colorants` key, or a name in `/Process` `/Components`.
+- R-6.2.4.4-2 compares the alternate space and tint transform as veraPDF's
+  `isEquivalentTo`: references followed, numbers by value, null-valued
+  dictionary entries left out, streams by decoded data and dictionaries
+  without Length, Filter and DecodeParms; a cycle compares by position.
+  One violation per inconsistent name. A definition that cannot be
+  decoded (or is larger than 4 MiB of data or 100 000 objects) leaves its
+  name undecided.
+- Corpus: only Isartor 6-2-3-4-t01-fail-a/b have spot spaces. fail-a's
+  DeviceN `[/Cy /Ma /Ye /K]` has no attributes and fails -1, as in
+  veraPDF.
 
 ### XMP packets in the rewrite (#22)
 

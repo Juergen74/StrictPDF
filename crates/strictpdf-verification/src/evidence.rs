@@ -9,8 +9,8 @@ use crate::{
     FileIdFact, FileSpecFact, FontFact, FormFieldFact, HeaderCommentFact, HeaderFact,
     InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
     OptionalContentConfigFact, OutputIntentFact, PermanentIdChange, PresentationStepsFact,
-    RenderingIntentFact, StreamDeclarationFact, StreamFramingFact, SyntaxNote, TextShowFact,
-    UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
+    RenderingIntentFact, SpotColourFact, StreamDeclarationFact, StreamFramingFact, SyntaxNote,
+    TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -89,6 +89,9 @@ pub enum FactKind {
     Fonts,
     /// The fonts text-showing operators use, with their rendering modes.
     TextShows,
+    /// Separation and DeviceN colour spaces content puts to use, and the
+    /// Separation spaces of DeviceN `/Colorants`.
+    SpotColours,
 }
 
 impl FactKind {
@@ -202,6 +205,7 @@ pub struct EvidenceSet {
     pub xmp_packets: Option<Facts<XmpPacketFact>>,
     pub fonts: Option<Facts<FontFact>>,
     pub text_shows: Option<Facts<TextShowFact>>,
+    pub spot_colours: Option<Facts<SpotColourFact>>,
 }
 
 /// Collects facts about one file.
@@ -356,6 +360,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::RenderingIntents,
             FactKind::Fonts,
             FactKind::TextShows,
+            FactKind::SpotColours,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -368,6 +373,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     inline_images: Facts::unknown(reason.clone()),
                     syntax: Facts::unknown(reason.clone()),
                     colour: Facts::unknown(reason.clone()),
+                    spot_colours: Facts::unknown(reason.clone()),
                     xobjects: Facts::unknown(reason.clone()),
                     ext_gstates: Facts::unknown(reason.clone()),
                     intents: Facts::unknown(reason.clone()),
@@ -394,6 +400,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.rendering_intents = request
                 .contains(FactKind::RenderingIntents)
                 .then(|| facts.intents.clone());
+            set.spot_colours = request
+                .contains(FactKind::SpotColours)
+                .then(|| facts.spot_colours.clone());
             set.colour_use = request
                 .contains(FactKind::ColourUse)
                 .then(|| facts.colour.clone());

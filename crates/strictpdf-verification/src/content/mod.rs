@@ -25,6 +25,7 @@ mod inline;
 mod operators;
 mod scan;
 pub(crate) mod sfnt;
+pub(crate) mod spot;
 pub(crate) mod text;
 mod type1;
 
@@ -112,6 +113,7 @@ pub(crate) struct ContentFacts {
     /// Notable operand values; merged into the object syntax census.
     pub syntax: Facts<crate::SyntaxNote>,
     pub colour: Facts<colour::ColourUseFact>,
+    pub spot_colours: Facts<spot::SpotColourFact>,
     pub xobjects: Facts<graphics::XObjectFact>,
     pub ext_gstates: Facts<graphics::ExtGStateFact>,
     pub intents: Facts<graphics::RenderingIntentFact>,
@@ -172,6 +174,10 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         None => Completeness::Complete,
     };
     out.intents.append(&mut graphics.intents);
+    let colour_completeness = match out.colour_gap.take() {
+        Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
+        _ => completeness.clone(),
+    };
     let facts = |observations: Vec<Observation<_>>| Facts {
         observations,
         completeness: completeness.clone(),
@@ -191,11 +197,12 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
             completeness: completeness.clone(),
         },
         colour: Facts {
-            observations: out.colour,
-            completeness: match out.colour_gap {
-                Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
-                _ => completeness.clone(),
-            },
+            observations: out.colour.uses,
+            completeness: colour_completeness.clone(),
+        },
+        spot_colours: Facts {
+            observations: out.colour.spots,
+            completeness: colour_completeness,
         },
         xobjects: Facts {
             observations: graphics.xobjects,
