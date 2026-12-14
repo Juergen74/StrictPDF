@@ -143,7 +143,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L381) | all output intents share the same indirect output profile according to the model | `OutputIntents`; colour/ICC | partial | Compares indirect object/generation identity, not bytes. Structural header/tag-table inspection is not complete ICC profile conformance. |
 | [R-6.2.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L393) | GTS_PDFX output intents do not contain DestOutputProfileRef | `PDOutputIntent`; colour/ICC | partial | Evaluates each sufficiently interpreted output-intent dictionary; malformed or missing subtype evidence is indeterminate. |
 | [R-6.2.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L405) | input ICC class, colour space and version match the profile's allowed sets | `ICCInputProfile`; colour/ICC | partial | Evaluated only for ICCBased spaces actually selected by supported Page/reached-Form content (`CS`/`cs`, device-default dispatch) and direct `/ColorSpace` on invoked images; unreferenced resources are exempt (§6.2.2). |
-| [R-6.2.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L421) | ICCBased CMYK has overprint disabled or OPM zero | `PDICCBasedCMYK`; colour/ICC | partial | Applies to ICCBased CMYK selected at supported page/Form paint uses and tested uncoloured Type 1 pattern slices; uses the effective channel-specific `/OP`/`/op` and `/OPM`. Nested Forms only with a complete Page-to-paint chain. |
+| [R-6.2.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L421) | ICCBased CMYK has overprint disabled or OPM zero | `PDICCBasedCMYK`; colour/ICC | full | Rewrite (#39): `CmykOverprintFact` per painted side, forms and Type 3 glyphs resolved with the inherited state; see "Overprinting ICCBased CMYK". |
 | [R-6.2.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L435) | DeviceRGB resolves to an RGB output colour space | `PDDeviceRGB`; colour/ICC | none | – |
 | [R-6.2.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L445) | DeviceCMYK resolves to a CMYK output colour space | `PDDeviceCMYK`; colour/ICC | none | – |
 | [R-6.2.4.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L455) | DeviceGray has a non-null output colour space | `PDDeviceGray`; colour/ICC | none | – |
@@ -319,6 +319,29 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### Overprinting ICCBased CMYK in the rewrite (#39)
+
+- veraPDF builds `PDICCBasedCMYK` with the graphics state's `OPM` and the
+  side's overprint flag only at path painting (`f`, `F`, `f*`, `S`, `s`,
+  `B`, `B*`, `b`, `b*`) and text showing (sides by rendering mode). At
+  colour selection (`cs`, `scn`, `k` …) it uses OPM 0 and no overprint,
+  so selection alone never fails; `sh`, `Do` and images are not checked.
+- Only a current space that is itself ICCBased with `/N 4` counts, also
+  through `/DefaultCMYK` for `k`/`K` and `/DeviceCMYK`; Indexed bases,
+  Separation/DeviceN alternates and Pattern spaces do not.
+- `/OP` sets the stroking flag and, without `/op`, the non-stroking one
+  (`PDExtGState.getNonStrokingOverprintControl`); non-boolean values
+  and a non-integer `/OPM` leave the state unchanged.
+- Form XObjects and Type 3 glyphs inherit the graphics state (veraPDF
+  clones it); the scan keeps unset values symbolic and the resolver
+  substitutes the painting state for each `Do`/text chain. Pages,
+  annotation appearances, tiling patterns and soft-mask groups start from
+  the initial state.
+- The painting-state tracker (`content::paint`) is shared with page
+  transparency (#38).
+- Corpus: TWG A024-pdfa2-fail-a/b/c fail (as 0.8 did); A024 pass-b/c and
+  A028 pass-a pass.
 
 ### Page transparency in the rewrite (#38)
 

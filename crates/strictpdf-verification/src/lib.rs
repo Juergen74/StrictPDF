@@ -35,6 +35,7 @@ pub use content::graphics::{
     RenderingIntentFact, XObjectFact,
 };
 pub use content::jpx::JpxHeader;
+pub use content::overprint::CmykOverprintFact;
 pub use content::spot::{ObjectShape, SpotColourFact, SpotSpace};
 pub use content::text::TextShowFact;
 pub use content::transparency::PageTransparencyFact;
