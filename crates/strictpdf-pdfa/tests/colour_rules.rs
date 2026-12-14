@@ -5,9 +5,9 @@
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    ColourSource, ColourSpaceUse, ColourUseFact, ContentContext, DeviceFamily, EvidenceSet, Facts,
-    IccHeader, IntentSubtype, ObjectShape, Observation, OutputIntentFact, OutputProfile,
-    PageTransparencyFact, SpotColourFact, SpotSpace,
+    CmykOverprintFact, ColourSource, ColourSpaceUse, ColourUseFact, ContentContext, DeviceFamily,
+    EvidenceSet, Facts, IccHeader, IntentSubtype, ObjectShape, Observation, OutputIntentFact,
+    OutputProfile, PageTransparencyFact, SpotColourFact, SpotSpace,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -532,4 +532,35 @@ fn page_group_colour_space_rule() {
         eval(&[], vec![], Completeness::Complete),
         RuleOutcome::NotApplicable
     );
+}
+
+#[test]
+fn cmyk_overprint_mode_rule() {
+    let r = rule("R-6.2.4.2-2");
+    let eval = |sides: &[(bool, i64)]| {
+        let mut set = EvidenceSet::default();
+        set.cmyk_overprint = Some(Facts {
+            observations: sides
+                .iter()
+                .map(|&(overprint, mode)| Observation {
+                    fact: CmykOverprintFact {
+                        context: ContentContext::Page { index: 0 },
+                        profile: ObjRef {
+                            num: 6,
+                            generation: 0,
+                        },
+                        stroke: false,
+                        overprint,
+                        mode,
+                    },
+                    provenance: Provenance::at(ByteSpan { start: 0, end: 1 }),
+                })
+                .collect(),
+            completeness: Completeness::Complete,
+        });
+        r.evaluate(&set)
+    };
+    assert_eq!(eval(&[]), RuleOutcome::NotApplicable);
+    assert_eq!(eval(&[(true, 0), (false, 1)]), RuleOutcome::Passed);
+    assert!(eval(&[(true, 0), (true, 1)]).is_failed());
 }

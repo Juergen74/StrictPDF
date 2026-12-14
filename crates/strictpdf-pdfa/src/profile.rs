@@ -58,6 +58,7 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &colour::SharedOutputProfile,
     &colour::NoPdfxProfileRef,
     &colour::InputProfileHeader,
+    &colour::CmykOverprintMode,
     &colour::DeviceRgb,
     &colour::DeviceCmyk,
     &colour::DeviceGray,
