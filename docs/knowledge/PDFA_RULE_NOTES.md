@@ -120,8 +120,8 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.1.8-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L153) | the model's Unicode name has valid UTF-8 | `CosUnicodeName`; syntax/structure | partial | ISO 19005-3:2012 §6.1.8 makes these categories mandatory; ISO 32000-1:2008 §7.3.5 identifies their decoded name bytes as UTF-8. |
 | [R-6.1.9-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L167) | indirect object spacing satisfies the model's PDF/A predicate | `CosIndirect`; syntax/structure | partial | Checks every directly serialized indexed definition retained in a complete verified inventory, including supported classic and stream-only revision histories. |
 | [R-6.1.10-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L177) | inline-image filter or abbreviation is in the profile list | `CosIIFilter`; syntax/structure | partial | Parses a validated inline-image header through `ID`, retaining the unique `/Filter` or `/F` key span and value spans. Failure-only evaluation supports direct filter names and flat arrays of names … |
-| [R-6.1.12-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L189) | permissions dictionary has only UR3 and DocMDP entries | `PDPerms`; interactive/revisions | partial | Checks key names only (direct or indirect Catalog `/Perms`, selected revision); an extra key fails even beside a duplicate-key problem. Absent is `NotApplicable` … |
-| [R-6.1.12-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L203) | if permissions contain DocMDP, digest-location, method and value keys are absent | `PDSigRef`; interactive/revisions | partial | One result per `/Reference` dictionary of a field-owned signature (direct or indirect arrays and elements; shared indirect dictionaries count once). `/DocMDP` is read as key presence only. |
+| [R-6.1.12-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L189) | permissions dictionary has only UR3 and DocMDP entries | `PDPerms`; interactive/revisions | full | Catalog `/Perms` key names (direct or indirect) (#33) |
+| [R-6.1.12-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L203) | if permissions contain DocMDP, digest-location, method and value keys are absent | `PDSigRef`; interactive/revisions | full | `/Reference` dictionaries of field signatures; DocMDP read as a `/Perms` key (#33) |
 | [R-6.1.13-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L218) | integer is in the signed 32-bit range | `CosInteger`; syntax/structure | partial | Scans syntax in indexed direct and compressed object definitions across supported verified revisions, each revision's trailer, and supported page/Form/tiling-pattern/Type 3 content streams. |
 | [R-6.1.13-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L230) | real is within plus or minus 3.403e38 | `CosReal`; syntax/structure | partial | Shares the indexed-object, trailer and supported-content coverage of `R-6.1.13-1`. Real magnitudes above 3.403e38 fail … |
 | [R-6.1.13-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L242) | string length is less than 32768 | `CosString`; syntax/structure | partial | Scans decoded strings and dictionary-key names in indexed direct and compressed definitions across supported verified revisions, each revision's trailer, and supported page/Form/tiling-pattern/Type 3 content streams. |
@@ -215,9 +215,9 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.4.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1139) | NeedAppearances is absent or false | `PDAcroForm`; interactive/revisions | partial | Direct/indirect AcroForm and Boolean values are supported; malformed and unresolved evidence is indeterminate. |
 | [R-6.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1149) | AcroForm XFA is absent | `PDAcroForm`; interactive/revisions | partial | Key presence does not require resolving the payload; explicit null is indeterminate. |
 | [R-6.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1159) | document NeedsRendering is false | `CosDocument`; interactive/revisions | partial | Present false and null are indeterminate because the profile and ISO key-presence restriction differ; true fails. |
-| [R-6.4.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1169) | signature ByteRange covers the entire document according to the model | `PDSignature`; interactive/revisions | partial | Exact original hexadecimal gap and supported revision boundaries; earlier signatures under later revisions remain indeterminate. |
-| [R-6.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1182) | signing certificate is present in PKCS data | `PKCSDataObject`; interactive/revisions | partial | Supported issuer/serial identity matching; uncertain Names and certificate choices remain indeterminate. |
-| [R-6.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1195) | PKCS data contains exactly one SignerInfo | `PKCSDataObject`; interactive/revisions | partial | Counts supported parsed SignerInfos; malformed and unsupported SignedData cannot pass. |
+| [R-6.4.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1169) | signature ByteRange covers the entire document according to the model | `PDSignature`; interactive/revisions | full | ByteRange against the `/Contents` string position and the signed revision's `%%EOF`, as veraPDF's SignatureParser (#33) |
+| [R-6.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1182) | signing certificate is present in PKCS data | `PKCSDataObject`; interactive/revisions | full | at least one well-formed X.509 certificate in the SignedData, as veraPDF (#33) |
+| [R-6.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1195) | PKCS data contains exactly one SignerInfo | `PKCSDataObject`; interactive/revisions | full | exactly one SignerInfo; unreadable data counts 0 (#33) |
 
 ### 6.5 Actions
 
@@ -319,6 +319,28 @@ settled interpretation source. Items with Part 3 effect:
   components keyed other than Default and the four process colorants.
   0.8's output-profile context for -6 is not used. Corpus: Isartor
   6-5-3-t04-fail-b has `/HalftoneName (Default)` and fails -5.
+
+### Signatures in the rewrite (#33)
+
+- Signatures are the `/V` dictionaries of fields (from `/AcroForm`
+  `/Fields`, kids with `/T`) whose own or inherited `/FT` is `/Sig`, as
+  veraPDF's PDSignatureField. Shared signature dictionaries count once.
+- R-6.4.3-1 follows veraPDF's SignatureParser: the expected range is
+  `[0, start of the /Contents string, its end, length to the %%EOF of the
+  first revision whose startxref offset lies after the string, plus one
+  CR, LF or CRLF]`. Where veraPDF takes the first startxref in its own list
+  order, we take the nearest. At the end of the file the last length must
+  match exactly; before more bytes it may leave out the end-of-line
+  marker. No `/Contents` string fails; a signature in an object stream is
+  Indeterminate (veraPDF has no file offset for it either).
+- R-6.4.3-2/3 read `/Contents` with a minimal DER reader (BER indefinite
+  lengths allowed): ContentInfo, SignedData, certificate count (each a
+  `Certificate` sequence of tbs, algorithm and BIT STRING) and SignerInfo
+  count. Data that does not parse counts as no certificates and no
+  signers, as veraPDF's empty PKCS7 fallback; content types other than
+  SignedData have none. Nothing is verified cryptographically, and 0.8's
+  issuer/serial matching of the signing certificate is not kept.
+- Corpus: no file in the 312-file set is signed or has `/Perms`.
 
 ### Spot colour spaces in the rewrite (#32)
 
