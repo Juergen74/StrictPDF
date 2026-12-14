@@ -22,8 +22,8 @@ those of MIGRATION_PLAN §6.
 |---|---:|
 | ported | 3 |
 | rewritten | 38 |
-| in progress | 4 |
-| pending | 28 |
+| in progress | 5 |
+| pending | 27 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -87,8 +87,8 @@ those of MIGRATION_PLAN §6.
 | Content interpretation (page, Form, Type 3 CharProcs) | `content_interpreter` (13.5k lines) | verification | in progress | #15 | Split into `content::discovery` (pages, Form XObjects, tiling patterns, Type 3 CharProcs, annotation appearances with state dictionaries, soft-mask groups; every resource reachable, not only invoked ones; each stream scanned once), `content::scan` (decode, tokenize, per-stream state) and tables (`operators`, `inline`). Colour, font and text state follow with those families. Content in filters other than Flate is Unsupported |
 | q/Q nesting | `graphics_nesting` | verification | rewritten | #15 | `ContentStreamFact` per stream (A004), page `/Contents` arrays as one stream; R-6.1.13-8 not applicable without any `q`, as 0.8. Tiling-pattern content counts too (0.8 did not reach it) |
 | Undefined operators | `content_interpreter` (operator table) | verification | rewritten | #15 | `UndefinedOperatorFact` against the 73 operators of ISO 32000-1 Annex A, with the `BX`/`EX` section flag (R-6.2.2-1 fails either way). 0.8 never decided this rule on the corpus |
-| Colour spaces (device, Cal, Lab, Indexed, Separation, DeviceN) | `colorspace`, `colorspace_semantics`, `devicen` | verification | pending | – | |
-| ICCBased colour spaces and ICC header checks | `icc_based_colorspace` | verification | in progress | #17 | #17: `colour::icc::read_header` (size, `acsp`, reserved bytes, tag table inside the profile, as 0.8) for output profiles. ICCBased spaces in content follow |
+| Colour spaces (device, Cal, Lab, Indexed, Separation, DeviceN) | `colorspace`, `colorspace_semantics`, `devicen` | verification | in progress | #18 | #18: `ColourUseFact` for every device and ICCBased space content puts to use (colour operators, `cs`/`CS`, painted images, inline images, shadings), after default colour spaces of the stream's own resources (A028), through Indexed bases, Separation/DeviceN alternates and Pattern underlying spaces; once per stream, space and source. Separation/DeviceN consistency (R-6.2.4.4-*) and spaces in unused resources follow |
+| ICCBased colour spaces and ICC header checks | `icc_based_colorspace` | verification | in progress | #17 | #17: `colour::icc::read_header` (size, `acsp`, reserved bytes, tag table inside the profile, as 0.8) for output profiles. #18: ICCBased spaces used in content (R-6.2.4.2-1), headers cached per profile |
 | Output intents | `output_intents` | verification | rewritten | #17 | `OutputIntentFact` per `/OutputIntents` entry: `/S`, profile identity and ICC header, `/DestOutputProfileRef` (R-6.2.3-1 to -3). A profile that is not valid ICC or cannot be decoded leaves the family unknown, as 0.8 |
 | Rendering intents | `rendering_intent` | verification | pending | – | |
 | Functions type 0/2/3/4 | `function`, `function_type2*`, `function_type3*` | verification | pending | – | |
@@ -115,7 +115,7 @@ those of MIGRATION_PLAN §6.
 
 | Capability | Reference | Target | State | PR | Notes |
 |---|---|---|---|---|---|
-| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (25 of 146 rules after #17), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
+| Rule registry and outcome aggregation | `native_validation` | pdfa | in progress | #9, #13 | `Rule` trait, `Profile::pdfa3b` (29 of 146 rules after #18), demand-driven `EvidenceRequest`; rules never read bytes or objects. #13: shared `each`/`single` evaluation (a violation survives incomplete evidence; no subject = not applicable) and supplementary checks (`Rule::supplementary`, not counted in coverage) |
 | Document rule evaluators | `native_document_validation` | pdfa | pending | – | |
 | Font rule evaluators | `native_font_validation` | pdfa | pending | – | |
 | Supplementary ISO checks (4) | spread across modules | pdfa | pending | – | See PDFA_RULE_NOTES §5 |

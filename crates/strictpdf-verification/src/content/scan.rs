@@ -15,6 +15,7 @@ use strictpdf_parser::content::{
     ContentItem, ContentLimits, ContentParser, InlineDataError, inline_data_length,
 };
 
+use super::colour::{ColourUseFact, Profiles, Tracker};
 use super::discovery::Unit;
 use super::{ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators};
 use crate::Observation;
@@ -30,6 +31,24 @@ pub(super) struct Output {
     pub inline_images: Vec<Observation<InlineImageFact>>,
     /// Notable operand values (Annex C limits, odd hexadecimal strings).
     pub syntax: Census,
+    pub colour: Vec<Observation<ColourUseFact>>,
+    pub profiles: Profiles,
+    /// The first reason a colour use could not be established.
+    pub colour_gap: Option<IncompleteReason>,
+}
+
+impl Output {
+    /// Records a gap in colour evidence; budget exhaustion stops the scan.
+    fn colour_gap(&mut self, result: Result<(), IncompleteReason>) -> Result<(), IncompleteReason> {
+        match result {
+            Err(reason @ IncompleteReason::BudgetExhausted { .. }) => Err(reason),
+            Err(reason) => {
+                self.colour_gap.get_or_insert(reason);
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
+    }
 }
 
 /// A stream's place in the scanned bytes.
@@ -166,6 +185,7 @@ pub(super) fn scan(
     let mut max_nesting = 0usize;
     let mut unmatched_restores = 0usize;
     let mut compatibility = 0usize;
+    let mut colour = Tracker::new(document, unit.resources.as_deref(), unit.context.clone());
     loop {
         budget.charge(BudgetKind::Work, 1).map_err(exhausted)?;
         let item = match parser.next_item() {
@@ -179,6 +199,15 @@ pub(super) fn scan(
                 for operand in &operation.operands {
                     out.syntax.value(operand, &|span| bytes.provenance(span));
                 }
+                let result = colour.operation(
+                    &operation.operator,
+                    &operation.operands,
+                    bytes.provenance(operation.operator_span),
+                    &mut out.profiles,
+                    &mut out.colour,
+                    budget,
+                );
+                out.colour_gap(result)?;
                 match operation.operator.as_slice() {
                     b"q" => {
                         depth += 1;
@@ -203,6 +232,14 @@ pub(super) fn scan(
                 }
             }
             ContentItem::InlineImage(header) => {
+                let result = colour.inline_image(
+                    &header.entries,
+                    bytes.provenance(header.span),
+                    &mut out.profiles,
+                    &mut out.colour,
+                    budget,
+                );
+                out.colour_gap(result)?;
                 for entry in header.entries.iter() {
                     out.syntax
                         .name(&entry.key, bytes.provenance(entry.key_span));

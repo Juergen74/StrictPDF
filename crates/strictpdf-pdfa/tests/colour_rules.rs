@@ -5,7 +5,8 @@
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    EvidenceSet, Facts, IccHeader, IntentSubtype, Observation, OutputIntentFact, OutputProfile,
+    ColourSource, ColourSpaceUse, ColourUseFact, ContentContext, DeviceFamily, EvidenceSet, Facts,
+    IccHeader, IntentSubtype, Observation, OutputIntentFact, OutputProfile,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -177,6 +178,145 @@ fn pdfx_profile_ref_rule() {
     ));
     assert_eq!(
         eval(id, vec![], Completeness::Complete),
+        RuleOutcome::NotApplicable
+    );
+}
+
+fn with_uses(
+    uses: Vec<ColourSpaceUse>,
+    intents: Vec<OutputIntentFact>,
+    completeness: Completeness,
+) -> EvidenceSet {
+    let at = Provenance::at(ByteSpan { start: 0, end: 1 });
+    let mut set = EvidenceSet::default();
+    set.colour_use = Some(Facts {
+        observations: uses
+            .into_iter()
+            .map(|space| Observation {
+                fact: ColourUseFact {
+                    space,
+                    source: ColourSource::ColourOperator,
+                    context: ContentContext::Page { index: 0 },
+                },
+                provenance: at,
+            })
+            .collect(),
+        completeness,
+    });
+    set.output_intents = Some(Facts {
+        observations: intents
+            .into_iter()
+            .map(|fact| Observation {
+                fact,
+                provenance: at,
+            })
+            .collect(),
+        completeness: Completeness::Complete,
+    });
+    set
+}
+
+#[test]
+fn device_colour_rules() {
+    let rgb_intent = || {
+        vec![intent(
+            b"GTS_PDFA1",
+            stream(9, header(b"mntr", b"RGB ", 2)),
+            false,
+        )]
+    };
+    let cmyk_intent = || {
+        vec![intent(
+            b"GTS_PDFA1",
+            stream(9, header(b"prtr", b"CMYK", 2)),
+            false,
+        )]
+    };
+    let dev = ColourSpaceUse::Device;
+    let check = |id: &str, set: &EvidenceSet| rule(id).evaluate(set);
+
+    let rgb = with_uses(
+        vec![dev(DeviceFamily::Rgb)],
+        rgb_intent(),
+        Completeness::Complete,
+    );
+    assert_eq!(check("R-6.2.4.3-2", &rgb), RuleOutcome::Passed);
+    assert_eq!(check("R-6.2.4.3-3", &rgb), RuleOutcome::NotApplicable);
+    let rgb = with_uses(
+        vec![dev(DeviceFamily::Rgb)],
+        cmyk_intent(),
+        Completeness::Complete,
+    );
+    assert!(check("R-6.2.4.3-2", &rgb).is_failed());
+    let rgb = with_uses(vec![dev(DeviceFamily::Rgb)], vec![], incomplete());
+    assert!(check("R-6.2.4.3-2", &rgb).is_failed());
+
+    let cmyk = with_uses(
+        vec![dev(DeviceFamily::Cmyk)],
+        cmyk_intent(),
+        Completeness::Complete,
+    );
+    assert_eq!(check("R-6.2.4.3-3", &cmyk), RuleOutcome::Passed);
+    // A GTS_PDFX intent is not the PDF/A output intent.
+    let pdfx = vec![intent(
+        b"GTS_PDFX",
+        stream(9, header(b"prtr", b"CMYK", 2)),
+        false,
+    )];
+    let cmyk = with_uses(vec![dev(DeviceFamily::Cmyk)], pdfx, Completeness::Complete);
+    assert!(check("R-6.2.4.3-3", &cmyk).is_failed());
+
+    let gray = with_uses(
+        vec![dev(DeviceFamily::Gray)],
+        cmyk_intent(),
+        Completeness::Complete,
+    );
+    assert_eq!(check("R-6.2.4.3-4", &gray), RuleOutcome::Passed);
+    let gray = with_uses(
+        vec![dev(DeviceFamily::Gray)],
+        vec![],
+        Completeness::Complete,
+    );
+    assert!(check("R-6.2.4.3-4", &gray).is_failed());
+
+    let none = with_uses(vec![], vec![], Completeness::Complete);
+    for id in ["R-6.2.4.3-2", "R-6.2.4.3-3", "R-6.2.4.3-4", "R-6.2.4.2-1"] {
+        assert_eq!(check(id, &none), RuleOutcome::NotApplicable, "{id}");
+    }
+    let unknown = with_uses(vec![], vec![], incomplete());
+    assert!(matches!(
+        check("R-6.2.4.3-2", &unknown),
+        RuleOutcome::Indeterminate(_)
+    ));
+}
+
+#[test]
+fn input_profile_rule() {
+    let icc = |class: &[u8; 4], space: &[u8; 4], major| ColourSpaceUse::IccBased {
+        profile: ObjRef {
+            num: 5,
+            generation: 0,
+        },
+        header: header(class, space, major),
+        components: Some(3),
+    };
+    let eval = |space| {
+        rule("R-6.2.4.2-1").evaluate(&with_uses(vec![space], vec![], Completeness::Complete))
+    };
+    for ok in [
+        icc(b"scnr", b"RGB ", 2),
+        icc(b"mntr", b"RGB ", 4),
+        icc(b"prtr", b"CMYK", 2),
+        icc(b"spac", b"Lab ", 4),
+        icc(b"mntr", b"GRAY", 2),
+    ] {
+        assert_eq!(eval(ok), RuleOutcome::Passed);
+    }
+    assert!(eval(icc(b"link", b"RGB ", 2)).is_failed());
+    assert!(eval(icc(b"mntr", b"XYZ ", 2)).is_failed());
+    assert!(eval(icc(b"mntr", b"RGB ", 5)).is_failed());
+    assert_eq!(
+        eval(ColourSpaceUse::Device(DeviceFamily::Rgb)),
         RuleOutcome::NotApplicable
     );
 }

@@ -1,8 +1,10 @@
-//! ISO 19005-3 §6.2.3: output intents.
+//! ISO 19005-3 §6.2.3 and §6.2.4: output intents and the colour spaces
+//! content uses.
 
-use strictpdf_core::IncompleteReason;
+use strictpdf_core::{Completeness, IncompleteReason};
 use strictpdf_verification::{
-    EvidenceRequest, EvidenceSet, FactKind, IntentSubtype, OutputIntentFact, OutputProfile,
+    ColourSpaceUse, DeviceFamily, EvidenceRequest, EvidenceSet, FactKind, IntentSubtype,
+    OutputIntentFact, OutputProfile,
 };
 
 use super::each;
@@ -178,6 +180,189 @@ impl Rule for NoPdfxProfileRef {
                     feature: "output intent with DestOutputProfileRef and no readable S",
                 })
             }
+            outcome => outcome,
+        }
+    }
+}
+
+/// The colour space of the PDF/A output intent's profile (the first
+/// `GTS_PDFA1` intent with a profile). `Err` when the intents are unknown.
+fn output_colour_space(evidence: &EvidenceSet) -> Result<Option<[u8; 4]>, IncompleteReason> {
+    let Some(facts) = evidence.output_intents.as_ref() else {
+        return Err(IncompleteReason::Unsupported {
+            feature: "evidence was not collected",
+        });
+    };
+    let found = facts
+        .observations
+        .iter()
+        .find_map(|o| match (&o.fact.subtype, &o.fact.profile) {
+            (IntentSubtype::Name(name), Some(OutputProfile::Stream { header, .. }))
+                if name == b"GTS_PDFA1" =>
+            {
+                Some(header.colour_space)
+            }
+            _ => None,
+        });
+    match (&facts.completeness, found) {
+        (_, Some(space)) => Ok(Some(space)),
+        (Completeness::Complete, None) => Ok(None),
+        (Completeness::Incomplete(reason), None) => Err(reason.clone()),
+        _ => Err(IncompleteReason::Unsupported {
+            feature: "unknown completeness",
+        }),
+    }
+}
+
+/// A device colour space use is allowed when `allowed` accepts the output
+/// intent's colour space (§6.2.4.3).
+fn device_rule(
+    evidence: &EvidenceSet,
+    family: DeviceFamily,
+    allowed: fn(Option<[u8; 4]>) -> bool,
+    needs: &'static str,
+) -> RuleOutcome {
+    let uses = evidence.colour_use.as_ref();
+    let any = uses.is_some_and(|f| {
+        f.observations
+            .iter()
+            .any(|o| o.fact.space == ColourSpaceUse::Device(family))
+    });
+    if !any {
+        // No use: not applicable when complete, unknown otherwise.
+        return match each(uses, |_| None) {
+            RuleOutcome::Passed => RuleOutcome::NotApplicable,
+            outcome => outcome,
+        };
+    }
+    let output = match output_colour_space(evidence) {
+        Ok(output) => output,
+        Err(reason) => return RuleOutcome::Indeterminate(reason),
+    };
+    if allowed(output) {
+        // Every use of the family is allowed; others are not this rule's.
+        return match each(uses, |_| None) {
+            RuleOutcome::NotApplicable => RuleOutcome::Passed,
+            outcome => outcome,
+        };
+    }
+    let output = output.map_or_else(
+        || "no PDF/A output intent".to_owned(),
+        |s| format!("an output intent profile for '{}'", text(&s)),
+    );
+    each(uses, |fact| {
+        (fact.space == ColourSpaceUse::Device(family))
+            .then(|| format!("{family:?} device colour is used with {output}; it needs {needs}"))
+    })
+}
+
+macro_rules! device_rule {
+    ($name:ident, $id:literal, $description:literal, $family:expr, $allowed:expr, $needs:literal) => {
+        #[derive(Debug)]
+        pub(crate) struct $name;
+
+        impl Rule for $name {
+            fn id(&self) -> RuleId {
+                RuleId($id)
+            }
+
+            fn clause(&self) -> Clause {
+                Clause("6.2.4.3")
+            }
+
+            fn description(&self) -> &'static str {
+                $description
+            }
+
+            fn requires(&self) -> EvidenceRequest {
+                EvidenceRequest::of(FactKind::ColourUse).with(FactKind::OutputIntents)
+            }
+
+            fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
+                device_rule(evidence, $family, $allowed, $needs)
+            }
+        }
+    };
+}
+
+device_rule!(
+    DeviceRgb,
+    "R-6.2.4.3-2",
+    "DeviceRGB is used only with an RGB PDF/A output intent or a DefaultRGB colour space.",
+    DeviceFamily::Rgb,
+    |space| space == Some(*b"RGB "),
+    "an RGB output intent or DefaultRGB"
+);
+
+device_rule!(
+    DeviceCmyk,
+    "R-6.2.4.3-3",
+    "DeviceCMYK is used only with a CMYK PDF/A output intent or a DefaultCMYK colour space.",
+    DeviceFamily::Cmyk,
+    |space| space == Some(*b"CMYK"),
+    "a CMYK output intent or DefaultCMYK"
+);
+
+device_rule!(
+    DeviceGray,
+    "R-6.2.4.3-4",
+    "DeviceGray is used only with a PDF/A output intent or a DefaultGray colour space.",
+    DeviceFamily::Gray,
+    |space| space.is_some(),
+    "an output intent or DefaultGray"
+);
+
+/// R-6.2.4.2-1: the profile of an ICCBased space in use is an input,
+/// display, output or colour space profile for RGB, CMYK, Gray or Lab
+/// data, ICC version 4 or earlier.
+#[derive(Debug)]
+pub(crate) struct InputProfileHeader;
+
+impl Rule for InputProfileHeader {
+    fn id(&self) -> RuleId {
+        RuleId("R-6.2.4.2-1")
+    }
+
+    fn clause(&self) -> Clause {
+        Clause("6.2.4.2")
+    }
+
+    fn description(&self) -> &'static str {
+        "An ICCBased colour space's profile is a scnr, mntr, prtr or spac profile for RGB, CMYK, Gray or Lab, version 4 or earlier."
+    }
+
+    fn requires(&self) -> EvidenceRequest {
+        EvidenceRequest::of(FactKind::ColourUse)
+    }
+
+    fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
+        let any = evidence.colour_use.as_ref().is_some_and(|f| {
+            f.observations
+                .iter()
+                .any(|o| matches!(o.fact.space, ColourSpaceUse::IccBased { .. }))
+        });
+        let outcome = each(evidence.colour_use.as_ref(), |fact| {
+            let ColourSpaceUse::IccBased {
+                profile, header, ..
+            } = &fact.space
+            else {
+                return None;
+            };
+            let class = matches!(&header.device_class, b"prtr" | b"mntr" | b"scnr" | b"spac");
+            let space = matches!(&header.colour_space, b"RGB " | b"CMYK" | b"GRAY" | b"Lab ");
+            (!(class && space && header.version[0] < 5)).then(|| {
+                format!(
+                    "ICC profile {} {}: class '{}', colour space '{}', version {}",
+                    profile.num,
+                    profile.generation,
+                    text(&header.device_class),
+                    text(&header.colour_space),
+                    header.version[0]
+                )
+            })
+        });
+        match outcome {
+            RuleOutcome::Passed if !any => RuleOutcome::NotApplicable,
             outcome => outcome,
         }
     }
