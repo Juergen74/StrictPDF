@@ -10,8 +10,8 @@ use crate::{
     InlineImageFact, InteractiveFormFact, ObjectCountFact, ObjectFramingFact,
     OptionalContentConfigFact, OutputIntentFact, PageBoxFact, PermanentIdChange, PermissionsFact,
     PresentationStepsFact, RenderingIntentFact, SignatureFact, SpotColourFact,
-    StreamDeclarationFact, StreamFramingFact, SyntaxNote, TextShowFact, UndefinedOperatorFact,
-    XObjectFact, XmpPacketFact, XrefKeywordFact,
+    StreamDeclarationFact, StreamFramingFact, StructureNameFact, SyntaxNote, TextShowFact,
+    UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -99,6 +99,8 @@ pub enum FactKind {
     Signatures,
     /// The boundaries of every page.
     PageBoxes,
+    /// The structure type names of the logical structure tree.
+    StructureNames,
 }
 
 impl FactKind {
@@ -216,6 +218,7 @@ pub struct EvidenceSet {
     pub permissions: Option<Facts<PermissionsFact>>,
     pub signatures: Option<Facts<SignatureFact>>,
     pub page_boxes: Option<Facts<PageBoxFact>>,
+    pub structure_names: Option<Facts<StructureNameFact>>,
 }
 
 /// Collects facts about one file.
@@ -327,6 +330,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
         }
         if request.contains(FactKind::PageBoxes) {
             set.page_boxes = Some(on(document, |d| crate::pages::collect(d, budget)));
+        }
+        if request.contains(FactKind::StructureNames) {
+            set.structure_names = Some(on(document, |d| crate::structure::collect(d, budget)));
         }
         if request.contains(FactKind::Permissions) || request.contains(FactKind::Signatures) {
             let facts = match document {
