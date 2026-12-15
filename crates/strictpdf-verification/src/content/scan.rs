@@ -349,25 +349,24 @@ pub(super) fn scan(
                 };
                 let lookup = |_: &[u8]| components;
                 let data = input.get(header.data_start..).unwrap_or_default();
-                let length = inline_data_length(&header, data, &lookup, INLINE_INFLATE_LIMIT)
-                    .map_err(|error| match error {
-                        InlineDataError::Invalid(detail) => IncompleteReason::Malformed {
-                            at: bytes.provenance(header.span),
-                            detail,
-                        },
-                        InlineDataError::Unsupported(feature) => {
-                            IncompleteReason::Unsupported { feature }
-                        }
-                        _ => IncompleteReason::Unsupported {
-                            feature: "inline image data",
-                        },
-                    })?;
-                budget
-                    .charge(
-                        BudgetKind::Work,
-                        u64::try_from(length / 64).unwrap_or(u64::MAX),
-                    )
-                    .map_err(exhausted)?;
+                // Charges the work done finding the end, Flate included.
+                let length =
+                    inline_data_length(&header, data, &lookup, INLINE_INFLATE_LIMIT, budget)
+                        .map_err(|error| match error {
+                            InlineDataError::Invalid(detail) => IncompleteReason::Malformed {
+                                at: bytes.provenance(header.span),
+                                detail,
+                            },
+                            InlineDataError::Unsupported(feature) => {
+                                IncompleteReason::Unsupported { feature }
+                            }
+                            InlineDataError::BudgetExhausted => IncompleteReason::BudgetExhausted {
+                                resource: BudgetKind::Work,
+                            },
+                            _ => IncompleteReason::Unsupported {
+                                feature: "inline image data",
+                            },
+                        })?;
                 parser
                     .end_inline_image(header.data_start + length)
                     .map_err(|e| bytes.malformed(&e))?;

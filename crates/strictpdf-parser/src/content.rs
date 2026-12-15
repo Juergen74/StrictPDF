@@ -7,7 +7,7 @@
 //! ([`inline_data_length`] does so for the cases the format defines) and
 //! continues with [`ContentParser::end_inline_image`].
 
-use strictpdf_core::ByteSpan;
+use strictpdf_core::{BudgetKind, ByteSpan, WorkBudget};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 use crate::lexer::{TokenKind, is_whitespace};
@@ -265,6 +265,8 @@ pub enum InlineDataError {
     Unsupported(&'static str),
     /// The header or the data contradicts ISO 32000-1.
     Invalid(&'static str),
+    /// The work budget ran out while looking for the end.
+    BudgetExhausted,
 }
 
 /// What the caller knows about a named colour space (`/CS /Name`), looked
@@ -285,7 +287,28 @@ pub fn inline_data_length(
     data: &[u8],
     components: ComponentsLookup<'_>,
     inflate_limit: usize,
+    budget: &mut WorkBudget,
 ) -> Result<usize, InlineDataError> {
+    let (length, read) = data_extent(header, data, components, inflate_limit, budget)?;
+    let work = u64::try_from(read).unwrap_or(u64::MAX).max(1);
+    if budget.charge(BudgetKind::Work, work).is_err() {
+        // The work was done: spend what is left so later stages stop too.
+        let left = budget.remaining(BudgetKind::Work);
+        let _ = budget.charge(BudgetKind::Work, left);
+        return Err(InlineDataError::BudgetExhausted);
+    }
+    length
+}
+
+/// The data length and the bytes read to find it. Flate data is inflated
+/// into a scratch buffer, capped by the remaining work budget.
+fn data_extent(
+    header: &InlineImageHeader,
+    data: &[u8],
+    components: ComponentsLookup<'_>,
+    inflate_limit: usize,
+    budget: &WorkBudget,
+) -> Result<(Result<usize, InlineDataError>, usize), InlineDataError> {
     let get = |long: &[u8], short: &[u8]| {
         let mut found = header
             .entries
@@ -309,31 +332,43 @@ pub fn inline_data_length(
             .collect::<Result<_, _>>()?,
         Some(_) => return Err(InlineDataError::Invalid("filter is not a name")),
     };
-    match filters.as_slice() {
-        [] => unfiltered_length(&get, components),
-        [b"AHx" | b"ASCIIHexDecode", ..] => data
-            .iter()
-            .position(|b| *b == b'>')
-            .map(|at| at + 1)
-            .ok_or(InlineDataError::Invalid("ASCIIHex data has no end marker")),
-        [b"A85" | b"ASCII85Decode", ..] => data
-            .windows(2)
-            .position(|w| w == b"~>")
-            .map(|at| at + 2)
-            .ok_or(InlineDataError::Invalid("ASCII85 data has no end marker")),
-        [b"Fl" | b"FlateDecode"] => strictpdf_filters::flate::inflate_prefix(data, inflate_limit)
-            .map(|(_, consumed)| consumed)
-            .map_err(|e| {
-                if e.is_resource_limit() {
+    let scanned = |end: Option<usize>, detail| match end {
+        Some(end) => (Ok(end), end),
+        None => (Err(InlineDataError::Invalid(detail)), data.len()),
+    };
+    Ok(match filters.as_slice() {
+        [] => (unfiltered_length(&get, components), 0),
+        [b"AHx" | b"ASCIIHexDecode", ..] => scanned(
+            data.iter().position(|b| *b == b'>').map(|at| at + 1),
+            "ASCIIHex data has no end marker",
+        ),
+        [b"A85" | b"ASCII85Decode", ..] => scanned(
+            data.windows(2).position(|w| w == b"~>").map(|at| at + 2),
+            "ASCII85 data has no end marker",
+        ),
+        [b"Fl" | b"FlateDecode"] => {
+            let work_left =
+                usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
+            let (end, read) =
+                strictpdf_filters::flate::prefix_extent(data, inflate_limit, work_left);
+            let end = end.map_err(|e| {
+                if read > work_left {
+                    InlineDataError::BudgetExhausted
+                } else if e.is_resource_limit() {
                     InlineDataError::Unsupported("inline image larger than the decode limit")
                 } else {
                     InlineDataError::Invalid("inline image Flate data is malformed")
                 }
-            }),
-        _ => Err(InlineDataError::Unsupported(
-            "inline image filter whose data end cannot be established",
-        )),
-    }
+            });
+            (end, read)
+        }
+        _ => (
+            Err(InlineDataError::Unsupported(
+                "inline image filter whose data end cannot be established",
+            )),
+            0,
+        ),
+    })
 }
 
 type Getter<'h> = dyn Fn(&[u8], &[u8]) -> Result<Option<&'h Value>, InlineDataError> + 'h;

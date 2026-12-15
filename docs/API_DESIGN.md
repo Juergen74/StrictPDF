@@ -64,6 +64,10 @@ pub mod flate {
         -> (Result<Vec<u8>, DecodeError>, usize);
     pub fn max_work_bytes(encoded_len: usize, predictor: Predictor, limit: usize)
         -> Result<usize, DecodeError>;
+    // Where a zlib stream followed by other bytes ends (inline images),
+    // inflating into scratch only; returns the work done, capped by work_limit.
+    pub fn prefix_extent(encoded: &[u8], output_limit: usize, work_limit: usize)
+        -> (Result<usize, DecodeError>, usize);
     // Largest output limit whose max_work_bytes fits the remaining budget.
     pub fn output_limit_for_work(encoded_len: usize, predictor: Predictor, work: usize)
         -> Option<usize>;
