@@ -1,7 +1,7 @@
 # Knowledge harvested from StrictPDF 0.8
 
-The old implementation (`Juergen74/StrictPDF-reference`, 0.8.192, commit
-`881f475`) is frozen and read-only. Its code is not migrated file by file, but
+The old implementation (`StrictPDF-reference`, 0.8.192, commit `881f475`) is
+frozen, read-only and not public; paths into it are given for provenance. Its code is not migrated file by file, but
 it holds about 3 MB of research notes, 11 adversarial audits and about 2,800
 tests that encode hard-won lessons. These files distil that material so the
 rewrite does not have to rediscover it.

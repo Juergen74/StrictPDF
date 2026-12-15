@@ -11,7 +11,7 @@ PDF file conforms to a normative profile. The first profile is PDF/A-3b
 (ISO 19005-3:2012). PDF/A-2b, PDF/A-3u, PDF/UA and others should be addable
 later without touching the parser or the evidence engine.
 
-The previous implementation (0.8.192, kept read-only in `StrictPDF-reference`)
+The previous implementation (0.8.192, kept read-only in the private `StrictPDF-reference` repository)
 proved most of the hard parts. Its problem was shape, not knowledge: the public
 API ran on the external PdfCraft parser while the owned parser sat privately
 beside it, unconnected, and evidence collection and rule evaluation were mixed

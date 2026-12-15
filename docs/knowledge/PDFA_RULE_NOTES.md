@@ -319,7 +319,7 @@ settled interpretation source. Items with Part 3 effect:
 
 ### Parse stops as facts (#48)
 
-Jonny decided (2026-12-14) that a structural defect which stops the parse
+The maintainer decided (2026-12-14) that a structural defect which stops the parse
 counts as the §6.1 violation it is. The parser still returns exactly one
 problem and no inventory; when its kind is one ISO 19005 names, the
 verifier records it as a `ParseStopFact` (`FactKind::ParseStop`):

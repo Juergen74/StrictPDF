@@ -60,6 +60,7 @@ let validator = strictpdf::Validator::pdfa3b()
 - [API design](docs/API_DESIGN.md)
 - [Migration plan and milestones](docs/MIGRATION_PLAN.md)
 - [Self-hosted CI runner](docs/CI_RUNNER.md)
+- [Changelog](CHANGELOG.md)
 - [Knowledge from 0.8](docs/knowledge/README.md), including the
   [capability ledger](docs/knowledge/CAPABILITY_LEDGER.md) and the
   [per-rule notes](docs/knowledge/PDFA_RULE_NOTES.md)

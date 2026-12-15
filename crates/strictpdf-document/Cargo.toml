@@ -4,6 +4,7 @@ description = "Revision-bound, resolved PDF document model for StrictPDF."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 publish.workspace = true
 
