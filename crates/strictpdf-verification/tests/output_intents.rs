@@ -122,22 +122,35 @@ fn profiles_that_are_not_indirect_streams() {
 }
 
 #[test]
-fn flate_profiles_are_decoded_and_bad_headers_are_unknown() {
-    let bytes = file(
-        "/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 3 0 R >>]",
-        vec![O::S("/N 1", b"not an ICC profile".to_vec())],
-    );
-    let found = intents(&bytes);
+fn unreadable_profiles_are_facts_and_bad_headers_are_unknown() {
+    let intent = "/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 3 0 R >>]";
+    // Shorter than an ICC header, or data that does not decode: no
+    // header field can be read, as veraPDF's ICCProfile has none.
+    for data in [
+        O::S("/N 1", b"not an ICC profile".to_vec()),
+        O::S("/N 1 /Filter /FlateDecode", b"not zlib data".to_vec()),
+    ] {
+        let found = facts(&file(intent, vec![data]));
+        assert!(
+            matches!(
+                found[0].profile,
+                Some(OutputProfile::Unreadable { reference, .. }) if reference == r(3)
+            ),
+            "{:?}",
+            found[0].profile
+        );
+    }
+    // A full header that is malformed stays unknown.
+    let mut broken = icc(b"mntr", b"RGB ", 2);
+    broken[36..40].copy_from_slice(b"xxxx");
+    let found = intents(&file(intent, vec![O::S("/N 3", broken)]));
     assert!(found.observations.is_empty());
     assert!(matches!(
         found.completeness,
         Completeness::Incomplete(IncompleteReason::Malformed { .. })
     ));
 
-    let unsupported = file(
-        "/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 3 0 R >>]",
-        vec![O::S("/N 1 /Filter /LZWDecode", vec![0x80])],
-    );
+    let unsupported = file(intent, vec![O::S("/N 1 /Filter /LZWDecode", vec![0x80])]);
     assert!(!intents(&unsupported).completeness.is_complete());
 }
 
