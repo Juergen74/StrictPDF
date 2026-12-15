@@ -48,7 +48,7 @@ StrictPDF/
 ├── deny.toml                     # dependency rules (section 6)
 ├── crates/
 │   ├── strictpdf-core/           # shared primitives, tiny
-│   ├── strictpdf-filters/        # stream decoders (Flate, predictors, ...)
+│   ├── strictpdf-filters/        # stream decoders (Flate, LZW, ASCII, RunLength, predictors)
 │   ├── strictpdf-parser/         # bytes -> syntax + physical structure
 │   ├── strictpdf-document/       # syntax -> resolved, revision-bound document
 │   ├── strictpdf-verification/   # document -> facts with provenance
@@ -102,8 +102,9 @@ type. Core has no dependencies except `std`.
 
 ### 4.2 strictpdf-filters
 
-Stream decoders with explicit output limits: Flate (with PNG/TIFF predictors),
-then ASCIIHex, ASCII85, LZW, RunLength as needed. Pure functions over bytes:
+Stream decoders with explicit output limits and counted work: Flate and LZW
+(with PNG/TIFF predictors), ASCIIHex, ASCII85 and RunLength, plus finding where
+inline JPEG data ends. Image filters are not decoded. Pure functions over bytes:
 they know nothing about PDF objects. The parser builds decode parameters from
 dictionaries and calls in.
 
