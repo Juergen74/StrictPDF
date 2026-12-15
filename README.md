@@ -63,15 +63,16 @@ cargo run -p layer-check
 cargo deny check
 ```
 
-Conformance run (needs a sparse clone of the veraPDF corpus, see
-[MIGRATION_PLAN §5](docs/MIGRATION_PLAN.md)):
+Conformance run (needs the veraPDF corpus at the pinned commit, see
+[MIGRATION_PLAN §5](docs/MIGRATION_PLAN.md); the script fetches it):
 
 ```sh
-STRICTPDF_VERAPDF_CORPUS=<veraPDF-corpus checkout> cargo run --release -p conformance
+STRICTPDF_VERAPDF_CORPUS=$(tools/conformance/fetch-corpus.sh) cargo run --release -p conformance
 ```
 
-CI runs the Linux jobs on a self-hosted runner and Windows weekly; see
-[CI_RUNNER.md](docs/CI_RUNNER.md).
+CI runs the Linux jobs on a self-hosted runner and Windows weekly; the
+conformance and corpus-diff harnesses run there every night on the full
+corpus. See [CI_RUNNER.md](docs/CI_RUNNER.md).
 
 Minimum supported Rust version: 1.95.
 
