@@ -339,6 +339,16 @@ fn prev_is_recorded() {
 }
 
 #[test]
+fn absent_generation_field_gives_object_zero_its_65535() {
+    // `/W [1 4 0]`: no generation field; object 0 is still the free-list
+    // head with generation 65535, in-use entries get generation 0.
+    let pdf = fixture([1, 4, 0], "", "", &[(0, 0, 0), (1, 9, 0), (1, SELF, 0)]);
+    let parsed = xref(&pdf).unwrap();
+    let generations: Vec<u16> = parsed.entries.iter().map(|e| e.generation).collect();
+    assert_eq!(generations, [65535, 0, 0]);
+}
+
+#[test]
 fn entry_lengths_types_and_self_identity() {
     let pdf = standard("");
     for (replacement, detail) in [
@@ -355,8 +365,10 @@ fn entry_lengths_types_and_self_identity() {
     xref_error(&pdf, Kind::UnsupportedSyntax, "type");
     let pdf = fixture([1, 4, 2], "", "", &[(0, 0, 65535), (1, 9, 0), (1, 9, 0)]);
     xref_error(&pdf, Kind::InvalidXrefStreamIdentity, "self");
+    // No self entry at all is allowed (§7.5.8 does not ask for one); a
+    // present one must be right.
     let pdf = fixture([1, 4, 2], "/Index [0 2]", "", &[(0, 0, 65535), (1, 9, 0)]);
-    xref_error(&pdf, Kind::InvalidXrefStreamIdentity, "self");
+    assert_eq!(xref(&pdf).unwrap().entries.len(), 2);
     let pdf = fixture([1, 4, 2], "", "", &[(0, 0, 65535), (1, 9, 0), (1, SELF, 1)]);
     xref_error(&pdf, Kind::InvalidXrefStreamIdentity, "self");
 }
@@ -550,7 +562,7 @@ fn limits_are_resource_limits() {
 fn stream_boundaries_never_fall_back() {
     let pdf = standard("");
     for (to, kind) in [
-        (b"/Length 20".as_slice(), Kind::MissingEndstream),
+        (b"/Length 20".as_slice(), Kind::StreamLength),
         (b"/Length 999999", Kind::StreamBoundary),
     ] {
         let error = xref(&replace(&pdf, b"/Length 21", to)).unwrap_err();

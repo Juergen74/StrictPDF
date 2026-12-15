@@ -65,7 +65,7 @@ deliberately pinned down by a regression test.
 | `/Index` | Non-empty start/count pairs, default `[0 Size]`. Order defines data order. Check overlap, overflow and the `/Size` bound before allocating. Empty ranges: unsupported. | same |
 | Data length | Must equal entry count × total width exactly. | same |
 | Unknown entry type (≥ 3) | Incomplete, never treated as an ordinary object. | same |
-| Self entry | The xref stream needs a type 1 entry for itself with the same number, generation and the `startxref` offset. | same |
+| Self entry | A self entry, when present, must be type 1 with the same number, generation and the `startxref` offset. Since #48 an absent one is accepted (ISO 32000-1 §7.5.8 does not ask for it; 26 veraPDF PDF_A-2b files have none), and `/Size` counts the stream's own number. A zero-width generation field gives object 0 generation 65535. | 0.8 required the entry |
 | Entry spans for filtered streams | Decoded bytes have no file offset. Point the span at the whole encoded stream; never invent a per-entry file offset. | same |
 | Ordinary (non-stream) object at `startxref` | Ambiguous ending: Incomplete. | same |
 
@@ -179,7 +179,8 @@ deliberately pinned down by a regression test.
 |---|---|---|
 | `/Encrypt` present | R-6.1.3-2 fails. Read the trailer before any library strips it. Never "authenticate" with an empty password. | `PARSER_RELIABILITY.md` |
 | Stream with `/F` (external data) | Unsupported for parsing; R-6.1.7.1-3 fails. Corpus: `isartor-6-1-7-t04-fail-a/b/c.pdf`. | corpus classification |
-| `stream` followed by a space instead of EOL | Invalid stream boundary. Corpus: `isartor-6-1-7-t01-fail-a.pdf`. | same |
-| Missing `endstream` at the declared length | Invalid. Corpus: `isartor-6-1-7-t02-fail-a.pdf`. | same |
+| `stream` followed by a space instead of EOL | Invalid stream boundary; the parse stops (`InvalidStreamEol`) and since #49 R-6.1.7.1-2 fails. Corpus: `isartor-6-1-7-t01-fail-a.pdf`. | same |
+| Missing `endstream` at the declared length | Invalid; the parse stops. Since #49 the problem says why: white space without an EOL before `endstream` (`EndstreamEol`, R-6.1.7.1-2 fails), `endstream` elsewhere in the object (`StreamLength`, R-6.1.7.1-1 fails), or none before `endobj` (`MissingEndstream`, no rule). Corpus: `isartor-6-1-7-t02-fail-a.pdf`. | same |
+| `xref` followed by white space before its EOL | The parse stops (`XrefKeywordEol`); since #49 R-6.1.4-2 fails. Corpus: veraPDF `6-1-4-t01-fail-a.pdf`. | veraPDF `xrefEOLMarkersComplyPDFA` |
 | 4 MB file with ~40k objects | 0.8's work estimate (`in-use × input bytes`) hit its limit. Use linear estimates. Corpus: `isartor-6-1-12-t01-fail-a.pdf`. | same |
 | Annotation `/F` ≥ 1024 | Proves a reserved bit is set (§12.5.3). Negative values: signed representation unresolved. | `IMPLEMENTATION_STATUS.md` |

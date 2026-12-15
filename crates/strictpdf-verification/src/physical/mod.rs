@@ -3,7 +3,9 @@
 //! tables, the end of the file), and what the trailers of all revisions say.
 //!
 //! Every fact here is read from bytes the parser's inventory has assigned to
-//! a structure (DESIGN_RATIONALE §1.2): nothing is found by scanning.
+//! a structure (DESIGN_RATIONALE §1.2): nothing is found by scanning. The
+//! exception is [`stop`]: the problem that kept the parser from building an
+//! inventory at all.
 
 pub(crate) mod census;
 pub(crate) mod file_end;
@@ -11,6 +13,7 @@ pub(crate) mod file_id;
 pub(crate) mod framing;
 pub(crate) mod header;
 pub(crate) mod history;
+pub(crate) mod stop;
 pub(crate) mod streams;
 pub(crate) mod xref;
 

@@ -92,6 +92,16 @@ pub enum SyntaxErrorKind {
     UnownedBytes,
     /// A structure overlaps another one.
     OverlappingStructure,
+    // Defects ISO 19005 names (§6.1.4, §6.1.7.1) that stop the parse.
+    /// The `xref` keyword is followed by white space that is not one EOL
+    /// marker on its own line (`xref` then a space and an EOL, or the
+    /// subsection header on the keyword's line).
+    XrefKeywordEol,
+    /// `endstream` follows the declared data after white space that does
+    /// not end with an EOL marker.
+    EndstreamEol,
+    /// `endstream` exists, but not where `/Length` ends the data.
+    StreamLength,
 }
 
 /// A syntax problem at a byte offset. Never a partial result: a parse either

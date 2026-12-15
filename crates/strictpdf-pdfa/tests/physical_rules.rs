@@ -7,7 +7,8 @@ use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
     CryptFilterName, DeclaredFilters, EncryptionFact, Eol, EvidenceSet, ExternalKey, Facts,
     FileEndFact, FilterStage, Gap, HeaderCommentFact, ObjectCountFact, ObjectFramingFact,
-    Observation, PermanentIdChange, StreamDeclarationFact, StreamFramingFact, XrefKeywordFact,
+    Observation, ParseStopFact, PermanentIdChange, StreamDeclarationFact, StreamFramingFact,
+    StructuralDefect, XrefKeywordFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -122,6 +123,7 @@ fn xref_keyword_rule() {
     let eval = |facts| {
         let mut set = EvidenceSet::default();
         set.xref_keywords = Some(facts);
+        set.parse_stop = Some(many(Vec::new()));
         r.evaluate(&set)
     };
     assert_eq!(
@@ -247,6 +249,7 @@ fn stream_delimiter_rules() {
     let eval = |id, fact| {
         let mut set = EvidenceSet::default();
         set.stream_framing = Some(many(vec![fact]));
+        set.parse_stop = Some(many(Vec::new()));
         rule(id).evaluate(&set)
     };
     for id in ["R-6.1.7.1-1", "R-6.1.7.1-2"] {
@@ -267,6 +270,7 @@ fn stream_delimiter_rules() {
     // No streams at all.
     let mut set = EvidenceSet::default();
     set.stream_framing = Some(many(Vec::new()));
+    set.parse_stop = Some(many(Vec::new()));
     assert_eq!(
         rule("R-6.1.7.1-1").evaluate(&set),
         RuleOutcome::NotApplicable
@@ -349,4 +353,39 @@ fn stream_filter_rule() {
     ] {
         assert!(eval(bad.clone()).is_failed(), "{bad:?}");
     }
+}
+
+#[test]
+fn a_parse_stop_fails_only_the_rule_that_names_its_defect() {
+    let stopped = |defect| {
+        let mut set = EvidenceSet::default();
+        set.xref_keywords = Some(Facts::unknown(unknown()));
+        set.stream_framing = Some(Facts::unknown(unknown()));
+        set.parse_stop = Some(many(vec![ParseStopFact {
+            defect,
+            detail: "test",
+        }]));
+        set
+    };
+    let cases = [
+        (StructuralDefect::XrefKeywordEol, "R-6.1.4-2"),
+        (StructuralDefect::StreamKeywordEol, "R-6.1.7.1-2"),
+        (StructuralDefect::EndstreamEol, "R-6.1.7.1-2"),
+        (StructuralDefect::StreamLength, "R-6.1.7.1-1"),
+    ];
+    for (defect, failing) in cases {
+        let set = stopped(defect);
+        for id in ["R-6.1.4-2", "R-6.1.7.1-1", "R-6.1.7.1-2"] {
+            let outcome = rule(id).evaluate(&set);
+            if id == failing {
+                assert!(outcome.is_failed(), "{defect:?} {id}");
+            } else {
+                assert!(indeterminate(&outcome), "{defect:?} {id}: {outcome:?}");
+            }
+        }
+    }
+    // A stop at a problem ISO 19005 does not name leaves the rules open.
+    let mut set = stopped(StructuralDefect::XrefKeywordEol);
+    set.parse_stop = Some(many(Vec::new()));
+    assert!(indeterminate(&rule("R-6.1.4-2").evaluate(&set)));
 }

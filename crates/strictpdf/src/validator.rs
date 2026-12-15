@@ -42,9 +42,11 @@ impl Validator {
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport {
         let mut budget = WorkBudget::new(self.limits);
         let inventory = build_inventory(bytes, self.structure);
+        let mut stop = None;
         let (parsing, inventory) = match inventory {
             Ok(inventory) => (Completeness::Complete, Ok(inventory)),
             Err(error) => {
+                stop = Some(error.clone());
                 let reason = if error.is_inconclusive() {
                     IncompleteReason::Unsupported {
                         feature: error.detail,
@@ -75,6 +77,9 @@ impl Validator {
             Err(reason) => Err(reason.clone()),
         };
         let mut verifier = Verifier::new(bytes, document.as_ref().map_err(Clone::clone));
+        if let Some(stop) = stop {
+            verifier = verifier.stopped_by(stop);
+        }
         let report = evaluate(self.profile, &mut verifier, &parsing, &mut budget);
         to_report(&report)
     }

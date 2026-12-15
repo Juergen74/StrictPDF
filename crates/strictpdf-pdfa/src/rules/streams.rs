@@ -1,10 +1,10 @@
 //! ISO 19005-3 §6.1.7: streams.
 
 use strictpdf_verification::{
-    CryptFilterName, DeclaredFilters, Eol, EvidenceRequest, EvidenceSet, FactKind,
+    CryptFilterName, DeclaredFilters, Eol, EvidenceRequest, EvidenceSet, FactKind, StructuralDefect,
 };
 
-use super::each;
+use super::{all_of, each, stopped_at};
 use crate::{Clause, Rule, RuleId, RuleOutcome};
 
 /// R-6.1.7.1-1: `/Length` equals the bytes between the EOL after `stream`
@@ -26,19 +26,22 @@ impl Rule for StreamLength {
     }
 
     fn requires(&self) -> EvidenceRequest {
-        EvidenceRequest::of(FactKind::StreamFraming)
+        EvidenceRequest::of(FactKind::StreamFraming).with(FactKind::ParseStop)
     }
 
     fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
-        each(evidence.stream_framing.as_ref(), |fact| {
-            let measured = fact.measured_length();
-            (measured != fact.declared_length).then(|| {
-                format!(
-                    "stream {} {}: Length is {}, the data before the EOL preceding endstream has {measured} bytes",
-                    fact.object.num, fact.object.generation, fact.declared_length
-                )
-            })
-        })
+        all_of([
+            each(evidence.stream_framing.as_ref(), |fact| {
+                let measured = fact.measured_length();
+                (measured != fact.declared_length).then(|| {
+                    format!(
+                        "stream {} {}: Length is {}, the data before the EOL preceding endstream has {measured} bytes",
+                        fact.object.num, fact.object.generation, fact.declared_length
+                    )
+                })
+            }),
+            stopped_at(evidence, &[StructuralDefect::StreamLength]),
+        ])
     }
 }
 
@@ -62,11 +65,11 @@ impl Rule for StreamKeywords {
     }
 
     fn requires(&self) -> EvidenceRequest {
-        EvidenceRequest::of(FactKind::StreamFraming)
+        EvidenceRequest::of(FactKind::StreamFraming).with(FactKind::ParseStop)
     }
 
     fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
-        each(evidence.stream_framing.as_ref(), |fact| {
+        let framing = each(evidence.stream_framing.as_ref(), |fact| {
             let what = if fact.keyword_eol == Eol::Cr {
                 "the stream keyword is followed by CR alone"
             } else if fact.eol_after_data.is_none() {
@@ -78,7 +81,17 @@ impl Rule for StreamKeywords {
                 "stream {} {}: {what}",
                 fact.object.num, fact.object.generation
             ))
-        })
+        });
+        all_of([
+            framing,
+            stopped_at(
+                evidence,
+                &[
+                    StructuralDefect::StreamKeywordEol,
+                    StructuralDefect::EndstreamEol,
+                ],
+            ),
+        ])
     }
 }
 
