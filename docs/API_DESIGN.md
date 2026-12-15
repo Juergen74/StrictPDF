@@ -348,6 +348,11 @@ pub fn evaluate(profile: &Profile, verifier: &mut Verifier, parsing: &Completene
 
 ## 8. strictpdf (facade)
 
+Reviewed for 1.0 on 2026-12-15. The facade owns every type it exposes and
+re-exports nothing from the inner crates, so they can stay 0.x and change
+freely while this API is stable. Validation never returns `Err`: problems in
+the file are in the report.
+
 ```rust
 pub fn validate_pdfa3b(bytes: &[u8]) -> ValidationReport;
 
@@ -358,37 +363,58 @@ impl Validator {
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport;
 }
 
+pub struct Limits { pub work: u64, pub decoded_bytes: u64, pub retained_bytes: usize }
+//   Default, unlimited(), with_work(), with_decoded_bytes(), with_retained_bytes()
+
 pub enum ValidationStatus { Compliant, NonCompliant, Indeterminate }
-pub enum Severity { Error, Warning, Information }
 
 pub struct ValidationReport {
+    pub profile: String,                        // "PDF/A-3b"
     pub status: ValidationStatus,
+    pub parsing: Option<Reason>,                // why the file was not read completely
     pub findings: Vec<Finding>,                 // one per violation
     pub rules: Vec<RuleSummary>,                // every rule: outcome and reason
-    pub coverage: Coverage,                     // total, implemented, passed, failed, …
+    pub coverage: Coverage,                     // profile rules only, the counts add up
 }
 
 pub struct Finding {
     pub rule_id: String,
-    pub clause: Option<String>,
-    pub description: String,
-    pub severity: Severity,
-    pub location: Option<Location>,             // typed, replaces object_reference: Option<String>
+    pub clause: String,
+    pub description: String,                    // what the rule requires
+    pub message: String,                        // what this file has
+    pub location: Option<Location>,
+}
+
+pub struct RuleSummary {
+    pub rule_id: String, pub clause: String, pub outcome: RuleOutcome,
+    pub reason: Option<Reason>,                 // when Indeterminate
+    pub supplementary: bool,                    // a check outside the profile
+}
+
+pub enum Reason {
+    LimitReached { resource: Resource },        // Work, DecodedBytes, RetainedBytes
+    Unsupported { feature: String },
+    Malformed { location: Location, detail: String },
+    Unresolvable { object: ObjRef },
 }
 
 pub struct Location {
     pub object: Option<ObjRef>, pub span: Option<ByteSpan>,
-    pub decoded: Option<ByteSpan>,              // inside a decoded stream
-    pub page: Option<usize>,
+    pub decoded: Option<DecodedSpan>,           // stream + span in its decoded data
 }
 ```
 
-Compared with 0.8.192 the function name, the three-state status, `Severity`
-and `is_compliant()` stay. `object_reference: Option<String>` becomes a typed
-`Location`, and `rules` and `coverage` are new. Rule ids change from
-`pdfcraft.pdfa.*` to the profile's own ids. Exact 0.8 compatibility was not
-kept: the old public route was PdfCraft-backed and never returned
-`Compliant`.
+`ValidationStatus`, `RuleOutcome`, `Reason`, `Location`, `Finding` and
+`ObjRef` implement `Display`. All public enums and structs with public
+fields are `#[non_exhaustive]`, so variants and fields can be added after
+1.0; a page number in `Location` is one such later addition.
+
+Compared with 0.8.192 the function name, the three-state status and
+`is_compliant()` stay. `Severity` is gone (every finding was an error).
+`object_reference: Option<String>` became a typed `Location`, and `rules`,
+`coverage` and `parsing` are new. Rule ids changed from `pdfcraft.pdfa.*`
+to the profile's own ids. Exact 0.8 compatibility was not kept: the old
+public route was PdfCraft-backed and never returned `Compliant`.
 
 ## 9. Decided while building, and still open
 
