@@ -213,6 +213,16 @@ pub(super) fn scan(
         out.colour_gap(result)?;
     }
     let Some(first) = unit.streams.first() else {
+        // A page without `/Contents` paints nothing: complete, and empty.
+        if let ContentContext::Page { .. } = unit.context {
+            let paint =
+                PaintTracker::new(document, unit.resources.as_deref(), unit.context.clone());
+            let id = unit.owner.origin.id;
+            out.transparency
+                .insert(&unit.context, id, paint.transparency);
+            out.overprint.insert(&unit.context, id, paint.overprint);
+            out.resources.insert(&unit.context, id, paint.resources);
+        }
         return Ok(());
     };
     let bytes = decode(document, unit, budget)?;
