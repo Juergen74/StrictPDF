@@ -445,3 +445,26 @@ fn verification_work_is_linear_in_the_file() {
     let object_bytes = xref as u64 - 9 - u64::from(count);
     assert_eq!(used, object_bytes + u64::from(count) + 1);
 }
+
+/// A malformed token reports its start, but the lexer scanned all of it:
+/// a failed entry is charged as far as the parse read.
+#[test]
+fn failed_entries_are_charged_what_the_parse_scanned() {
+    let long = format!("({}", "a".repeat(500_000));
+    let pdf = fixture(
+        &[(1, 0, b"<< /Type /Catalog >>"), (2, 0, long.as_bytes())],
+        &[&[(0, 0, 65535, b'f'), (1, 9, 0, b'n'), (2, 45, 0, b'n')]],
+        "/Size 3 /Root 1 0 R",
+    );
+    let limits = StructureLimits::default();
+    let section = parse_final_xref_section(&pdf, limits).unwrap();
+    let mut budget = WorkBudget::unlimited();
+    let checks = verify_entries(&pdf, &section, limits, &mut budget).unwrap();
+    assert!(
+        matches!(checks[2].1, EntryCheck::Failed(_)),
+        "{:?}",
+        checks[2]
+    );
+    let used = u64::MAX - budget.remaining(BudgetKind::Work);
+    assert!(used > 500_000, "{used}");
+}
