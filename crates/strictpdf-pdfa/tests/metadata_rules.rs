@@ -107,6 +107,13 @@ fn packet_header_and_serialization() {
         vec![header("begin='' encoding=\"UTF-8\"")]
     )));
     assert!(failed(&evaluate("R-6.6.2.1-4", vec![problem()])));
+    // ISO 19005-3 §6.6.2.1: well-formed XML 1.0, so a packet that reads
+    // only after repair fails (veraPDF passes it).
+    let repaired = XmpPacket {
+        repaired: true,
+        ..good()
+    };
+    assert!(failed(&evaluate("R-6.6.2.1-4", vec![main(repaired)])));
     // A packet that does not read has no header attributes, and no encoding.
     assert_eq!(
         evaluate("R-6.6.2.1-2", vec![problem()]),
