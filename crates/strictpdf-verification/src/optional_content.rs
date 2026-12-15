@@ -50,7 +50,9 @@ pub struct OptionalContentConfigFact {
 pub struct CatalogFeaturesFact {
     /// The `/Names` dictionary has a non-null `/AlternatePresentations`.
     pub alternate_presentations: bool,
-    /// `/Requirements` is an array or a dictionary.
+    /// The Catalog has a non-null `/Requirements`, whatever its type
+    /// (ISO 19005-3 §6.11 forbids the key; veraPDF only reads an array or
+    /// a dictionary).
     pub requirements: bool,
 }
 
@@ -125,7 +127,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Featu
         &mut catalog_gap,
         budget,
     )
-    .is_some_and(|value| value.value().as_array().is_some() || dictionary_of(&value).is_some());
+    .is_some();
     let catalog_facts = catalog_gap.facts(vec![Observation {
         fact: CatalogFeaturesFact {
             alternate_presentations,
