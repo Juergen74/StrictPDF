@@ -5,7 +5,7 @@ All notable changes to StrictPDF are listed here. The format follows
 [Semantic Versioning](https://semver.org/); only the `strictpdf` facade crate
 carries a stability promise.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-15
 
 First release of the rewrite. It shares no code with the 0.8 series.
 
@@ -25,3 +25,5 @@ First release of the rewrite. It shares no code with the 0.8 series.
 - Conformance harness on the veraPDF PDF_A-2b and PDF_A-3b test files:
   960 of 998 files get the expected verdict, the other 38 deviations are
   explained in `tools/conformance/expected.txt`.
+
+[1.0.0]: https://github.com/Juergen74/StrictPDF/releases/tag/v1.0.0
