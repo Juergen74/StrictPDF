@@ -4,3 +4,5 @@
 # Licensed standards texts and large corpora stay local
 /docs/references/
 /test-data/
+# Curated test PDFs, filled by tools/fetch-test-corpus.sh
+/tests/corpus/

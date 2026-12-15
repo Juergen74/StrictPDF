@@ -1,5 +1,6 @@
 //! The diff against the 0.8.192 baseline must show no regression and no
-//! unexplained change. The curated set runs by default; the full corpus with
+//! unexplained change. The curated set in `tests/corpus` (filled by
+//! `tools/fetch-test-corpus.sh`) runs by default; the full corpus with
 //! `STRICTPDF_CORPUS=<dir> cargo test -p corpus-diff -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -17,7 +18,12 @@ fn check(root: PathBuf) -> corpus_diff::Diff {
 
 #[test]
 fn curated_corpus_has_no_regressions() {
-    let diff = check(corpus_diff::repo_root().join("tests/corpus"));
+    let root = corpus_diff::repo_root().join("tests/corpus");
+    assert!(
+        root.is_dir(),
+        "tests/corpus is missing: run tools/fetch-test-corpus.sh"
+    );
+    let diff = check(root);
     assert_eq!(diff.files, 33);
 }
 
