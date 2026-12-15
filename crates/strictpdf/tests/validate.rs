@@ -397,3 +397,39 @@ fn files_larger_than_16_mib_are_validated() {
     let report = validate_pdfa3b(&pdf.bytes);
     assert_eq!(report.status, ValidationStatus::Compliant, "{report:?}");
 }
+
+/// A file of short comment lines needs far more inventory than input; the
+/// retained-bytes limit bounds it and the result is Indeterminate.
+#[test]
+fn inventory_memory_counts_against_the_retained_limit() {
+    use test_pdf::{E, Pdf, zero};
+
+    let mut pdf = Pdf::new();
+    pdf.raw(&b"%\n".repeat(64 * 1024));
+    let entries = [
+        zero(),
+        (1, E::Used(pdf.obj(1, "<< /Type /Catalog /Pages 2 0 R >>"))),
+        (
+            2,
+            E::Used(pdf.obj(2, "<< /Type /Pages /Kids [] /Count 0 >>")),
+        ),
+    ];
+    pdf.classic(&entries, "/Size 3 /Root 1 0 R /ID [<01> <02>]");
+    let report = Validator::pdfa3b()
+        .with_limits(Limits::default().with_retained_bytes(1024 * 1024))
+        .validate(&pdf.bytes);
+    assert_eq!(report.status, ValidationStatus::Indeterminate);
+    let reasons: Vec<_> = report
+        .rules
+        .iter()
+        .filter_map(|r| r.reason.as_deref())
+        .collect();
+    assert!(
+        reasons.iter().any(|r| r.contains("RetainedBytes")),
+        "{reasons:?}"
+    );
+    assert_eq!(
+        validate_pdfa3b(&pdf.bytes).status,
+        ValidationStatus::NonCompliant
+    );
+}
