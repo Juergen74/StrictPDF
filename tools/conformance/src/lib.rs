@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use strictpdf::{RuleOutcomeKind, validate_pdfa3b};
+use strictpdf::{RuleOutcome, validate_pdfa3b};
 
 /// The corpus folders this harness reads.
 pub const FOLDERS: [&str; 2] = ["PDF_A-2b", "PDF_A-3b"];
@@ -293,8 +293,8 @@ pub fn run(root: &Path, expected: &BTreeMap<String, (Verdict, String)>) -> Run {
                     .findings
                     .iter()
                     .filter(|f| f.rule_id == "R-6.6.4-2")
-                    .all(|f| f.description.contains("pdfaid:part is 2)"));
-            let normative = |kind: RuleOutcomeKind| -> Vec<String> {
+                    .all(|f| f.message.ends_with("pdfaid:part is 2"));
+            let normative = |kind: RuleOutcome| -> Vec<String> {
                 report
                     .rules
                     .iter()
@@ -303,8 +303,8 @@ pub fn run(root: &Path, expected: &BTreeMap<String, (Verdict, String)>) -> Run {
                     .map(|r| r.rule_id.clone())
                     .collect()
             };
-            let failed = normative(RuleOutcomeKind::Failed);
-            let undecided = normative(RuleOutcomeKind::Indeterminate);
+            let failed = normative(RuleOutcome::Failed);
+            let undecided = normative(RuleOutcome::Indeterminate);
             let verdict = classify(
                 &name,
                 &failed.iter().map(String::as_str).collect::<Vec<_>>(),

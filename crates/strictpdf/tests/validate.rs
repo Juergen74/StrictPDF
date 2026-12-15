@@ -3,10 +3,10 @@
 // Helpers outside #[test] functions are test code too.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use strictpdf::{Limits, RuleOutcomeKind, ValidationStatus, Validator, validate_pdfa3b};
+use strictpdf::{Limits, RuleOutcome, ValidationStatus, Validator, validate_pdfa3b};
 use test_pdf::simple;
 
-fn outcomes(report: &strictpdf::ValidationReport) -> Vec<(&str, RuleOutcomeKind)> {
+fn outcomes(report: &strictpdf::ValidationReport) -> Vec<(&str, RuleOutcome)> {
     report
         .rules
         .iter()
@@ -29,155 +29,155 @@ fn a_file_passing_every_rule_is_compliant() {
     assert_eq!(
         outcomes(&report),
         [
-            ("R-6.1.2-1", RuleOutcomeKind::Passed),
-            ("R-6.1.2-2", RuleOutcomeKind::Passed),
-            ("R-6.1.3-1", RuleOutcomeKind::Passed),
-            ("R-6.1.3-2", RuleOutcomeKind::Passed),
-            ("R-6.1.3-3", RuleOutcomeKind::Passed),
-            ("R-6.1.4-2", RuleOutcomeKind::Passed),
-            ("R-6.1.6-1", RuleOutcomeKind::Passed),
-            ("R-6.1.6-2", RuleOutcomeKind::Passed),
-            ("R-6.1.7.1-1", RuleOutcomeKind::Passed),
-            ("R-6.1.7.1-2", RuleOutcomeKind::Passed),
-            ("R-6.1.7.1-3", RuleOutcomeKind::Passed),
-            ("R-6.1.7.2-1", RuleOutcomeKind::Passed),
-            ("R-6.1.8-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.9-1", RuleOutcomeKind::Passed),
-            ("R-6.1.10-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.12-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.12-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.13-1", RuleOutcomeKind::Passed),
-            ("R-6.1.13-2", RuleOutcomeKind::Passed),
-            ("R-6.1.13-3", RuleOutcomeKind::Passed),
-            ("R-6.1.13-4", RuleOutcomeKind::Passed),
-            ("R-6.1.13-5", RuleOutcomeKind::Passed),
-            ("R-6.1.13-7", RuleOutcomeKind::Passed),
-            ("R-6.1.13-8", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.13-9", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.13-10", RuleOutcomeKind::NotApplicable),
-            ("R-6.1.13-11", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.2-1", RuleOutcomeKind::Passed),
-            ("R-6.2.2-2", RuleOutcomeKind::Passed),
-            ("R-6.2.3-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.2-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.3-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.4-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.4.4-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.5-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.5-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.5-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.5-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.5-5", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.5-6", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.6-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8-5", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8.3-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8.3-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.8.3-5", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.9-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.9-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.9-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.10-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.10-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-5", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-6", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.2-7", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.3.1-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.3.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.3.3-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.3.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.3.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.4.1-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.4.1-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.4.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.4.2-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.5-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.6-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.6-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.6-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.6-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.2.11.8-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.1-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.2-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.3-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.3.3-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.1-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.1-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.1-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.2-2", RuleOutcomeKind::Passed),
-            ("R-6.4.3-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.4.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.5.1-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.5.1-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.5.2-1", RuleOutcomeKind::Passed),
-            ("R-6.5.2-2", RuleOutcomeKind::Passed),
-            ("R-6.6.2.1-1", RuleOutcomeKind::Passed),
-            ("R-6.6.2.1-2", RuleOutcomeKind::Passed),
-            ("R-6.6.2.1-3", RuleOutcomeKind::Passed),
-            ("R-6.6.2.1-4", RuleOutcomeKind::Passed),
-            ("R-6.6.2.1-5", RuleOutcomeKind::Passed),
-            ("R-6.6.4-1", RuleOutcomeKind::Passed),
-            ("R-6.6.4-2", RuleOutcomeKind::Passed),
-            ("R-6.6.4-3", RuleOutcomeKind::Passed),
-            ("R-6.6.4-4", RuleOutcomeKind::Passed),
-            ("R-6.6.4-5", RuleOutcomeKind::Passed),
-            ("R-6.6.4-6", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.4-7", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.1-1", RuleOutcomeKind::Passed),
-            ("R-6.6.2.3.1-2", RuleOutcomeKind::Passed),
-            ("R-6.6.2.3.2-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-5", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-6", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-7", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-8", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-9", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-10", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-11", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-12", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-13", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-14", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-15", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-16", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-17", RuleOutcomeKind::NotApplicable),
-            ("R-6.6.2.3.3-18", RuleOutcomeKind::NotApplicable),
-            ("R-6.8-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.8-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.8-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.8-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.9-1", RuleOutcomeKind::NotApplicable),
-            ("R-6.9-2", RuleOutcomeKind::NotApplicable),
-            ("R-6.9-3", RuleOutcomeKind::NotApplicable),
-            ("R-6.9-4", RuleOutcomeKind::NotApplicable),
-            ("R-6.10-1", RuleOutcomeKind::Passed),
-            ("R-6.10-2", RuleOutcomeKind::Passed),
-            ("R-6.11-1", RuleOutcomeKind::Passed),
+            ("R-6.1.2-1", RuleOutcome::Passed),
+            ("R-6.1.2-2", RuleOutcome::Passed),
+            ("R-6.1.3-1", RuleOutcome::Passed),
+            ("R-6.1.3-2", RuleOutcome::Passed),
+            ("R-6.1.3-3", RuleOutcome::Passed),
+            ("R-6.1.4-2", RuleOutcome::Passed),
+            ("R-6.1.6-1", RuleOutcome::Passed),
+            ("R-6.1.6-2", RuleOutcome::Passed),
+            ("R-6.1.7.1-1", RuleOutcome::Passed),
+            ("R-6.1.7.1-2", RuleOutcome::Passed),
+            ("R-6.1.7.1-3", RuleOutcome::Passed),
+            ("R-6.1.7.2-1", RuleOutcome::Passed),
+            ("R-6.1.8-1", RuleOutcome::NotApplicable),
+            ("R-6.1.9-1", RuleOutcome::Passed),
+            ("R-6.1.10-1", RuleOutcome::NotApplicable),
+            ("R-6.1.12-1", RuleOutcome::NotApplicable),
+            ("R-6.1.12-2", RuleOutcome::NotApplicable),
+            ("R-6.1.13-1", RuleOutcome::Passed),
+            ("R-6.1.13-2", RuleOutcome::Passed),
+            ("R-6.1.13-3", RuleOutcome::Passed),
+            ("R-6.1.13-4", RuleOutcome::Passed),
+            ("R-6.1.13-5", RuleOutcome::Passed),
+            ("R-6.1.13-7", RuleOutcome::Passed),
+            ("R-6.1.13-8", RuleOutcome::NotApplicable),
+            ("R-6.1.13-9", RuleOutcome::NotApplicable),
+            ("R-6.1.13-10", RuleOutcome::NotApplicable),
+            ("R-6.1.13-11", RuleOutcome::NotApplicable),
+            ("R-6.2.2-1", RuleOutcome::Passed),
+            ("R-6.2.2-2", RuleOutcome::Passed),
+            ("R-6.2.3-1", RuleOutcome::NotApplicable),
+            ("R-6.2.3-2", RuleOutcome::NotApplicable),
+            ("R-6.2.3-3", RuleOutcome::NotApplicable),
+            ("R-6.2.4.2-1", RuleOutcome::NotApplicable),
+            ("R-6.2.4.2-2", RuleOutcome::NotApplicable),
+            ("R-6.2.4.3-2", RuleOutcome::NotApplicable),
+            ("R-6.2.4.3-3", RuleOutcome::NotApplicable),
+            ("R-6.2.4.3-4", RuleOutcome::NotApplicable),
+            ("R-6.2.4.4-1", RuleOutcome::NotApplicable),
+            ("R-6.2.4.4-2", RuleOutcome::NotApplicable),
+            ("R-6.2.5-1", RuleOutcome::NotApplicable),
+            ("R-6.2.5-2", RuleOutcome::NotApplicable),
+            ("R-6.2.5-3", RuleOutcome::NotApplicable),
+            ("R-6.2.5-4", RuleOutcome::NotApplicable),
+            ("R-6.2.5-5", RuleOutcome::NotApplicable),
+            ("R-6.2.5-6", RuleOutcome::NotApplicable),
+            ("R-6.2.6-1", RuleOutcome::NotApplicable),
+            ("R-6.2.8-1", RuleOutcome::NotApplicable),
+            ("R-6.2.8-2", RuleOutcome::NotApplicable),
+            ("R-6.2.8-3", RuleOutcome::NotApplicable),
+            ("R-6.2.8-4", RuleOutcome::NotApplicable),
+            ("R-6.2.8-5", RuleOutcome::NotApplicable),
+            ("R-6.2.8.3-1", RuleOutcome::NotApplicable),
+            ("R-6.2.8.3-2", RuleOutcome::NotApplicable),
+            ("R-6.2.8.3-3", RuleOutcome::NotApplicable),
+            ("R-6.2.8.3-4", RuleOutcome::NotApplicable),
+            ("R-6.2.8.3-5", RuleOutcome::NotApplicable),
+            ("R-6.2.9-1", RuleOutcome::NotApplicable),
+            ("R-6.2.9-2", RuleOutcome::NotApplicable),
+            ("R-6.2.9-3", RuleOutcome::NotApplicable),
+            ("R-6.2.10-1", RuleOutcome::NotApplicable),
+            ("R-6.2.10-2", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-2", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-3", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-4", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-5", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-6", RuleOutcome::NotApplicable),
+            ("R-6.2.11.2-7", RuleOutcome::NotApplicable),
+            ("R-6.2.11.3.1-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.3.2-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.3.3-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.3.3-2", RuleOutcome::NotApplicable),
+            ("R-6.2.11.3.3-3", RuleOutcome::NotApplicable),
+            ("R-6.2.11.4.1-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.4.1-2", RuleOutcome::NotApplicable),
+            ("R-6.2.11.4.2-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.4.2-2", RuleOutcome::NotApplicable),
+            ("R-6.2.11.5-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.6-1", RuleOutcome::NotApplicable),
+            ("R-6.2.11.6-2", RuleOutcome::NotApplicable),
+            ("R-6.2.11.6-3", RuleOutcome::NotApplicable),
+            ("R-6.2.11.6-4", RuleOutcome::NotApplicable),
+            ("R-6.2.11.8-1", RuleOutcome::NotApplicable),
+            ("R-6.3.1-1", RuleOutcome::NotApplicable),
+            ("R-6.3.2-1", RuleOutcome::NotApplicable),
+            ("R-6.3.2-2", RuleOutcome::NotApplicable),
+            ("R-6.3.3-1", RuleOutcome::NotApplicable),
+            ("R-6.3.3-2", RuleOutcome::NotApplicable),
+            ("R-6.3.3-3", RuleOutcome::NotApplicable),
+            ("R-6.3.3-4", RuleOutcome::NotApplicable),
+            ("R-6.4.1-1", RuleOutcome::NotApplicable),
+            ("R-6.4.1-2", RuleOutcome::NotApplicable),
+            ("R-6.4.1-3", RuleOutcome::NotApplicable),
+            ("R-6.4.2-1", RuleOutcome::NotApplicable),
+            ("R-6.4.2-2", RuleOutcome::Passed),
+            ("R-6.4.3-1", RuleOutcome::NotApplicable),
+            ("R-6.4.3-2", RuleOutcome::NotApplicable),
+            ("R-6.4.3-3", RuleOutcome::NotApplicable),
+            ("R-6.5.1-1", RuleOutcome::NotApplicable),
+            ("R-6.5.1-2", RuleOutcome::NotApplicable),
+            ("R-6.5.2-1", RuleOutcome::Passed),
+            ("R-6.5.2-2", RuleOutcome::Passed),
+            ("R-6.6.2.1-1", RuleOutcome::Passed),
+            ("R-6.6.2.1-2", RuleOutcome::Passed),
+            ("R-6.6.2.1-3", RuleOutcome::Passed),
+            ("R-6.6.2.1-4", RuleOutcome::Passed),
+            ("R-6.6.2.1-5", RuleOutcome::Passed),
+            ("R-6.6.4-1", RuleOutcome::Passed),
+            ("R-6.6.4-2", RuleOutcome::Passed),
+            ("R-6.6.4-3", RuleOutcome::Passed),
+            ("R-6.6.4-4", RuleOutcome::Passed),
+            ("R-6.6.4-5", RuleOutcome::Passed),
+            ("R-6.6.4-6", RuleOutcome::NotApplicable),
+            ("R-6.6.4-7", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.1-1", RuleOutcome::Passed),
+            ("R-6.6.2.3.1-2", RuleOutcome::Passed),
+            ("R-6.6.2.3.2-1", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-1", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-2", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-3", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-4", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-5", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-6", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-7", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-8", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-9", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-10", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-11", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-12", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-13", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-14", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-15", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-16", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-17", RuleOutcome::NotApplicable),
+            ("R-6.6.2.3.3-18", RuleOutcome::NotApplicable),
+            ("R-6.8-1", RuleOutcome::NotApplicable),
+            ("R-6.8-2", RuleOutcome::NotApplicable),
+            ("R-6.8-3", RuleOutcome::NotApplicable),
+            ("R-6.8-4", RuleOutcome::NotApplicable),
+            ("R-6.9-1", RuleOutcome::NotApplicable),
+            ("R-6.9-2", RuleOutcome::NotApplicable),
+            ("R-6.9-3", RuleOutcome::NotApplicable),
+            ("R-6.9-4", RuleOutcome::NotApplicable),
+            ("R-6.10-1", RuleOutcome::Passed),
+            ("R-6.10-2", RuleOutcome::Passed),
+            ("R-6.11-1", RuleOutcome::Passed),
             (
                 "ISO-32000-1:2008/14.4/permanent-file-identifier",
-                RuleOutcomeKind::Passed
+                RuleOutcome::Passed
             ),
         ]
     );
@@ -187,7 +187,13 @@ fn a_file_passing_every_rule_is_compliant() {
     assert!(report.findings.is_empty());
     assert_eq!(report.coverage.implemented, 146);
     assert_eq!(report.coverage.total_rules, 146);
-    assert_eq!(report.coverage.passed, 40);
+    assert_eq!(report.coverage.passed, 39);
+    assert_eq!(report.coverage.not_applicable, 146 - 39);
+    assert_eq!(report.parsing, None);
+    assert_eq!(report.profile, "PDF/A-3b");
+    let supplementary: Vec<_> = report.rules.iter().filter(|r| r.supplementary).collect();
+    assert_eq!(supplementary.len(), 1);
+    assert_eq!(supplementary[0].clause, "6.1.3");
 }
 
 #[test]
@@ -211,10 +217,15 @@ fn confirmed_violations_make_the_file_non_compliant_with_locations() {
     let ids: Vec<_> = report.findings.iter().map(|f| f.rule_id.as_str()).collect();
     assert_eq!(ids, ["R-6.1.3-1", "R-6.6.2.1-1"]);
     let metadata = &report.findings[1];
-    assert_eq!(metadata.clause.as_deref(), Some("6.6.2.1"));
+    assert_eq!(metadata.clause, "6.6.2.1");
     let location = metadata.location.unwrap();
     assert_eq!(location.object, Some(strictpdf::ObjRef::new(1, 0)));
     assert!(pdf.bytes[location.span.unwrap().start..].starts_with(b"1 0 obj"));
+    // The message says what this file has; the description what the rule wants.
+    assert_ne!(metadata.message, metadata.description);
+    let shown = metadata.to_string();
+    assert!(shown.starts_with("R-6.6.2.1-1 (6.6.2.1): "), "{shown}");
+    assert!(shown.contains("[object 1 0 R, bytes "), "{shown}");
 }
 
 #[test]
@@ -224,14 +235,20 @@ fn an_unparsable_body_keeps_the_header_verdict_and_nothing_else() {
     pdf.raw(b"trailing junk");
     let report = validate_pdfa3b(&pdf.bytes);
     let outcomes = outcomes(&report);
-    assert_eq!(outcomes[0], ("R-6.1.2-1", RuleOutcomeKind::Failed));
+    assert_eq!(outcomes[0], ("R-6.1.2-1", RuleOutcome::Failed));
     // The header comment is read from the bytes alone too.
-    assert_eq!(outcomes[1], ("R-6.1.2-2", RuleOutcomeKind::Passed));
+    assert_eq!(outcomes[1], ("R-6.1.2-2", RuleOutcome::Passed));
     for (rule, outcome) in &outcomes[2..] {
-        assert_eq!(*outcome, RuleOutcomeKind::Indeterminate, "{rule}");
+        assert_eq!(*outcome, RuleOutcome::Indeterminate, "{rule}");
     }
     assert_eq!(report.status, ValidationStatus::NonCompliant);
     assert!(report.rules[2].reason.is_some());
+    // The report says why the rest is undecided.
+    assert!(
+        matches!(report.parsing, Some(strictpdf::Reason::Malformed { .. })),
+        "{:?}",
+        report.parsing
+    );
 }
 
 #[test]
@@ -256,8 +273,8 @@ fn a_parse_stop_iso_19005_names_fails_its_rule_and_leaves_the_rest_open() {
             .unwrap()
             .outcome
     };
-    assert_eq!(outcome("R-6.1.7.1-1"), RuleOutcomeKind::Indeterminate);
-    assert_eq!(outcome("R-6.6.2.1-1"), RuleOutcomeKind::Indeterminate);
+    assert_eq!(outcome("R-6.1.7.1-1"), RuleOutcome::Indeterminate);
+    assert_eq!(outcome("R-6.6.2.1-1"), RuleOutcome::Indeterminate);
 }
 
 #[test]
@@ -267,15 +284,15 @@ fn exhausted_budget_is_indeterminate_never_a_pass() {
         .with_limits(Limits::default().with_work(2))
         .validate(&pdf.bytes);
     let metadata = report.rules.iter().find(|r| r.rule_id == "R-6.6.2.1-1");
-    assert_eq!(metadata.unwrap().outcome, RuleOutcomeKind::Indeterminate);
+    assert_eq!(metadata.unwrap().outcome, RuleOutcome::Indeterminate);
     assert_eq!(report.status, ValidationStatus::Indeterminate);
     // Two units do not cover reading the cross-reference section: the
     // budget bounds inventory construction too.
-    let reason = metadata.unwrap().reason.as_deref().unwrap_or_default();
-    assert!(
-        reason.contains("BudgetExhausted { resource: Work }"),
-        "{reason}"
-    );
+    let limit = Some(strictpdf::Reason::LimitReached {
+        resource: strictpdf::Resource::Work,
+    });
+    assert_eq!(metadata.unwrap().reason, limit);
+    assert_eq!(report.parsing, limit);
 }
 
 #[test]
@@ -358,8 +375,8 @@ fn a_large_file_with_many_flate_streams_fits_the_default_limits() {
     let undecided: Vec<_> = report
         .rules
         .iter()
-        .filter(|r| r.outcome == RuleOutcomeKind::Indeterminate)
-        .map(|r| (r.rule_id.as_str(), r.reason.as_deref()))
+        .filter(|r| r.outcome == RuleOutcome::Indeterminate)
+        .map(|r| (r.rule_id.as_str(), r.reason.clone()))
         .collect();
     assert_eq!(undecided, []);
     assert_eq!(
@@ -419,14 +436,11 @@ fn inventory_memory_counts_against_the_retained_limit() {
         .with_limits(Limits::default().with_retained_bytes(1024 * 1024))
         .validate(&pdf.bytes);
     assert_eq!(report.status, ValidationStatus::Indeterminate);
-    let reasons: Vec<_> = report
-        .rules
-        .iter()
-        .filter_map(|r| r.reason.as_deref())
-        .collect();
-    assert!(
-        reasons.iter().any(|r| r.contains("RetainedBytes")),
-        "{reasons:?}"
+    assert_eq!(
+        report.parsing,
+        Some(strictpdf::Reason::LimitReached {
+            resource: strictpdf::Resource::RetainedBytes
+        })
     );
     assert_eq!(
         validate_pdfa3b(&pdf.bytes).status,

@@ -13,12 +13,13 @@
 //! not apply. A `NonCompliant` result is always backed by a confirmed
 //! violation. See `docs/MIGRATION_PLAN.md` for the milestones.
 
+mod limits;
 mod report;
 mod validator;
 
+pub use limits::Limits;
 pub use report::{
-    Coverage, Finding, Location, RuleOutcomeKind, RuleSummary, Severity, ValidationReport,
-    ValidationStatus,
+    ByteSpan, Coverage, DecodedSpan, Finding, Location, ObjRef, Reason, Resource, RuleOutcome,
+    RuleSummary, ValidationReport, ValidationStatus,
 };
-pub use strictpdf_core::{ByteSpan, Limits, ObjRef};
 pub use validator::{Validator, validate_pdfa3b};
