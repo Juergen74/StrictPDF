@@ -14,6 +14,10 @@ pub const HARD_DEPTH_LIMIT: usize = 128;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ObjectLimits {
+    /// Largest input [`Parser::new`] accepts: a fragment parsed as a whole,
+    /// such as an object stream's member area. Not a file-size limit: the
+    /// cursors that read single objects out of a whole file do not apply
+    /// it, and each object is bounded by `StructureLimits::object_bytes`.
     pub input_bytes: usize,
     /// Container and literal-string nesting; capped at [`HARD_DEPTH_LIMIT`].
     pub depth: usize,
@@ -80,6 +84,20 @@ impl<'a> Parser<'a> {
             values: 0,
             references: true,
         })
+    }
+
+    /// A cursor over a whole file, for reading one object or keyword at an
+    /// offset. `limits.input_bytes` is not applied: the file's length is no
+    /// parse limit, and callers bound what they read per object.
+    pub(crate) fn over_file(input: &'a [u8], mut limits: ObjectLimits) -> Self {
+        limits.input_bytes = usize::MAX;
+        limits.depth = limits.depth.min(HARD_DEPTH_LIMIT);
+        Self {
+            lexer: Lexer::new(input, limits.lexer()),
+            limits,
+            values: 0,
+            references: true,
+        }
     }
 
     /// A parser that reads `n g R` as two numbers and a keyword, as content
