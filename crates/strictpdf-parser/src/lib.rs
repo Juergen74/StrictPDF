@@ -26,8 +26,8 @@ mod xref_stream;
 pub use decode::flate_predictor;
 pub use error::{SyntaxError, SyntaxErrorKind};
 pub use inventory::{
-    CompressedMember, Inventory, ObjectRole, PhysicalObject, Region, RegionKind, Revision, Section,
-    build_inventory, parse_revisions,
+    CompressedMember, Inventory, Linearization, MainSection, ObjectRole, PhysicalObject, Region,
+    RegionKind, Revision, Section, build_inventory, parse_revisions,
 };
 pub use limits::StructureLimits;
 pub use object::{Dictionary, DictionaryEntry, Lookup, Number, PdfString, Value, ValueKind};
@@ -47,6 +47,8 @@ pub use xref_stream::{XrefStream, parse_companion_xref_stream, parse_xref_stream
 mod content_tests;
 #[cfg(test)]
 mod inventory_tests;
+#[cfg(test)]
+mod linearized_tests;
 #[cfg(test)]
 mod stream_tests;
 #[cfg(test)]

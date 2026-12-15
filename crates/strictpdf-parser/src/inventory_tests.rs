@@ -680,16 +680,6 @@ fn hybrid_files_use_the_companion_stream() {
 }
 
 #[test]
-fn linearized_files_are_reported_as_unsupported() {
-    let mut pdf = Pdf::new();
-    pdf.obj(5, "<< /Linearized 1 /L 1000 >>");
-    let catalog = pdf.obj(1, "<< /Type /Catalog >>");
-    pdf.classic(&[zero(), (1, E::Used(catalog))], "/Size 2 /Root 1 0 R");
-    let error = expect_error(&pdf, Kind::UnsupportedSyntax, "linearized");
-    assert!(error.is_inconclusive());
-}
-
-#[test]
 fn mutations_never_panic() {
     let (mut pdf, _, _, xref) = original();
     let added = pdf.obj(3, "(new)");

@@ -340,17 +340,18 @@ impl Walker<'_, '_> {
 }
 
 /// The byte range that covers the revision holding a `/Contents` string
-/// at `start..end`: up to the `%%EOF` of the first revision whose
-/// `startxref` offset lies after the string, and up to one end-of-line
-/// marker after it; the end of the file when there is none.
+/// at `start..end`: up to the `%%EOF` of the first revision whose `%%EOF`
+/// lies after the string, and up to one end-of-line marker after it; the
+/// end of the file when there is none. (The `startxref` offset cannot
+/// decide this: a linearized file's first revision names its first-page
+/// section near the start of the file.)
 fn expected(document: &Document<'_>, start: usize, end: usize) -> ExpectedByteRange {
     let input = document.input();
     let revision = document
         .inventory()
         .revisions
         .iter()
-        .filter(|r| r.footer.xref_offset > end)
-        .min_by_key(|r| r.footer.xref_offset);
+        .find(|r| r.footer.eof.start >= end);
     let (stop, end_of_line) = match revision {
         Some(revision) => {
             let eof = revision.footer.eof.end;

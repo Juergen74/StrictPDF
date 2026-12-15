@@ -212,6 +212,15 @@ ones include 4 files the parser stops on for problems no PDF/A rule
 names; Jonny chose to keep the parser strict there (2026-12-15). After #49, 955 files
 are as expected and the 7 open ones are all linearized (M6).
 
+M6 status: linearized files are read since #50 (ISO 32000-1 Annex F). The
+first-page section and the main section it links forward to form the first
+revision; the first-page trailer is its trailer, which is what veraPDF
+checks for R-6.1.3-1. `build_inventory` now accounts for every byte of 300
+of the 310 corpus files (all 6 linearized ones included) and of the Isartor
+manual (linearized, hybrid, object streams). Conformance: 958 files as
+expected, 40 explained, none open. Hint tables are not decoded: no rule
+reads them.
+
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
 
