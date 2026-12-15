@@ -54,6 +54,10 @@ impl Validator {
                     IncompleteReason::BudgetExhausted {
                         resource: BudgetKind::Work,
                     }
+                } else if error.kind == SyntaxErrorKind::RetainedBudgetExhausted {
+                    IncompleteReason::BudgetExhausted {
+                        resource: BudgetKind::RetainedBytes,
+                    }
                 } else if error.is_inconclusive() {
                     IncompleteReason::Unsupported {
                         feature: error.detail,
