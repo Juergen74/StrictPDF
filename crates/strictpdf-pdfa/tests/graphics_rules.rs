@@ -437,19 +437,22 @@ fn jpeg2000_rules() {
         ..good
     };
     assert!(fails("R-6.2.8.3-2", specs, false));
-    assert!(!fails("R-6.2.8.3-2", specs, true));
+    // ISO 19005-3 §6.2.8.3: an image /ColorSpace does not exempt the data.
+    assert!(fails("R-6.2.8.3-2", specs, true));
     let method = JpxHeader {
         colr_method: 4,
         ..good
     };
     assert!(fails("R-6.2.8.3-3", method, false));
-    assert!(!fails("R-6.2.8.3-3", method, true));
+    // ISO 19005-3 §6.2.8.3: an image /ColorSpace does not exempt the data.
+    assert!(fails("R-6.2.8.3-3", method, true));
     let jab = JpxHeader {
         colr_enum_cs: Some(19),
         ..good
     };
     assert!(fails("R-6.2.8.3-4", jab, false));
-    assert!(!fails("R-6.2.8.3-4", jab, true));
+    // ISO 19005-3 §6.2.8.3: an image /ColorSpace does not exempt the data.
+    assert!(fails("R-6.2.8.3-4", jab, true));
     assert!(fails(
         "R-6.2.8.3-5",
         JpxHeader {
