@@ -4,7 +4,8 @@ description = "Profile-neutral PDF evidence engine for StrictPDF."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# glyph_list_names.rs is the Adobe Glyph List (BSD-3-Clause), see NOTICE.
+license = "MIT AND BSD-3-Clause"
 publish.workspace = true
 
 [dependencies]
