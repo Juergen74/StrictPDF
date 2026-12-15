@@ -292,7 +292,8 @@ fn form_fields_and_flags() {
             xfa: true
         })
     );
-    assert!(!form[0].needs_rendering);
+    // The key is present, though false (ISO 19005-3 §6.4.2 forbids the key).
+    assert!(form[0].needs_rendering);
     let actions = facts(set.actions);
     assert_eq!(actions[0].source, ActionSource::FieldEvent);
     assert_eq!(actions[0].subtype, name("JavaScript"));
