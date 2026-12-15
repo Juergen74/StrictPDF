@@ -3,6 +3,8 @@
 //! the `ihdr`, `bpcc` and `colr` boxes of the `jp2h` super box. The
 //! codestream itself is not read.
 
+use crate::colour::icc::{IccHeader, read_header};
+
 /// What the JP2 header says. Fields keep veraPDF's defaults when a box is
 /// missing or the header ends early.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +20,11 @@ pub struct JpxHeader {
     pub colr_method: i64,
     /// `EnumCS` of that box, when its method is 1.
     pub colr_enum_cs: Option<i64>,
+    /// The header of the ICC profile in that box, when its method is 2
+    /// or 3 (restricted or any ICC); `Err` when the profile is malformed
+    /// or cut short. Not part of veraPDF's model: ISO 19005-3 §6.2.8.3
+    /// wants such a profile to meet ISO 32000-1 §8.6.5.5.
+    pub colr_icc: Option<Result<IccHeader, &'static str>>,
     /// `BPC` of `ihdr` read as a signed byte, plus one (0 without one).
     pub bit_depth: i64,
     /// A `bpcc` box is present.
@@ -73,6 +80,7 @@ pub fn read(data: &[u8]) -> JpxHeader {
         approximate_specs: 0,
         colr_method: 0,
         colr_enum_cs: None,
+        colr_icc: None,
         bit_depth: 0,
         bpcc_box: false,
     };
@@ -108,6 +116,7 @@ struct Colr {
     method: i64,
     approximate: bool,
     enum_cs: Option<i64>,
+    icc: Option<Result<IccHeader, &'static str>>,
 }
 
 fn parse_header(reader: &mut Reader<'_>, left: u64, header: &mut JpxHeader) {
@@ -150,6 +159,7 @@ fn parse_header(reader: &mut Reader<'_>, left: u64, header: &mut JpxHeader) {
                         method,
                         approximate,
                         enum_cs: None,
+                        icc: None,
                     });
                     let mut read = 3;
                     if method == 1 {
@@ -161,6 +171,17 @@ fn parse_header(reader: &mut Reader<'_>, left: u64, header: &mut JpxHeader) {
                             last.enum_cs = Some(value);
                         }
                         read += 4;
+                    } else if method == 2 || method == 3 {
+                        // The rest of the box is the profile.
+                        let size = usize::try_from(in_box - 3).unwrap_or(usize::MAX);
+                        let icc = match reader.take(size) {
+                            Some(profile) => read_header(profile),
+                            None => Err("the ICC profile in the colr box is cut short"),
+                        };
+                        if let Some(last) = specs.last_mut() {
+                            last.icc = Some(icc);
+                        }
+                        read += in_box - 3;
                     }
                     reader.skip(in_box.saturating_sub(read));
                 }
@@ -185,6 +206,7 @@ fn parse_header(reader: &mut Reader<'_>, left: u64, header: &mut JpxHeader) {
     if let Some(colr) = chosen {
         header.colr_method = colr.method;
         header.colr_enum_cs = colr.enum_cs;
+        header.colr_icc = colr.icc;
     }
 }
 
@@ -235,6 +257,7 @@ mod tests {
                 approximate_specs: 0,
                 colr_method: 1,
                 colr_enum_cs: Some(16),
+                colr_icc: None,
                 bit_depth: 8,
                 bpcc_box: false,
             }
@@ -254,6 +277,23 @@ mod tests {
         // Two specs without APPROX: no method is chosen.
         let header = read(&jp2(&[ihdr(1, 0), colr(1, 0, 17), colr(2, 0, 0)]));
         assert_eq!((header.colr_method, header.colr_enum_cs), (0, None));
+    }
+
+    #[test]
+    fn reads_the_icc_profile_of_the_chosen_spec() {
+        let profile = crate::colour::icc::tests::profile(b"scnr", b"RGB ", 4);
+        let mut contents = vec![2, 0, 1];
+        contents.extend_from_slice(&profile);
+        let header = read(&jp2(&[ihdr(3, 7), boxed(b"colr", &contents)]));
+        assert_eq!(header.colr_method, 2);
+        let icc = header.colr_icc.unwrap().unwrap();
+        assert_eq!((icc.device_class, icc.colour_space), (*b"scnr", *b"RGB "));
+        // Four zero bytes are no profile.
+        let header = read(&jp2(&[ihdr(3, 7), colr(3, 0, 0)]));
+        assert!(matches!(header.colr_icc, Some(Err(_))));
+        // An enumerated space has none.
+        let header = read(&jp2(&[ihdr(3, 7), colr(1, 0, 16)]));
+        assert_eq!(header.colr_icc, None);
     }
 
     #[test]

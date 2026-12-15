@@ -169,7 +169,7 @@ const PREDEFINED_CMAP_SYSTEMS: &[(&[u8], &[u8], i64)] = &[
     (b"Identity-V", b"Identity", 0),
 ];
 
-fn label(font: &FontFact) -> String {
+pub(super) fn label(font: &FontFact) -> String {
     let kind = match font.role {
         FontRole::Descendant => "descendant font",
         _ => "font",
@@ -210,7 +210,7 @@ fn is_standard(font: &FontFact) -> bool {
 
 /// `check` on every font for which `subject` holds; not applicable
 /// without one.
-fn on_fonts(
+pub(super) fn on_fonts(
     evidence: &EvidenceSet,
     subject: fn(&FontFact) -> bool,
     check: impl Fn(&FontFact) -> Option<String>,
@@ -723,10 +723,10 @@ rule!(
     })
 );
 
-const GLYPHS: EvidenceRequest = EvidenceRequest::of(FactKind::Glyphs);
+pub(super) const GLYPHS: EvidenceRequest = EvidenceRequest::of(FactKind::Glyphs);
 
 /// The glyph, by font dictionary and code.
-fn glyph_label(glyph: &GlyphFact) -> String {
+pub(super) fn glyph_label(glyph: &GlyphFact) -> String {
     let font = match &glyph.font {
         FontKey::Object(o) => format!("font {} {}", o.num, o.generation),
         FontKey::Direct { container, .. } => {

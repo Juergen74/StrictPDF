@@ -368,7 +368,10 @@ rule!(
 /// undecided. ISO 19005-3 §6.2.8.3 restricts the JPEG 2000 data itself,
 /// so an image `/ColorSpace` exempts none of the checks (the veraPDF
 /// profile exempts such images from R-6.2.8.3-2, -3 and -4).
-fn on_jpx(evidence: &EvidenceSet, check: impl Fn(&JpxHeader) -> Option<String>) -> RuleOutcome {
+pub(super) fn on_jpx(
+    evidence: &EvidenceSet,
+    check: impl Fn(&JpxHeader) -> Option<String>,
+) -> RuleOutcome {
     let facts = evidence.xobjects.as_ref();
     let jpx = |x: &XObjectFact| x.image.as_ref().and_then(|i| i.jpx.clone());
     let unread = facts.is_some_and(|f| {

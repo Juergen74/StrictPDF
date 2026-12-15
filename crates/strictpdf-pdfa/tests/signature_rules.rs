@@ -57,6 +57,7 @@ fn signature() -> SignatureFact {
         contents: Some(PkcsData::Parsed {
             signer_infos: 1,
             certificates: 1,
+            unsigned_revocation: false,
         }),
         references: vec![],
     }
@@ -185,7 +186,8 @@ fn pkcs_rules() {
                 r,
                 Some(PkcsData::Parsed {
                     signer_infos: 1,
-                    certificates: 2
+                    certificates: 2,
+                    unsigned_revocation: false,
                 })
             ),
             RuleOutcome::Passed
@@ -200,7 +202,8 @@ fn pkcs_rules() {
             certificate,
             Some(PkcsData::Parsed {
                 signer_infos: 1,
-                certificates: 0
+                certificates: 0,
+                unsigned_revocation: false,
             })
         ),
         RuleOutcome::Failed(_)
@@ -210,7 +213,8 @@ fn pkcs_rules() {
             signers,
             Some(PkcsData::Parsed {
                 signer_infos: 2,
-                certificates: 1
+                certificates: 1,
+                unsigned_revocation: false,
             })
         ),
         RuleOutcome::Failed(_)

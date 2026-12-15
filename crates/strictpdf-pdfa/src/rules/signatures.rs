@@ -12,7 +12,7 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn signature(fact: &SignatureFact) -> String {
+pub(super) fn signature(fact: &SignatureFact) -> String {
     match fact.object {
         Some(object) => format!("signature {} {}", object.num, object.generation),
         None => "direct signature dictionary".to_owned(),

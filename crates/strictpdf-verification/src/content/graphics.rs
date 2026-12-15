@@ -442,7 +442,7 @@ impl GraphicsOutput {
 
 /// The JPEG 2000 header of an image whose filters include `/JPXDecode`.
 /// Only data with `/JPXDecode` as its single filter is read.
-fn jpx(
+pub(super) fn jpx(
     document: &Document<'_>,
     object: &Arc<ResolvedObject>,
     budget: &mut WorkBudget,

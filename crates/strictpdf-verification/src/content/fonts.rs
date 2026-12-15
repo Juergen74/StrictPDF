@@ -222,6 +222,9 @@ pub struct FontDescriptorFact {
     pub cid_set: CidSet,
     /// `/MissingWidth`, when a number.
     pub missing_width: Option<Width>,
+    /// The `OS/2` fsType (embedding licensing rights) of a TrueType or
+    /// OpenType program, when its data was read and holds one.
+    pub fs_type: Option<u16>,
 }
 
 impl FontDescriptorFact {
@@ -1449,7 +1452,7 @@ impl FontsOutput {
         font_subtype: &NameEntry,
         streams: &[Option<(Arc<ResolvedObject>, NameEntry)>; 3],
         budget: &mut WorkBudget,
-    ) -> Result<FontProgram, IncompleteReason> {
+    ) -> Result<(FontProgram, Option<u16>), IncompleteReason> {
         let [file, file2, file3] = streams;
         let is = |name: &[u8]| font_subtype.is(name);
         let plain = |stream: &Option<(Arc<ResolvedObject>, NameEntry)>, reader| {
@@ -1481,15 +1484,22 @@ impl FontsOutput {
             None
         };
         let Some((stream, reader)) = choice else {
-            return Ok(FontProgram::None);
+            return Ok((FontProgram::None, None));
         };
-        let read = |data: &[u8]| match reader {
-            Reader::Sfnt => super::sfnt::read(data).map(FontProgram::TrueType),
-            Reader::Type1 => super::type1::read(data).map(FontProgram::Type1),
-            Reader::Cff => super::cff::read(data).map(FontProgram::Cff),
-            Reader::OpenTypeCff => super::sfnt::cff_table(data)
-                .and_then(super::cff::read)
-                .map(FontProgram::Cff),
+        let read = |data: &[u8]| {
+            let program = match reader {
+                Reader::Sfnt => super::sfnt::read(data).map(FontProgram::TrueType),
+                Reader::Type1 => super::type1::read(data).map(FontProgram::Type1),
+                Reader::Cff => super::cff::read(data).map(FontProgram::Cff),
+                Reader::OpenTypeCff => super::sfnt::cff_table(data)
+                    .and_then(super::cff::read)
+                    .map(FontProgram::Cff),
+            };
+            let fs_type = match reader {
+                Reader::Sfnt | Reader::OpenTypeCff => super::sfnt::fs_type(data),
+                Reader::Type1 | Reader::Cff => None,
+            };
+            (program, fs_type)
         };
         Ok(
             match self.read_stream(
@@ -1499,10 +1509,12 @@ impl FontsOutput {
                 budget,
                 read,
             )? {
-                StreamRead::Read(Ok(program)) => program,
-                StreamRead::Read(Err(problem)) => FontProgram::Malformed(problem),
-                StreamRead::Invalid => FontProgram::Undecodable,
-                StreamRead::Unread => FontProgram::Unread,
+                StreamRead::Read((Ok(program), fs_type)) => (program, fs_type),
+                StreamRead::Read((Err(problem), fs_type)) => {
+                    (FontProgram::Malformed(problem), fs_type)
+                }
+                StreamRead::Invalid => (FontProgram::Undecodable, None),
+                StreamRead::Unread => (FontProgram::Unread, None),
             },
         )
     }
@@ -1605,7 +1617,7 @@ impl FontsOutput {
             });
             streams[i] = Some((stream, subtype));
         }
-        let program = self.font_program(document, font_subtype, &streams, budget)?;
+        let (program, fs_type) = self.font_program(document, font_subtype, &streams, budget)?;
         let char_set = match self.kind(document, &descriptor, b"CharSet", at, budget)? {
             Some(ValueKind::String(s)) => Some(glyph_names(&s.bytes)),
             _ => None,
@@ -1620,6 +1632,7 @@ impl FontsOutput {
             .and_then(|kind| number_value(&kind));
         Ok(Some(FontDescriptorFact {
             missing_width,
+            fs_type,
             flags,
             font_file,
             program,

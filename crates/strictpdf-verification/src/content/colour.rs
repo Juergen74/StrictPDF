@@ -8,13 +8,17 @@
 //! and DeviceN alternates and the underlying space of a Pattern space.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use strictpdf_core::{IncompleteReason, ObjRef, Provenance, WorkBudget};
-use strictpdf_document::{CategoryLookup, Deref, Document, Field, ResourceCategory};
+use strictpdf_document::{
+    CategoryLookup, Deref, Document, Field, ResolvedObject, ResourceCategory,
+};
 use strictpdf_parser::Value;
 
 use super::ContentContext;
 use super::discovery::Scope;
+use super::graphics::JpxData;
 use super::paint::value_of;
 use crate::Observation;
 use crate::colour::icc::{IccHeader, profile_header};
@@ -148,9 +152,14 @@ fn context_of_initial(context: &ContentContext) -> bool {
 #[derive(Debug, Clone)]
 struct Named {
     value: Value,
+    /// The indirect object the value is, when it is one.
+    object: Option<Arc<ResolvedObject>>,
 }
 
 type Result_<T> = Result<T, IncompleteReason>;
+
+/// The JPEG 2000 enumerated colour space CMYK (ISO/IEC 15444-2 M.11.7.2).
+const JPX_CMYK: i64 = 12;
 
 impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
     pub fn new(
@@ -294,6 +303,17 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
                 }
                 if let Some(space) = field(b"ColorSpace", budget) {
                     self.space(&space, false, false, 0, profiles, &mut uses, budget)?;
+                } else if let Some(object) = &image.object
+                    && let Some(JpxData::Read(header)) =
+                        super::graphics::jpx(self.document, object, budget)
+                    && header.colr_method == 1
+                    && header.colr_enum_cs == Some(JPX_CMYK)
+                {
+                    // ISO 19005-3 §6.2.8.3: JPEG 2000 data in the
+                    // enumerated CMYK space, with no /ColorSpace to
+                    // override it, effectively uses DeviceCMYK, so
+                    // §6.2.4.3 applies (veraPDF does not check this).
+                    self.device(DeviceFamily::Cmyk, false, profiles, &mut uses, budget)?;
                 }
                 ColourSource::Image
             }
@@ -721,6 +741,7 @@ impl<'u, 'd, 'a> Tracker<'u, 'd, 'a> {
         match self.document.field(dictionary, name, budget) {
             Field::Present(_, Deref::Value(v)) => Ok(Some(Named {
                 value: v.value().clone(),
+                object: v.object().cloned(),
             })),
             Field::Incomplete(reason) | Field::Present(_, Deref::Incomplete(reason)) => Err(reason),
             _ => Ok(None),

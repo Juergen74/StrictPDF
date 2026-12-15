@@ -6,8 +6,9 @@
 use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    EvidenceSet, ExtGStateFact, Facts, FormEntries, HalftoneFact, ImageEntries, ImageRole,
-    IntentSource, JpxData, JpxHeader, NameEntry, Observation, RenderingIntentFact, XObjectFact,
+    EvidenceSet, ExtGStateFact, Facts, FormEntries, HalftoneFact, IccHeader, ImageEntries,
+    ImageRole, IntentSource, JpxData, JpxHeader, NameEntry, Observation, RenderingIntentFact,
+    XObjectFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -399,6 +400,7 @@ fn jpeg2000_rules() {
         colr_enum_cs: Some(16),
         bit_depth: 8,
         bpcc_box: false,
+        colr_icc: None,
     };
     let jpx = |header: JpxHeader, has_colour_space: bool| {
         let mut x = image(ImageRole::XObject);
@@ -477,6 +479,37 @@ fn jpeg2000_rules() {
         },
         true
     ));
+    // ISO 19005-3 §6.2.8.3 supplementary check on an embedded ICC profile.
+    let icc = "ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header";
+    assert!(rule(icc).supplementary());
+    assert_eq!(
+        on_xobjects(icc, vec![jpx(good, false)], Completeness::Complete),
+        RuleOutcome::NotApplicable
+    );
+    let profile = |class: &[u8; 4], space: &[u8; 4], major| JpxHeader {
+        colr_method: 2,
+        colr_enum_cs: None,
+        colr_icc: Some(Ok(IccHeader {
+            version: [major, 0, 0, 0],
+            device_class: *class,
+            colour_space: *space,
+            connection_space: *b"XYZ ",
+        })),
+        ..good
+    };
+    assert!(xobject_passes(
+        icc,
+        jpx(profile(b"mntr", b"RGB ", 4), false)
+    ));
+    assert!(fails(icc, profile(b"link", b"RGB ", 4), false));
+    assert!(fails(icc, profile(b"mntr", b"HSV ", 4), false));
+    // No version cut-off.
+    assert!(xobject_passes(icc, jpx(profile(b"prtr", b"CMYK", 5), false)));
+    let cut = JpxHeader {
+        colr_icc: Some(Err("the profile is cut short")),
+        ..good
+    };
+    assert!(fails(icc, cut, false));
     // Unread data leaves the rules undecided.
     let mut unread = image(ImageRole::XObject);
     if let Some(entries) = unread.image.as_mut() {

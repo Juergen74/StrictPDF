@@ -38,6 +38,51 @@ macro_rules! rule {
     };
 }
 
+/// A supplementary check (an `ISO-…` id, [`Rule::supplementary`]) whose
+/// whole implementation is its `evaluate` body.
+///
+/// [`Rule::supplementary`]: crate::Rule::supplementary
+macro_rules! supplementary {
+    (
+        $(#[$doc:meta])*
+        $name:ident, $id:literal, $clause:literal, $description:literal,
+        $request:expr, |$evidence:ident| $body:expr
+    ) => {
+        $(#[$doc])*
+        #[derive(Debug)]
+        pub(crate) struct $name;
+
+        impl crate::Rule for $name {
+            fn id(&self) -> crate::RuleId {
+                crate::RuleId($id)
+            }
+
+            fn clause(&self) -> crate::Clause {
+                crate::Clause($clause)
+            }
+
+            fn description(&self) -> &'static str {
+                $description
+            }
+
+            fn requires(&self) -> strictpdf_verification::EvidenceRequest {
+                $request
+            }
+
+            fn supplementary(&self) -> bool {
+                true
+            }
+
+            fn evaluate(
+                &self,
+                $evidence: &strictpdf_verification::EvidenceSet,
+            ) -> crate::RuleOutcome {
+                $body
+            }
+        }
+    };
+}
+
 pub(crate) mod actions;
 pub(crate) mod annotations;
 pub(crate) mod colour;
