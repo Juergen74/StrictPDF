@@ -18,9 +18,10 @@ nothing here edits it.
 4. Every migrated module loses its `RuleOutcome`/`RuleResult` imports below
    the PDF/A layer: those modules are split into an *observe* half
    (verification) and an *evaluate* half (pdfa).
-5. ISO and ICC reference texts in `docs/references` are licensed material and
-   git-ignored in the reference. Do not copy them into the new repository;
-   point to the local path.
+5. ISO and ICC reference texts are licensed material. They live only in
+   `StrictPDF-reference/docs/references` (git-ignored there): ISO 19005-3,
+   ISO 32000-1 and -2, TechNote 0010, the XMP specification and ICC.1.
+   Never copy or quote them into this repository; cite clause numbers.
 
 ## 2. PdfCraft: what was left behind
 
@@ -83,9 +84,9 @@ listed in `tools/conformance/expected.txt`, and the run fails when a verdict
 differs from that list in either direction. Unlike option B this *is* an
 oracle: a deviation is a bug until shown otherwise.
 
-Getting the files: `git clone --depth 1 --filter=blob:none --sparse
-https://github.com/veraPDF/veraPDF-corpus`, then `git sparse-checkout set
-PDF_A-2b PDF_A-3b`.
+Getting the files: `tools/conformance/fetch-corpus.sh [DIR]` makes a sparse,
+blob-less clone at the pinned commit (about 60 MB) and prints its path. Both
+harnesses run nightly on the self-hosted runner (CI_RUNNER.md).
 
 Other tools 0.8 used for a second opinion, not as oracles: QPDF
 (`--check`, `--show-xref`, `--show-linearization`) and the veraPDF CLI
