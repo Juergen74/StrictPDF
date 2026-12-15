@@ -1,8 +1,7 @@
 name: CI
 
-# Linux jobs run on the self-hosted Podman runner (label `strictpdf`, see
-# docs/CI_RUNNER.md), which costs no GitHub Actions minutes. Windows needs a
-# GitHub-hosted runner, so it runs weekly and on demand only.
+# GitHub-hosted runners only. The weekly run catches new stable lints and
+# toolchain changes between pushes.
 on:
   push:
     branches: [main]
@@ -21,7 +20,7 @@ concurrency:
 jobs:
   test:
     name: linux / ${{ matrix.toolchain }}
-    runs-on: [self-hosted, linux, strictpdf]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -33,6 +32,11 @@ jobs:
         with:
           toolchain: ${{ matrix.toolchain }}
           components: clippy, rustfmt
+      - name: Cache veraPDF corpus
+        uses: actions/cache@v4
+        with:
+          path: ~/corpus/veraPDF-corpus
+          key: verapdf-corpus-${{ runner.os }}-${{ hashFiles('tools/conformance/fetch-corpus.sh') }}
       - name: Fetch test corpus
         run: tools/fetch-test-corpus.sh
       - name: Format
@@ -45,16 +49,14 @@ jobs:
         run: cargo +${{ matrix.toolchain }} run -p layer-check --locked
 
   deny:
-    runs-on: [self-hosted, linux, strictpdf]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: cargo deny
-        run: cargo deny check
+      - uses: EmbarkStudios/cargo-deny-action@v2
 
   windows:
     name: windows / stable
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -62,6 +64,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: Cache veraPDF corpus
+        uses: actions/cache@v4
+        with:
+          path: ~/corpus/veraPDF-corpus
+          key: verapdf-corpus-${{ runner.os }}-${{ hashFiles('tools/conformance/fetch-corpus.sh') }}
       - name: Fetch test corpus
         shell: bash
         run: tools/fetch-test-corpus.sh

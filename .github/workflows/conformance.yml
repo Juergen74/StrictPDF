@@ -1,12 +1,12 @@
 name: Conformance
 
-# Nightly full-corpus run on the self-hosted runner (docs/CI_RUNNER.md):
+# Nightly full-corpus run on a GitHub-hosted runner:
 #   - conformance: verdicts on all 998 veraPDF PDF_A-2b/3b test files; fails
 #     when any verdict differs from tools/conformance/expected.txt.
 #   - corpus-diff: rule-by-rule comparison of the 310 baseline files with the
 #     frozen 0.8.192 results; fails on a regression or an unexplained change.
-# The veraPDF corpus is pinned (tools/conformance/fetch-corpus.sh) and kept in
-# the runner's home directory, so only the first run downloads it.
+# The veraPDF corpus is pinned (tools/conformance/fetch-corpus.sh) and cached
+# between runs, keyed by that script.
 on:
   schedule:
     - cron: "0 2 * * *"
@@ -22,10 +22,16 @@ concurrency:
 jobs:
   corpus:
     name: veraPDF corpus
-    runs-on: [self-hosted, linux, strictpdf]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache veraPDF corpus
+        uses: actions/cache@v4
+        with:
+          path: ~/corpus/veraPDF-corpus
+          key: verapdf-corpus-${{ runner.os }}-${{ hashFiles('tools/conformance/fetch-corpus.sh') }}
       - name: Fetch pinned corpus
         run: |
           dir=$(tools/conformance/fetch-corpus.sh)
