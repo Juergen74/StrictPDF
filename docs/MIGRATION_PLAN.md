@@ -141,6 +141,11 @@ generation field is one byte wide (it cannot hold 65535), as when the field
 is absent. Conformance: 962 files as expected, 36 explained, none open.
 Hint tables are not decoded: no rule reads them.
 
+ISO 19005-3 review (2026-12-15): all 146 rules read against the clause
+text. Ten rules now follow the standard where the veraPDF profile
+differs (PDFA_RULE_NOTES §7); one of them, R-6.2.11.3.1-1, changes two
+corpus verdicts. Conformance: 960 as expected, 38 explained, none open.
+
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
 
