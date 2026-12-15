@@ -7,6 +7,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use strictpdf_core::{Limits, WorkBudget};
+
 use strictpdf_parser::{
     EntryCheck, EntryKind, ObjectParse, StructureLimits, SyntaxErrorKind, XrefStream,
     build_inventory, parse_companion_xref_stream, parse_final_xref_section, parse_footer,
@@ -130,7 +132,12 @@ fn corpus_structure_smoke() {
             }
             Ok(section) => {
                 assert!(section.span.end <= bytes.len());
-                if let Ok(checks) = verify_entries(&bytes, &section, limits) {
+                if let Ok(checks) = verify_entries(
+                    &bytes,
+                    &section,
+                    limits,
+                    &mut WorkBudget::new(Limits::default()),
+                ) {
                     for (_, check) in checks {
                         match check {
                             EntryCheck::Verified { span } => {

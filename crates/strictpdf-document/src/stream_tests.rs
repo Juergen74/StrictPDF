@@ -105,11 +105,16 @@ fn flate_streams_decode_and_are_charged() {
     let doc = open(&pdf, &inv);
     let mut budget = WorkBudget::unlimited();
     let access = doc.stream(&object(&doc, 3), &mut budget).unwrap();
+    let before = budget.remaining(BudgetKind::Work);
     let Decoded::Data(data) = doc.decode(&access, &mut budget) else {
         panic!("flate did not decode");
     };
     assert!(data.is_filtered());
     assert_eq!(&*data.bytes, b"hello world");
+    // The work done, not a reservation for the 16 MiB stream limit: the
+    // encoded bytes, 11 inflated and 11 output bytes.
+    let encoded = len_of(&zlib(b"hello world"));
+    assert_eq!(before - budget.remaining(BudgetKind::Work), encoded + 22);
     assert_eq!(budget.retained().used(), 11);
     assert_eq!(budget.remaining(BudgetKind::DecodedBytes), u64::MAX - 11);
     drop(data);
@@ -262,6 +267,52 @@ fn decoding_limits_are_incomplete_not_invalid() {
             .unwrap_err()
             .contains("RetainedBytes")
     );
+}
+
+fn len_of(data: &[u8]) -> u64 {
+    u64::try_from(data.len()).unwrap()
+}
+
+#[test]
+fn the_work_budget_caps_decoding_exactly() {
+    let encoded = zlib(&[b'a'; 1000]);
+    let pdf = with_stream("/Filter /FlateDecode", &encoded, &[], "");
+    let needed = len_of(&encoded) + 2000;
+    let inv = inventory(&pdf);
+    let doc = open(&pdf, &inv);
+    let access = doc
+        .stream(&object(&doc, 3), &mut WorkBudget::unlimited())
+        .unwrap();
+    let mut short = WorkBudget::new(Limits::unlimited().with_work(needed - 1));
+    assert!(matches!(
+        doc.decode(&access, &mut short),
+        Decoded::Incomplete(IncompleteReason::BudgetExhausted {
+            resource: BudgetKind::Work
+        })
+    ));
+    let mut exact = WorkBudget::new(Limits::unlimited().with_work(needed));
+    assert!(matches!(doc.decode(&access, &mut exact), Decoded::Data(_)));
+    assert_eq!(exact.remaining(BudgetKind::Work), 0);
+}
+
+/// Each decode used to reserve its worst case (input plus twice the 16 MiB
+/// stream limit) from the default 256 Mi work budget, so a file stopped
+/// decoding at its eighth Flate stream (the 40k-object Isartor file
+/// `isartor-6-1-12-t01-fail-a.pdf`). DESIGN_RATIONALE §2.3.
+#[test]
+fn many_flate_streams_fit_the_default_budget() {
+    let encoded = zlib(&[b'a'; 1000]);
+    let pdf = with_stream("/Filter /FlateDecode", &encoded, &[], "");
+    let inv = inventory(&pdf);
+    let doc = open(&pdf, &inv);
+    let mut budget = WorkBudget::new(Limits::default());
+    let access = doc.stream(&object(&doc, 3), &mut budget).unwrap();
+    let before = budget.remaining(BudgetKind::Work);
+    for _ in 0..1000 {
+        assert!(matches!(doc.decode(&access, &mut budget), Decoded::Data(_)));
+    }
+    let used = before - budget.remaining(BudgetKind::Work);
+    assert_eq!(used, 1000 * (len_of(&encoded) + 2000));
 }
 
 #[test]

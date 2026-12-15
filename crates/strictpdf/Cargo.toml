@@ -15,6 +15,7 @@ strictpdf-verification.workspace = true
 strictpdf-pdfa.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 test-pdf.workspace = true
 
 [lints]
