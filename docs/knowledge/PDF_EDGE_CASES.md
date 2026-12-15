@@ -179,8 +179,8 @@ deliberately pinned down by a regression test.
 |---|---|---|
 | `/Encrypt` present | R-6.1.3-2 fails. Read the trailer before any library strips it. Never "authenticate" with an empty password. | `PARSER_RELIABILITY.md` |
 | Stream with `/F` (external data) | Unsupported for parsing; R-6.1.7.1-3 fails. Corpus: `isartor-6-1-7-t04-fail-a/b/c.pdf`. | corpus classification |
-| `stream` followed by a space instead of EOL | Invalid stream boundary; the parse stops (`InvalidStreamEol`) and since #49 R-6.1.7.1-2 fails. Corpus: `isartor-6-1-7-t01-fail-a.pdf`. | same |
-| Missing `endstream` at the declared length | Invalid; the parse stops. Since #49 the problem says why: white space without an EOL before `endstream` (`EndstreamEol`, R-6.1.7.1-2 fails), `endstream` elsewhere in the object (`StreamLength`, R-6.1.7.1-1 fails), or none before `endobj` (`MissingEndstream`, no rule). Corpus: `isartor-6-1-7-t02-fail-a.pdf`. | same |
-| `xref` followed by white space before its EOL | The parse stops (`XrefKeywordEol`); since #49 R-6.1.4-2 fails. Corpus: veraPDF `6-1-4-t01-fail-a.pdf`. | veraPDF `xrefEOLMarkersComplyPDFA` |
+| `stream` followed by a space instead of EOL | Invalid stream boundary; the parse stops (`InvalidStreamEol`) and since #48 R-6.1.7.1-2 fails. Corpus: `isartor-6-1-7-t01-fail-a.pdf`. | same |
+| Missing `endstream` at the declared length | Invalid; the parse stops. Since #48 the problem says why: white space without an EOL before `endstream` (`EndstreamEol`, R-6.1.7.1-2 fails), `endstream` elsewhere in the object (`StreamLength`, R-6.1.7.1-1 fails), or none before `endobj` (`MissingEndstream`, no rule). Corpus: `isartor-6-1-7-t02-fail-a.pdf`. | same |
+| `xref` followed by white space before its EOL | The parse stops (`XrefKeywordEol`); since #48 R-6.1.4-2 fails. Corpus: veraPDF `6-1-4-t01-fail-a.pdf`. | veraPDF `xrefEOLMarkersComplyPDFA` |
 | 4 MB file with ~40k objects | 0.8's work estimate (`in-use × input bytes`) hit its limit. Use linear estimates. Corpus: `isartor-6-1-12-t01-fail-a.pdf`. | same |
 | Annotation `/F` ≥ 1024 | Proves a reserved bit is set (§12.5.3). Negative values: signed representation unresolved. | `IMPLEMENTATION_STATUS.md` |
