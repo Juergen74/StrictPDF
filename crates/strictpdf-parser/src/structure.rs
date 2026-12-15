@@ -149,9 +149,40 @@ pub fn parse_indirect_object_with_length(
     input: &[u8],
     offset: usize,
     limits: StructureLimits,
-    mut resolve_length: impl FnMut(ObjRef) -> Option<(u64, ByteSpan)>,
+    resolve_length: impl FnMut(ObjRef) -> Option<(u64, ByteSpan)>,
 ) -> Result<ObjectParse, SyntaxError> {
     let mut parser = Parser::over_file(input, limits.object);
+    parse_at(&mut parser, input, offset, limits, resolve_length)
+}
+
+/// As [`parse_indirect_object`], and how far a failed parse read: the
+/// furthest of the parser's position and the error's offset, so a malformed
+/// token that reports its start still counts the bytes scanned.
+pub(crate) fn parse_indirect_object_reading(
+    input: &[u8],
+    offset: usize,
+    limits: StructureLimits,
+) -> (Result<ObjectParse, SyntaxError>, usize) {
+    let mut parser = Parser::over_file(input, limits.object);
+    let result = parse_at(&mut parser, input, offset, limits, |_| None);
+    let read = match &result {
+        Ok(ObjectParse::Complete(object)) => object.parsed_bytes(),
+        Ok(ObjectParse::NeedsLength { data_start, .. }) => data_start.saturating_sub(offset),
+        Err(error) => parser
+            .position()
+            .max(error.offset.saturating_add(1))
+            .saturating_sub(offset),
+    };
+    (result, read)
+}
+
+fn parse_at(
+    parser: &mut Parser<'_>,
+    input: &[u8],
+    offset: usize,
+    limits: StructureLimits,
+    mut resolve_length: impl FnMut(ObjRef) -> Option<(u64, ByteSpan)>,
+) -> Result<ObjectParse, SyntaxError> {
     if offset >= input.len() {
         return Err(SyntaxError::new(
             Kind::InvalidOffset,
@@ -169,7 +200,7 @@ pub fn parse_indirect_object_with_length(
     parser.seek(offset)?;
 
     let first = required(
-        &mut parser,
+        parser,
         Kind::InvalidObjectNumber,
         offset,
         "missing object number",
@@ -193,7 +224,7 @@ pub fn parse_indirect_object_with_length(
     }
 
     let second = required(
-        &mut parser,
+        parser,
         Kind::InvalidGeneration,
         first_end,
         "missing generation number",
@@ -218,12 +249,7 @@ pub fn parse_indirect_object_with_length(
     // Both fit: the limits are at most u32::MAX and u16::MAX.
     let id = ObjRef::new(num as u32, generation as u16);
 
-    let obj = required(
-        &mut parser,
-        Kind::MissingObj,
-        second_end,
-        "missing obj keyword",
-    )?;
+    let obj = required(parser, Kind::MissingObj, second_end, "missing obj keyword")?;
     if obj.span.start == second_end || !is_keyword(&obj, b"obj") {
         return Err(SyntaxError::new(
             Kind::MissingObj,
@@ -234,7 +260,7 @@ pub fn parse_indirect_object_with_length(
     let header = span(offset, obj.span.end);
 
     let body_token = required(
-        &mut parser,
+        parser,
         Kind::MissingBody,
         obj.span.end,
         "missing object body",
@@ -248,7 +274,7 @@ pub fn parse_indirect_object_with_length(
     }
     let body = parser.parse_token(body_token)?;
     let next = required(
-        &mut parser,
+        parser,
         Kind::MissingEndobj,
         body.span.end,
         "missing endobj keyword",
@@ -287,7 +313,7 @@ pub fn parse_indirect_object_with_length(
         }
         parser.seek(end_pos)?;
         let end = required(
-            &mut parser,
+            parser,
             Kind::MissingEndobj,
             end_pos,
             "missing endobj after stream",

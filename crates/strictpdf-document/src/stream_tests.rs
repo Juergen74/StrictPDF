@@ -117,9 +117,9 @@ fn flate_streams_decode_and_are_charged() {
     assert!(data.is_filtered());
     assert_eq!(&*data.bytes, b"hello world");
     // The work done, not a reservation for the 16 MiB stream limit: the
-    // encoded bytes, 11 inflated and 11 output bytes.
+    // encoded bytes and 11 inflated bytes (no predictor: they are the output).
     let encoded = len_of(&zlib(b"hello world"));
-    assert_eq!(before - budget.remaining(BudgetKind::Work), encoded + 22);
+    assert_eq!(before - budget.remaining(BudgetKind::Work), encoded + 11);
     assert_eq!(budget.retained().used(), 11);
     assert_eq!(budget.remaining(BudgetKind::DecodedBytes), u64::MAX - 11);
     drop(data);
@@ -282,7 +282,7 @@ fn len_of(data: &[u8]) -> u64 {
 fn the_work_budget_caps_decoding_exactly() {
     let encoded = zlib(&[b'a'; 1000]);
     let pdf = with_stream("/Filter /FlateDecode", &encoded, &[], "");
-    let needed = len_of(&encoded) + 2000;
+    let needed = len_of(&encoded) + 1000;
     let inv = inventory(&pdf);
     let doc = open(&pdf, &inv);
     let access = doc
@@ -317,7 +317,7 @@ fn many_flate_streams_fit_the_default_budget() {
         assert!(matches!(doc.decode(&access, &mut budget), Decoded::Data(_)));
     }
     let used = before - budget.remaining(BudgetKind::Work);
-    assert_eq!(used, 1000 * (len_of(&encoded) + 2000));
+    assert_eq!(used, 1000 * (len_of(&encoded) + 1000));
 }
 
 #[test]

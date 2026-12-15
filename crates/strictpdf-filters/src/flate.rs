@@ -5,7 +5,8 @@
 
 use flate2::{Decompress, FlushDecompress, Status};
 
-use crate::{DecodeError, Predictor, reverse_predictor};
+use crate::predictor::reverse_predictor_counted;
+use crate::{DecodeError, Predictor};
 
 /// Size of the scratch buffer used per decompression step.
 pub const CHUNK_BYTES: usize = 8192;
@@ -16,10 +17,11 @@ pub fn decode(encoded: &[u8], predictor: Predictor, limit: usize) -> Result<Vec<
 }
 
 /// As [`decode`], and also returns the work the decode did, in bytes: the
-/// input, the inflated data and the final output. When decoding fails it is
-/// the work done before the failure, so callers can charge what was spent
-/// instead of a worst case. Never more than [`max_work_bytes`] for the same
-/// input and limit.
+/// input the inflater read, the bytes it inflated and the bytes a predictor
+/// wrote (none without one: the inflated data is the output). When decoding
+/// fails it is the work done before the failure, so callers can charge what
+/// was spent instead of a worst case. Never more than [`max_work_bytes`] for
+/// the same input and limit.
 pub fn decode_counted(
     encoded: &[u8],
     predictor: Predictor,
@@ -30,8 +32,8 @@ pub fn decode_counted(
         Err(error) => return (Err(error), 0),
     };
     let mut inflated = Vec::new();
-    let consumed = inflate_into(encoded, inflate_limit, &mut inflated);
-    let read = encoded.len().saturating_add(inflated.len());
+    let mut sink = |chunk: &[u8]| push(&mut inflated, chunk);
+    let (consumed, read) = run_inflate(encoded, inflate_limit, usize::MAX, &mut sink);
     match consumed {
         Err(error) => return (Err(error), read),
         Ok(consumed) if consumed != encoded.len() => {
@@ -40,29 +42,23 @@ pub fn decode_counted(
         }
         Ok(_) => {}
     }
-    // Undoing a predictor writes at most one byte per inflated byte.
-    let unpredicted = inflated.len().min(limit);
-    match reverse_predictor(inflated, predictor, limit) {
-        Ok(output) => {
-            let work = read.saturating_add(output.len());
-            (Ok(output), work)
-        }
-        Err(error) => (Err(error), read.saturating_add(unpredicted)),
-    }
+    let (output, written) = reverse_predictor_counted(inflated, predictor, limit);
+    (output, read.saturating_add(written))
 }
 
 /// Upper bound on the work [`decode_counted`] reports for an input of
-/// `encoded_len` bytes and an output limit: input, intermediate output and
-/// final output.
+/// `encoded_len` bytes and an output limit: input, inflated data and, with
+/// a predictor, its output.
 pub fn max_work_bytes(
     encoded_len: usize,
     predictor: Predictor,
     output_limit: usize,
 ) -> Result<usize, DecodeError> {
     let intermediate = intermediate_limit(predictor, output_limit)?;
+    let written = if predictor.mode == 1 { 0 } else { output_limit };
     encoded_len
         .checked_add(intermediate)
-        .and_then(|total| total.checked_add(output_limit))
+        .and_then(|total| total.checked_add(written))
         .ok_or(DecodeError::ResourceLimit("Flate work bound overflow"))
 }
 
@@ -74,9 +70,21 @@ pub fn output_limit_for_work(
     predictor: Predictor,
     work: usize,
 ) -> Option<usize> {
-    let per_output_byte = if predictor.is_png() { 3 } else { 2 };
+    let per_output_byte = match predictor {
+        p if p.mode == 1 => 1,
+        p if p.is_png() => 3,
+        _ => 2,
+    };
     work.checked_sub(encoded_len)
         .map(|left| left / per_output_byte)
+}
+
+fn push(output: &mut Vec<u8>, chunk: &[u8]) -> Result<(), DecodeError> {
+    output
+        .try_reserve(chunk.len())
+        .map_err(|_| DecodeError::ResourceLimit("Flate output allocation failed"))?;
+    output.extend_from_slice(chunk);
+    Ok(())
 }
 
 /// PNG predictors add one tag byte per row, so the inflated data may be
@@ -116,13 +124,7 @@ pub fn inflate_prefix(encoded: &[u8], limit: usize) -> Result<(Vec<u8>, usize), 
 /// Inflates into `output`, which keeps what was inflated when this fails.
 /// Returns the number of input bytes the zlib stream occupies.
 fn inflate_into(encoded: &[u8], limit: usize, output: &mut Vec<u8>) -> Result<usize, DecodeError> {
-    let mut sink = |chunk: &[u8]| {
-        output
-            .try_reserve(chunk.len())
-            .map_err(|_| DecodeError::ResourceLimit("Flate output allocation failed"))?;
-        output.extend_from_slice(chunk);
-        Ok(())
-    };
+    let mut sink = |chunk: &[u8]| push(output, chunk);
     run_inflate(encoded, limit, usize::MAX, &mut sink).0
 }
 
@@ -272,7 +274,8 @@ mod tests {
         let data = zip(&[7u8; 100]);
         let (output, work) = decode_counted(&data, none, 1000);
         assert_eq!(output.unwrap().len(), 100);
-        assert_eq!(work, data.len() + 100 + 100);
+        // Without a predictor the inflated data is the output.
+        assert_eq!(work, data.len() + 100);
         assert!(work <= max_work_bytes(data.len(), none, 1000).unwrap());
 
         // PNG Up, 4 rows of 3 columns: 16 inflated bytes, 12 output bytes.
@@ -282,13 +285,29 @@ mod tests {
         assert_eq!(output.unwrap().len(), 12);
         assert_eq!(work, rows.len() + 16 + 12);
 
-        // A failure reports what it read before stopping.
-        let (output, work) = decode_counted(&data, none, 10);
+        // A failure reports what it read before stopping, not the input it
+        // never reached.
+        let big = zip(&(0..200_000u32)
+            .map(|i| (i * 7919 % 251) as u8)
+            .collect::<Vec<_>>());
+        let (output, work) = decode_counted(&big, none, 10);
         assert!(output.unwrap_err().is_resource_limit());
-        assert!(work >= data.len() && work <= max_work_bytes(data.len(), none, 10).unwrap());
+        assert!(work <= max_work_bytes(big.len(), none, 10).unwrap());
+        assert!(work < big.len() / 2, "{work} of {}", big.len());
         let (output, work) = decode_counted(&data[..data.len() - 1], none, 1000);
         assert!(output.is_err());
         assert_eq!(work, data.len() - 1 + 100);
+        let mut trailing = data.clone();
+        trailing.extend_from_slice(&[0u8; 5000]);
+        let (output, work) = decode_counted(&trailing, none, 1000);
+        assert!(output.is_err());
+        assert_eq!(work, data.len() + 100);
+
+        // A predictor that fails at the third row has written two rows.
+        let bad = zip(&[2, 1, 2, 3, 2, 0, 0, 0, 9, 0, 0, 0, 2, 0, 0, 0]);
+        let (output, work) = decode_counted(&bad, png, 1000);
+        assert!(output.is_err());
+        assert_eq!(work, bad.len() + 16 + 6);
     }
 
     #[test]
@@ -408,7 +427,7 @@ mod tests {
 
     #[test]
     fn work_bound_tracks_intermediate_limits_and_overflow() {
-        assert_eq!(max_work_bytes(7, Predictor::NONE, 10).unwrap(), 27);
+        assert_eq!(max_work_bytes(7, Predictor::NONE, 10).unwrap(), 17);
         assert_eq!(max_work_bytes(7, predictor(10, 1, 8, 1), 10).unwrap(), 37);
         assert!(matches!(
             max_work_bytes(0, predictor(10, 1, 8, 1), usize::MAX),
