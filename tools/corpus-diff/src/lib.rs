@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use strictpdf::{RuleOutcomeKind, validate_pdfa3b};
+use strictpdf::{RuleOutcome, validate_pdfa3b};
 
 /// Outcomes by file (relative path) and rule id.
 pub type Outcomes = BTreeMap<String, BTreeMap<String, String>>;
@@ -80,12 +80,12 @@ fn string_after(text: &str, key: &str) -> Option<String> {
     None
 }
 
-pub fn outcome_name(outcome: RuleOutcomeKind) -> &'static str {
+pub fn outcome_name(outcome: RuleOutcome) -> &'static str {
     match outcome {
-        RuleOutcomeKind::Passed => "Passed",
-        RuleOutcomeKind::Failed => "Failed",
-        RuleOutcomeKind::Indeterminate => "Indeterminate",
-        RuleOutcomeKind::NotApplicable => "NotApplicable",
+        RuleOutcome::Passed => "Passed",
+        RuleOutcome::Failed => "Failed",
+        RuleOutcome::Indeterminate => "Indeterminate",
+        RuleOutcome::NotApplicable => "NotApplicable",
         _ => "Unsupported",
     }
 }
