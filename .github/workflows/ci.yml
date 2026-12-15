@@ -1,22 +1,31 @@
 name: CI
 
+# Linux jobs run on the self-hosted Podman runner (label `strictpdf`, see
+# docs/CI_RUNNER.md), which costs no GitHub Actions minutes. Windows needs a
+# GitHub-hosted runner, so it runs weekly and on demand only.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    name: ${{ matrix.os }} / ${{ matrix.toolchain }}
-    runs-on: ${{ matrix.os }}
+    name: linux / ${{ matrix.toolchain }}
+    runs-on: [self-hosted, linux, strictpdf]
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
         toolchain: ["1.95.0", stable]
     steps:
       - uses: actions/checkout@v4
@@ -25,16 +34,33 @@ jobs:
           toolchain: ${{ matrix.toolchain }}
           components: clippy, rustfmt
       - name: Format
-        run: cargo fmt --all --check
+        run: cargo +${{ matrix.toolchain }} fmt --all --check
+      - name: Clippy
+        run: cargo +${{ matrix.toolchain }} clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo +${{ matrix.toolchain }} test --workspace --all-targets --locked
+      - name: Layer check
+        run: cargo +${{ matrix.toolchain }} run -p layer-check --locked
+
+  deny:
+    runs-on: [self-hosted, linux, strictpdf]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: cargo deny
+        run: cargo deny check
+
+  windows:
+    name: windows / stable
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --all-targets --locked
-      - name: Layer check
-        run: cargo run -p layer-check --locked
-
-  deny:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
