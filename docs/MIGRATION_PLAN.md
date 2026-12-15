@@ -209,7 +209,8 @@ until each is fixed or explained. After #49, 954 files are as expected, 36
 deviations are explained and 8 are open, all Undecided: 7 linearized
 files (M6) and 1 output profile that is not valid Flate. The explained
 ones include 4 files the parser stops on for problems no PDF/A rule
-names; Jonny chose to keep the parser strict there (2026-12-15).
+names; Jonny chose to keep the parser strict there (2026-12-15). After #50, 955 files
+are as expected and the 7 open ones are all linearized (M6).
 
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.

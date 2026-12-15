@@ -806,8 +806,12 @@ above it passes when nothing changed:
 
 - R-6.2.3-1 to -3 (#17) are not applicable when no output intent has a
   profile. A profile stream that is not a well-formed ICC profile (Isartor
-  6-2-2-t02-fail-a) stays indeterminate, as in 0.8; veraPDF would likely
-  fail R-6.2.3-1 there. ICC version 4 passes (PDF/A-1 allowed only 2).
+  6-2-2-t02-fail-a) stays indeterminate, as in 0.8, when its 128-byte
+  header is there. Since #50 a profile whose data does not decode or is
+  shorter than the header (`OutputProfile::Unreadable`) fails R-6.2.3-1,
+  as veraPDF's `ICCProfile` then has no device class; it still counts as
+  an indirect stream for R-6.2.3-2, and as a PDF/A intent with no colour
+  space for R-6.2.4.3-2..4 and R-6.2.10-2 (veraPDF 6-2-3-t01-fail-b). ICC version 4 passes (PDF/A-1 allowed only 2).
 
 - R-6.2.4.3-2 to -4 (#18; 0.8 had none) compare each device colour use
   with the colour space of the first `GTS_PDFA1` output intent profile. A

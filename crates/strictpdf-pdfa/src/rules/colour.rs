@@ -54,8 +54,16 @@ impl Rule for OutputProfileHeader {
 
     fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
         let outcome = each(evidence.output_intents.as_ref(), |intent| {
-            let Some(OutputProfile::Stream { reference, header }) = &intent.profile else {
-                return None;
+            let (reference, header) = match &intent.profile {
+                Some(OutputProfile::Stream { reference, header }) => (reference, header),
+                // veraPDF's ICCProfile has no device class then.
+                Some(OutputProfile::Unreadable { reference, detail }) => {
+                    return Some(format!(
+                        "output profile {} {}: no ICC header can be read ({detail})",
+                        reference.num, reference.generation
+                    ));
+                }
+                _ => return None,
             };
             let class = matches!(&header.device_class, b"prtr" | b"mntr");
             let space = matches!(&header.colour_space, b"RGB " | b"CMYK" | b"GRAY");
@@ -105,7 +113,10 @@ impl Rule for SharedOutputProfile {
         let mut violations = Vec::new();
         for observation in &facts.observations {
             match &observation.fact.profile {
-                Some(OutputProfile::Stream { reference, .. }) => match first {
+                Some(
+                    OutputProfile::Stream { reference, .. }
+                    | OutputProfile::Unreadable { reference, .. },
+                ) => match first {
                     None => first = Some(*reference),
                     Some(first) if first != *reference => violations.push(Violation::new(
                         format!(
@@ -200,12 +211,19 @@ fn output_colour_space(evidence: &EvidenceSet) -> Result<Option<[u8; 4]>, Incomp
             (IntentSubtype::Name(name), Some(OutputProfile::Stream { header, .. }))
                 if name == b"GTS_PDFA1" =>
             {
-                Some(header.colour_space)
+                Some(Some(header.colour_space))
+            }
+            // A profile without a readable header has no colour space
+            // (veraPDF's gOutputCS is null).
+            (IntentSubtype::Name(name), Some(OutputProfile::Unreadable { .. }))
+                if name == b"GTS_PDFA1" =>
+            {
+                Some(None)
             }
             _ => None,
         });
     match (&facts.completeness, found) {
-        (_, Some(space)) => Ok(Some(space)),
+        (_, Some(space)) => Ok(space),
         (Completeness::Complete, None) => Ok(None),
         (Completeness::Incomplete(reason), None) => Err(reason.clone()),
         _ => Err(IncompleteReason::Unsupported {
@@ -247,7 +265,7 @@ fn device_rule(
         };
     }
     let output = output.map_or_else(
-        || "no PDF/A output intent".to_owned(),
+        || "no PDF/A output intent with a readable profile".to_owned(),
         |s| format!("an output intent profile for '{}'", text(&s)),
     );
     each(uses, |fact| {
