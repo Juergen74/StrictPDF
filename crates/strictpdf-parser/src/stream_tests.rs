@@ -562,7 +562,7 @@ fn limits_are_resource_limits() {
 fn stream_boundaries_never_fall_back() {
     let pdf = standard("");
     for (to, kind) in [
-        (b"/Length 20".as_slice(), Kind::MissingEndstream),
+        (b"/Length 20".as_slice(), Kind::StreamLength),
         (b"/Length 999999", Kind::StreamBoundary),
     ] {
         let error = xref(&replace(&pdf, b"/Length 21", to)).unwrap_err();

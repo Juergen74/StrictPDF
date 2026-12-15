@@ -235,6 +235,32 @@ fn an_unparsable_body_keeps_the_header_verdict_and_nothing_else() {
 }
 
 #[test]
+fn a_parse_stop_iso_19005_names_fails_its_rule_and_leaves_the_rest_open() {
+    let pdf = simple("/Metadata 3 0 R", &[XMP], "/ID [<01> <02>]");
+    let at = pdf.bytes.windows(7).position(|w| w == b"stream\n").unwrap();
+    let mut bytes = pdf.bytes.clone();
+    bytes[at + 6] = b'\r';
+    let report = validate_pdfa3b(&bytes);
+    assert_eq!(report.status, ValidationStatus::NonCompliant);
+    let ids: Vec<_> = report.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(ids, ["R-6.1.7.1-2"]);
+    assert_eq!(
+        report.findings[0].location.unwrap().span.unwrap().start,
+        at + 6
+    );
+    let outcome = |id: &str| {
+        report
+            .rules
+            .iter()
+            .find(|r| r.rule_id == id)
+            .unwrap()
+            .outcome
+    };
+    assert_eq!(outcome("R-6.1.7.1-1"), RuleOutcomeKind::Indeterminate);
+    assert_eq!(outcome("R-6.6.2.1-1"), RuleOutcomeKind::Indeterminate);
+}
+
+#[test]
 fn exhausted_budget_is_indeterminate_never_a_pass() {
     let pdf = simple("/Metadata 3 0 R", &["stream:x"], "/ID [<01> <02>]");
     let report = Validator::pdfa3b()
