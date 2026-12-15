@@ -129,6 +129,7 @@ fn unreadable_profiles_are_facts_and_bad_headers_are_unknown() {
     for data in [
         O::S("/N 1", b"not an ICC profile".to_vec()),
         O::S("/N 1 /Filter /FlateDecode", b"not zlib data".to_vec()),
+        O::S("/N 1 /Filter /LZWDecode", vec![0x80]),
     ] {
         let found = facts(&file(intent, vec![data]));
         assert!(
@@ -150,7 +151,7 @@ fn unreadable_profiles_are_facts_and_bad_headers_are_unknown() {
         Completeness::Incomplete(IncompleteReason::Malformed { .. })
     ));
 
-    let unsupported = file(intent, vec![O::S("/N 1 /Filter /LZWDecode", vec![0x80])]);
+    let unsupported = file(intent, vec![O::S("/N 1 /Filter /JBIG2Decode", vec![0x80])]);
     assert!(!intents(&unsupported).completeness.is_complete());
 }
 

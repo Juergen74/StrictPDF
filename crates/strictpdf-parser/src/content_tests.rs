@@ -203,12 +203,58 @@ fn filtered_lengths_end_at_the_filter_end() {
     assert_eq!(length(&source, &none), Ok(zipped.len()));
     assert!(matches!(
         length(b"BI /W 1 /H 1 /F /DCT ID x EI", &none),
+        Err(InlineDataError::Invalid(_))
+    ));
+    assert!(matches!(
+        length(b"BI /W 1 /H 1 /F /CCF ID x EI", &none),
         Err(InlineDataError::Unsupported(_))
     ));
     assert!(matches!(
         length(b"BI /W 1 /H 1 /F /AHx ID 0a EI", &none),
         Err(InlineDataError::Invalid(_))
     ));
+}
+
+#[test]
+fn lzw_run_length_and_dct_lengths_end_at_their_end_markers() {
+    let none = |_: &[u8]| None;
+    // ISO 32000-1 §7.4.4.2 example; the end-of-data code is in the last byte.
+    let lzw = [0x80, 0x0B, 0x60, 0x50, 0x22, 0x0C, 0x0C, 0x85, 0x01];
+    for header in [
+        &b"BI /W 10 /H 1 /CS /G /BPC 8 /F /LZW ID "[..],
+        b"BI /W 10 /H 1 /CS /G /BPC 8 /F [/LZW] /DP [<< /EarlyChange 1 >>] ID ",
+        b"BI /W 10 /H 1 /CS /G /BPC 8 /F /LZWDecode /DecodeParms null ID ",
+    ] {
+        let mut source = header.to_vec();
+        source.extend_from_slice(&lzw);
+        source.extend_from_slice(b"\nEI");
+        assert_eq!(length(&source, &none), Ok(lzw.len()), "{header:?}");
+    }
+    let mut source = b"BI /W 1 /H 1 /F /LZW /DP << /EarlyChange 3 >> ID ".to_vec();
+    source.extend_from_slice(&lzw);
+    assert!(matches!(
+        length(&source, &none),
+        Err(InlineDataError::Invalid(_))
+    ));
+    assert_eq!(
+        length(b"BI /W 9 /H 1 /F /RL ID \x02EI \xFAx\x80 EI", &none),
+        Ok(7)
+    );
+    assert!(matches!(
+        length(b"BI /W 9 /H 1 /F /RL ID \x05EI", &none),
+        Err(InlineDataError::Invalid(_))
+    ));
+    // JPEG: SOI, a segment holding "EI", SOS, entropy-coded data, EOI.
+    let jpeg = b"\xFF\xD8\xFF\xE0\x00\x04EI\xFF\xDA\x00\x02 EI \xFF\x00\xFF\xD9";
+    let mut source = b"BI /W 1 /H 1 /CS /G /BPC 8 /F /DCT ID ".to_vec();
+    source.extend_from_slice(jpeg);
+    source.extend_from_slice(b"\nEI");
+    assert_eq!(length(&source, &none), Ok(jpeg.len()));
+    // `ID` ended by CR LF: the LF before SOI belongs to the data.
+    let mut source = b"BI /W 1 /H 1 /CS /G /BPC 8 /F /DCT ID\r\n".to_vec();
+    source.extend_from_slice(jpeg);
+    source.extend_from_slice(b"\r\nEI");
+    assert_eq!(length(&source, &none), Ok(jpeg.len() + 1));
 }
 
 /// A highly compressible inline image: 4 MiB of zeros in a few KiB. Finding

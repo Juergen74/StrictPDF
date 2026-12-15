@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use strictpdf_core::{BudgetKind, WorkBudget};
+use strictpdf_filters::lzw::LzwParams;
 use strictpdf_filters::{DecodeError, Predictor, flate};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
@@ -74,22 +75,31 @@ pub(crate) fn field<'d>(dictionary: &'d Dictionary, key: &[u8]) -> Option<&'d Va
 /// Unknown keys are unsupported; duplicate keys and invalid values are
 /// errors at the offending value.
 pub fn flate_predictor(params: Option<&Value>) -> Result<Predictor, SyntaxError> {
-    predictor(params, params.map_or(0, |value| value.span.start))
+    let offset = params.map_or(0, |value| value.span.start);
+    parameters(params, offset, false).map(|lzw| lzw.predictor)
 }
 
-fn predictor(value: Option<&Value>, offset: usize) -> Result<Predictor, SyntaxError> {
+/// The LZW parameters described by a `/DecodeParms` value, as
+/// [`flate_predictor`] reads it, plus `/EarlyChange` (0 or 1, default 1;
+/// ISO 32000-1 §7.4.4.4, Table 8).
+pub fn lzw_parameters(params: Option<&Value>) -> Result<LzwParams, SyntaxError> {
+    parameters(params, params.map_or(0, |value| value.span.start), true)
+}
+
+fn parameters(value: Option<&Value>, offset: usize, lzw: bool) -> Result<LzwParams, SyntaxError> {
+    let mut early_change = true;
     let mut result = Predictor::NONE;
     let Some(value) = value else {
-        return Ok(result);
+        return Ok(LzwParams::default());
     };
     if matches!(value.kind, ValueKind::Null) {
-        return Ok(result);
+        return Ok(LzwParams::default());
     }
     let Some(dictionary) = value.as_dictionary() else {
         return Err(fail(
             Kind::InvalidDecodeParms,
             value.span.start,
-            "Flate parameters must be a dictionary or null",
+            "decode parameters must be a dictionary or null",
         ));
     };
     let mut seen = BTreeSet::new();
@@ -116,11 +126,24 @@ fn predictor(value: Option<&Value>, offset: usize) -> Result<Predictor, SyntaxEr
             b"Colors" => result.colors = size(&entry.value)?,
             b"BitsPerComponent" => result.bits = size(&entry.value)?,
             b"Columns" => result.columns = size(&entry.value)?,
+            b"EarlyChange" if lzw => {
+                early_change = match number(&entry.value)? {
+                    0 => false,
+                    1 => true,
+                    _ => {
+                        return Err(fail(
+                            Kind::InvalidDecodeParms,
+                            entry.value.span.start,
+                            "EarlyChange must be 0 or 1",
+                        ));
+                    }
+                }
+            }
             _ => {
                 return Err(fail(
                     Kind::UnsupportedSyntax,
                     entry.key_span.start,
-                    "unsupported Flate parameter",
+                    "unsupported decode parameter",
                 ));
             }
         }
@@ -154,7 +177,10 @@ fn predictor(value: Option<&Value>, offset: usize) -> Result<Predictor, SyntaxEr
             "TIFF predictor bit depth is unsupported",
         ));
     }
-    Ok(result)
+    Ok(LzwParams {
+        early_change,
+        predictor: result,
+    })
 }
 
 fn map_decode_error(error: DecodeError, offset: usize) -> SyntaxError {
@@ -273,7 +299,7 @@ pub(crate) fn decode_stream<'a>(
         },
         other => other,
     };
-    let predictor = predictor(params, offset)?;
+    let predictor = parameters(params, offset, false)?.predictor;
     let work_left = usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
     let Some(work_limit) = flate::output_limit_for_work(encoded.len(), predictor, work_left) else {
         return Err(SyntaxError::exhausted(budget, offset));
