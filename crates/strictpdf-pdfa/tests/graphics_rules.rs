@@ -504,7 +504,10 @@ fn jpeg2000_rules() {
     assert!(fails(icc, profile(b"link", b"RGB ", 4), false));
     assert!(fails(icc, profile(b"mntr", b"HSV ", 4), false));
     // No version cut-off.
-    assert!(xobject_passes(icc, jpx(profile(b"prtr", b"CMYK", 5), false)));
+    assert!(xobject_passes(
+        icc,
+        jpx(profile(b"prtr", b"CMYK", 5), false)
+    ));
     let cut = JpxHeader {
         colr_icc: Some(Err("the profile is cut short")),
         ..good

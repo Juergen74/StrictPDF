@@ -181,32 +181,32 @@ fn a_file_passing_every_rule_is_compliant() {
             ),
             (
                 "ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header",
-                RuleOutcomeKind::NotApplicable
+                RuleOutcome::NotApplicable
             ),
             (
                 "ISO-19005-3:2012/E.1/embedded-file-params-moddate",
-                RuleOutcomeKind::NotApplicable
+                RuleOutcome::NotApplicable
             ),
             (
                 "ISO-19005-3:2012/E.5/af-marked-content-point",
-                RuleOutcomeKind::NotApplicable
+                RuleOutcome::NotApplicable
             ),
             (
                 "ISO-19005-3:2012/B.1/revocation-signed-attribute",
-                RuleOutcomeKind::NotApplicable
+                RuleOutcome::NotApplicable
             ),
             (
                 "ISO-19005-3:2012/6.2.11.4.1/font-embedding-permitted",
-                RuleOutcomeKind::NotApplicable
+                RuleOutcome::NotApplicable
             ),
             (
                 "ISO-19005-3:2012/6.2.11.6/truetype-standard-mapping",
-                RuleOutcomeKind::NotApplicable
+                RuleOutcome::NotApplicable
             ),
         ]
     );
     // Every one of the 146 rules is implemented and none fails or is
-    // undecided. The supplementary checks are not counted as a profile rule.
+    // undecided. The supplementary checks are not counted as profile rules.
     assert_eq!(report.status, ValidationStatus::Compliant);
     assert!(report.findings.is_empty());
     assert_eq!(report.coverage.implemented, 146);
@@ -216,7 +216,7 @@ fn a_file_passing_every_rule_is_compliant() {
     assert_eq!(report.parsing, None);
     assert_eq!(report.profile, "PDF/A-3b");
     let supplementary: Vec<_> = report.rules.iter().filter(|r| r.supplementary).collect();
-    assert_eq!(supplementary.len(), 1);
+    assert_eq!(supplementary.len(), 7);
     assert_eq!(supplementary[0].clause, "6.1.3");
 }
 
