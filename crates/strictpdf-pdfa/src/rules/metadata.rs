@@ -142,7 +142,10 @@ rule!(
 );
 
 rule!(
-    /// R-6.6.2.1-4: the packet is well-formed XMP.
+    /// R-6.6.2.1-4: the packet is well-formed XMP. A packet that reads
+    /// only after veraPDF's lenient repair (stray bytes, control
+    /// characters, a wrong declared encoding) is not well-formed XML 1.0,
+    /// which ISO 19005-3 §6.6.2.1 requires; veraPDF passes it.
     PacketSerialization,
     "R-6.6.2.1-4",
     "6.6.2.1",
@@ -150,6 +153,10 @@ rule!(
     PACKETS,
     |evidence| each(evidence.xmp_packets.as_ref(), |f| match &f.reading {
         XmpReading::Problem { detail, .. } => Some(format!("{}: {detail}", stream(f))),
+        XmpReading::Packet(p) if p.repaired => Some(format!(
+            "{}: the packet is not well-formed XML in its encoding (it reads only with bytes or characters replaced)",
+            stream(f)
+        )),
         _ => None,
     })
 );
