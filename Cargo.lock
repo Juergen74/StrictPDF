@@ -101,7 +101,6 @@ name = "strictpdf-filters"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "strictpdf-core",
 ]
 
 [[package]]
