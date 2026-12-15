@@ -324,9 +324,20 @@ fn inline_colour_space_is_looked_up_in_the_resources() {
 }
 
 #[test]
-fn unsupported_inline_filters_still_give_the_header() {
+fn lzw_inline_data_ends_at_its_end_of_data_code() {
     let bytes =
         page(b"BI /W 2 /H 1 /BPC 8 /CS /G /F /LZW ID \x80\x0b\x60\x50\x22\x0c\x0c\x85\x01 EI");
+    let found = inline(&bytes);
+    assert!(found.completeness.is_complete());
+    assert_eq!(
+        facts(&found)[0].filters,
+        InlineFilters::Names(vec![b"LZW".to_vec()])
+    );
+}
+
+#[test]
+fn unsupported_inline_filters_still_give_the_header() {
+    let bytes = page(b"BI /W 2 /H 1 /BPC 1 /IM true /F /CCF ID \x00\x10 EI");
     let found = inline(&bytes);
     assert_eq!(
         found.completeness,
@@ -336,7 +347,7 @@ fn unsupported_inline_filters_still_give_the_header() {
     );
     assert_eq!(
         facts(&found)[0].filters,
-        InlineFilters::Names(vec![b"LZW".to_vec()])
+        InlineFilters::Names(vec![b"CCF".to_vec()])
     );
 }
 

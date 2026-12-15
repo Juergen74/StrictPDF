@@ -2,7 +2,9 @@
 //!
 //! The raw bytes of a stream are always available once its object
 //! resolves. Decoding is offered only for filter chains StrictPDF supports
-//! (today: `FlateDecode` with or without predictor) and is never partial:
+//! (any chain of `ASCIIHexDecode`, `ASCII85Decode`, `LZWDecode`,
+//! `FlateDecode` and `RunLengthDecode`, LZW and Flate with or without
+//! predictor; image filters such as `DCTDecode` are not decoded) and is never partial:
 //! either every stage decodes or no bytes are returned. Decoded bytes are
 //! in their own coordinate space; [`DecodedStream::provenance_of`] labels
 //! them as such and never invents a file offset.
@@ -14,8 +16,9 @@ use strictpdf_core::{
     BudgetKind, ByteSpan, DecodedSpan, IncompleteReason, ObjRef, Provenance, RetainedCharge,
     WorkBudget,
 };
-use strictpdf_filters::{DecodeError, flate};
-use strictpdf_parser::{EntryKind, Value, ValueKind, flate_predictor};
+use strictpdf_filters::lzw::{self, LzwParams};
+use strictpdf_filters::{DecodeError, Predictor, ascii_hex, ascii85, flate, run_length};
+use strictpdf_parser::{EntryKind, Value, ValueKind, flate_predictor, lzw_parameters};
 
 use crate::{Deref, Document, Field, ResolvedObject};
 
@@ -273,68 +276,57 @@ impl<'a> Document<'a> {
             data: access.data,
             _charge: None,
         };
-        let [stage] = stages.as_slice() else {
-            if stages.is_empty() {
-                return Decoded::Data(data);
-            }
-            return Decoded::Unsupported {
-                feature: Cow::Borrowed("filter chains with more than one stage"),
-            };
-        };
-        if stage.name != b"FlateDecode" {
-            return Decoded::Unsupported {
-                feature: Cow::Owned(format!("{} filter", String::from_utf8_lossy(&stage.name))),
-            };
+        if stages.is_empty() {
+            return Decoded::Data(data);
         }
-        let mut nested = false;
-        if let Some(params) = &stage.params {
-            params.walk(&mut |v| nested |= matches!(v.kind, ValueKind::Reference(_)));
-        }
-        if nested {
-            return Decoded::Unsupported {
-                feature: Cow::Borrowed("indirect decode parameter values"),
-            };
-        }
-        let predictor =
-            match flate_predictor(without_inert_dimensions(stage.params.as_ref()).as_ref()) {
-                Ok(predictor) => predictor,
-                Err(error) if error.is_inconclusive() => {
-                    return Decoded::Unsupported {
-                        feature: Cow::Borrowed(error.detail),
-                    };
-                }
-                Err(error) => {
+        // Each stage is capped by both budgets, so the work it does can never
+        // exceed what is left, and charged the work it actually did. Only
+        // the final output counts as decoded bytes and is retained.
+        // Every stage must be decodable before any work is done.
+        let mut filters = Vec::with_capacity(stages.len());
+        for stage in stages {
+            match Filter::of(stage) {
+                Ok(filter) => filters.push(filter),
+                Err(Unusable::Unsupported(feature)) => return Decoded::Unsupported { feature },
+                Err(Unusable::Invalid(detail)) => {
                     let span = stage.params.as_ref().map_or(stage.span, |p| p.span);
                     return Decoded::Invalid {
-                        detail: error.detail,
+                        detail,
                         at: in_object(span),
                     };
                 }
-            };
-        // Cap the output by both budgets, so the work this decode does can
-        // never exceed what is left, then charge the work it actually did.
-        let work_left = usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
-        let Some(work_limit) = flate::output_limit_for_work(raw.len(), predictor, work_left) else {
-            return Decoded::Incomplete(exhausted(BudgetKind::Work));
-        };
-        let decoded_left =
-            usize::try_from(budget.remaining(BudgetKind::DecodedBytes)).unwrap_or(usize::MAX);
-        let limit = self.limits.stream_bytes.min(decoded_left).min(work_limit);
-        let limited_by = if limit == self.limits.stream_bytes {
-            None
-        } else if work_limit < decoded_left.min(self.limits.stream_bytes) {
-            Some(BudgetKind::Work)
-        } else {
-            Some(BudgetKind::DecodedBytes)
-        };
-        let (result, work) = flate::decode_counted(raw, predictor, limit);
-        if budget.charge(BudgetKind::Work, len_u64(work)).is_err() {
-            return Decoded::Incomplete(exhausted(BudgetKind::Work));
+            }
         }
-        let bytes = match result {
-            Ok(bytes) => bytes,
-            Err(error) => return decode_error(error, limited_by, &data),
-        };
+        let mut bytes: Cow<'a, [u8]> = Cow::Borrowed(raw);
+        for filter in filters {
+            let work_left =
+                usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
+            let Some(work_limit) = strictpdf_filters::output_limit_for_work(
+                bytes.len(),
+                filter.predictor(),
+                work_left,
+            ) else {
+                return Decoded::Incomplete(exhausted(BudgetKind::Work));
+            };
+            let decoded_left =
+                usize::try_from(budget.remaining(BudgetKind::DecodedBytes)).unwrap_or(usize::MAX);
+            let limit = self.limits.stream_bytes.min(decoded_left).min(work_limit);
+            let limited_by = if limit == self.limits.stream_bytes {
+                None
+            } else if work_limit < decoded_left.min(self.limits.stream_bytes) {
+                Some(BudgetKind::Work)
+            } else {
+                Some(BudgetKind::DecodedBytes)
+            };
+            let (result, work) = filter.decode(&bytes, limit);
+            if budget.charge(BudgetKind::Work, len_u64(work)).is_err() {
+                return Decoded::Incomplete(exhausted(BudgetKind::Work));
+            }
+            match result {
+                Ok(output) => bytes = Cow::Owned(output),
+                Err(error) => return decode_error(error, limited_by, &data),
+            }
+        }
         if budget
             .charge(BudgetKind::DecodedBytes, len_u64(bytes.len()))
             .is_err()
@@ -345,7 +337,7 @@ impl<'a> Document<'a> {
             return Decoded::Incomplete(exhausted(BudgetKind::RetainedBytes));
         };
         Decoded::Data(DecodedStream {
-            bytes: Cow::Owned(bytes),
+            bytes,
             _charge: Some(charge),
             ..data
         })
@@ -372,6 +364,85 @@ impl<'a> Document<'a> {
     }
 }
 
+/// A filter stage StrictPDF decodes, with its parameters.
+#[derive(Debug, Clone, Copy)]
+enum Filter {
+    AsciiHex,
+    Ascii85,
+    Lzw(LzwParams),
+    Flate(Predictor),
+    RunLength,
+}
+
+/// Why a declared stage cannot be decoded.
+enum Unusable {
+    Unsupported(Cow<'static, str>),
+    Invalid(&'static str),
+}
+
+impl Filter {
+    /// The decoder for `stage`. Names are the full names of ISO 32000-1
+    /// Table 6; the abbreviations are for inline images only (§8.9.7).
+    fn of(stage: &DeclaredFilter) -> Result<Self, Unusable> {
+        let filter = match stage.name.as_slice() {
+            b"ASCIIHexDecode" => Self::AsciiHex,
+            b"ASCII85Decode" => Self::Ascii85,
+            b"RunLengthDecode" => Self::RunLength,
+            b"FlateDecode" | b"LZWDecode" => {
+                let mut nested = false;
+                if let Some(params) = &stage.params {
+                    params.walk(&mut |v| nested |= matches!(v.kind, ValueKind::Reference(_)));
+                }
+                if nested {
+                    return Err(Unusable::Unsupported(Cow::Borrowed(
+                        "indirect decode parameter values",
+                    )));
+                }
+                let params = without_inert_dimensions(stage.params.as_ref());
+                let read = if stage.name == b"FlateDecode" {
+                    flate_predictor(params.as_ref()).map(Self::Flate)
+                } else {
+                    lzw_parameters(params.as_ref()).map(Self::Lzw)
+                };
+                return read.map_err(|error| {
+                    if error.is_inconclusive() {
+                        Unusable::Unsupported(Cow::Borrowed(error.detail))
+                    } else {
+                        Unusable::Invalid(error.detail)
+                    }
+                });
+            }
+            name => {
+                return Err(Unusable::Unsupported(Cow::Owned(format!(
+                    "{} filter",
+                    String::from_utf8_lossy(name)
+                ))));
+            }
+        };
+        Ok(filter)
+    }
+
+    /// The predictor that shapes the stage's work bound.
+    fn predictor(self) -> Predictor {
+        match self {
+            Self::Flate(predictor) => predictor,
+            Self::Lzw(params) => params.predictor,
+            _ => Predictor::NONE,
+        }
+    }
+
+    /// Decodes one stage; also returns the work it did.
+    fn decode(self, encoded: &[u8], limit: usize) -> (Result<Vec<u8>, DecodeError>, usize) {
+        match self {
+            Self::AsciiHex => ascii_hex::decode_counted(encoded, limit),
+            Self::Ascii85 => ascii85::decode_counted(encoded, limit),
+            Self::Lzw(params) => lzw::decode_counted(encoded, params, limit),
+            Self::Flate(predictor) => flate::decode_counted(encoded, predictor, limit),
+            Self::RunLength => run_length::decode_counted(encoded, limit),
+        }
+    }
+}
+
 fn decode_error(
     error: DecodeError,
     limited_by: Option<BudgetKind>,
@@ -384,12 +455,12 @@ fn decode_error(
         DecodeError::ResourceLimit(detail) => Decoded::Unsupported {
             feature: Cow::Borrowed(detail),
         },
-        DecodeError::InvalidFlate(detail) | DecodeError::InvalidPredictor(detail) => {
-            Decoded::Invalid {
-                detail,
-                at: Provenance::at(data.data).with_object(data.stream),
-            }
-        }
+        DecodeError::InvalidFlate(detail)
+        | DecodeError::InvalidPredictor(detail)
+        | DecodeError::InvalidData(detail) => Decoded::Invalid {
+            detail,
+            at: Provenance::at(data.data).with_object(data.stream),
+        },
         _ => Decoded::Unsupported {
             feature: Cow::Borrowed("unknown decode failure"),
         },

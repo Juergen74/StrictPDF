@@ -278,10 +278,14 @@ pub type ComponentsLookup<'l> = &'l dyn Fn(&[u8]) -> Option<u32>;
 ///
 /// - unfiltered: computed from width, height, bits per component and the
 ///   number of colour components (§8.9.7, §8.9.5);
-/// - `ASCIIHexDecode` and `ASCII85Decode`: up to their end-of-data marker;
-/// - `FlateDecode`: the extent of the zlib stream.
+/// - `ASCIIHexDecode`, `ASCII85Decode`, `LZWDecode` and `RunLengthDecode`:
+///   up to their end-of-data marker;
+/// - `FlateDecode`: the extent of the zlib stream;
+/// - `DCTDecode`: up to the JPEG end-of-image marker.
 ///
-/// Other filters and chains are [`InlineDataError::Unsupported`].
+/// Only the first filter of a chain matters: it delimits the data. A chain
+/// that starts with another filter (`CCITTFaxDecode`, whose data need not
+/// end in a marker) is [`InlineDataError::Unsupported`].
 pub fn inline_data_length(
     header: &InlineImageHeader,
     data: &[u8],
@@ -339,14 +343,14 @@ fn data_extent(
     Ok(match filters.as_slice() {
         [] => (unfiltered_length(&get, components), 0),
         [b"AHx" | b"ASCIIHexDecode", ..] => scanned(
-            data.iter().position(|b| *b == b'>').map(|at| at + 1),
+            strictpdf_filters::ascii_hex::data_end(data).ok(),
             "ASCIIHex data has no end marker",
         ),
         [b"A85" | b"ASCII85Decode", ..] => scanned(
-            data.windows(2).position(|w| w == b"~>").map(|at| at + 2),
+            strictpdf_filters::ascii85::data_end(data).ok(),
             "ASCII85 data has no end marker",
         ),
-        [b"Fl" | b"FlateDecode"] => {
+        [b"Fl" | b"FlateDecode", ..] => {
             let work_left =
                 usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
             let (end, read) =
@@ -360,6 +364,51 @@ fn data_extent(
                     InlineDataError::Invalid("inline image Flate data is malformed")
                 }
             });
+            (end, read)
+        }
+        [b"LZW" | b"LZWDecode", ..] => {
+            let params = match get(b"DecodeParms", b"DP")?.map(|v| (&v.kind, v)) {
+                Some((ValueKind::Array(items), _)) => items.first(),
+                Some((_, value)) => Some(value),
+                None => None,
+            };
+            let early_change = match crate::lzw_parameters(params) {
+                Ok(params) => params.early_change,
+                Err(error) if error.is_inconclusive() => {
+                    return Err(InlineDataError::Unsupported(error.detail));
+                }
+                Err(error) => return Err(InlineDataError::Invalid(error.detail)),
+            };
+            let work_left =
+                usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
+            let (end, read) =
+                strictpdf_filters::lzw::prefix_extent(data, early_change, inflate_limit, work_left);
+            let end = end.map_err(|e| {
+                if read > work_left {
+                    InlineDataError::BudgetExhausted
+                } else if e.is_resource_limit() {
+                    InlineDataError::Unsupported("inline image larger than the decode limit")
+                } else {
+                    InlineDataError::Invalid("inline image LZW data is malformed")
+                }
+            });
+            (end, read)
+        }
+        [b"RL" | b"RunLengthDecode", ..] => {
+            let (end, read) = strictpdf_filters::run_length::prefix_extent(data);
+            let end = end
+                .map_err(|_| InlineDataError::Invalid("inline image RunLength data is malformed"));
+            (end, read)
+        }
+        [b"DCT" | b"DCTDecode", ..] => {
+            // Writers often end `ID` with CR LF, which leaves the LF as the
+            // first data byte. JPEG decoders skip bytes before SOI, so white
+            // space there does not hide where the data ends.
+            let skipped = data.iter().take_while(|b| is_whitespace(**b)).count();
+            let (end, read) = strictpdf_filters::dct::data_end(&data[skipped..]);
+            let (end, read) = (end.map(|end| end + skipped), read + skipped);
+            let end =
+                end.map_err(|_| InlineDataError::Invalid("inline image JPEG data is malformed"));
             (end, read)
         }
         _ => (
