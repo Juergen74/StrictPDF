@@ -3,16 +3,21 @@
 Strict, conservative PDF/A validation in Rust, built on an independently owned
 PDF parser. PDF/A-3b (ISO 19005-3:2012) is the first target profile.
 
-**Status:** workspace skeleton (milestone M0). Nothing is implemented yet, and
-no validation result produced by this code should be relied on.
+**Status:** all 146 rules of the pinned veraPDF PDF/A-3B profile are
+evaluated, and linearized files are read. On the veraPDF PDF_A-2b and
+PDF_A-3b test files (998 files), 962 get the expected verdict and the other
+36 are explained deviations (`tools/conformance/expected.txt`). A file is
+`Compliant` only when parsing is complete and every rule passed or does not
+apply; a `NonCompliant` result is always backed by a confirmed violation.
+Version 0.1.0, not published.
 
 ## Layout
 
 | Crate | Responsibility |
 |---|---|
 | `strictpdf-core` | Shared primitives: object refs, spans, revisions, budgets |
-| `strictpdf-filters` | Bounded stream decoders |
-| `strictpdf-parser` | Bytes to syntax and physical file structure |
+| `strictpdf-filters` | Bounded stream decoders (Flate with predictors) |
+| `strictpdf-parser` | Bytes to syntax and physical file structure, incremental and linearized |
 | `strictpdf-document` | Resolved, revision-bound document model |
 | `strictpdf-verification` | Profile-neutral evidence engine |
 | `strictpdf-pdfa` | ISO 19005 rule evaluation |
@@ -21,11 +26,32 @@ no validation result produced by this code should be relied on.
 Each crate may depend only on crates above it in this table. This is checked
 by `cargo run -p layer-check` and by `cargo deny check`.
 
+```rust
+let report = strictpdf::validate_pdfa3b(&std::fs::read("file.pdf")?);
+println!("{:?}", report.status); // Compliant, NonCompliant or Indeterminate
+```
+
+## Tools
+
+| Tool | Purpose |
+|---|---|
+| `tools/conformance` | Verdict per file on the veraPDF PDF_A-2b/3b test files; fails on any deviation not listed in `expected.txt` |
+| `tools/corpus-diff` | Rule-by-rule comparison with the frozen 0.8.192 results (`tests/baseline`) |
+| `tools/layer-check` | Asserts the crate dependency edges |
+| `tools/test-pdf` | Builds small PDFs for tests |
+| `tools/ci-runner` | Container image for the self-hosted CI runner |
+
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [API design](docs/API_DESIGN.md)
-- [Migration plan](docs/MIGRATION_PLAN.md)
+- [Migration plan and milestones](docs/MIGRATION_PLAN.md)
+- [Self-hosted CI runner](docs/CI_RUNNER.md)
+- [Knowledge from 0.8](docs/knowledge/README.md), including the
+  [capability ledger](docs/knowledge/CAPABILITY_LEDGER.md) and the
+  [per-rule notes](docs/knowledge/PDFA_RULE_NOTES.md)
+- [Curated test corpus](tests/corpus/README.md) and
+  [0.8 baseline](tests/baseline/README.md)
 
 ## Development
 
@@ -37,8 +63,18 @@ cargo run -p layer-check
 cargo deny check
 ```
 
+Conformance run (needs a sparse clone of the veraPDF corpus, see
+[MIGRATION_PLAN §5](docs/MIGRATION_PLAN.md)):
+
+```sh
+STRICTPDF_VERAPDF_CORPUS=<veraPDF-corpus checkout> cargo run --release -p conformance
+```
+
+CI runs the Linux jobs on a self-hosted runner and Windows weekly; see
+[CI_RUNNER.md](docs/CI_RUNNER.md).
+
 Minimum supported Rust version: 1.95.
 
 ## License
 
-MIT
+MIT. The PDFs in `tests/corpus` are CC BY 4.0; see `NOTICE`.

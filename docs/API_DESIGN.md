@@ -1,8 +1,9 @@
 # StrictPDF API design
 
-**Status:** draft, 2026-12-14. Signatures are sketches to fix the *shape* of
-each boundary; names and details will move while the parser crate is built.
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the layers.
+**Status:** written 2026-12-14 as a sketch before the code; reviewed
+2026-12-15 against `main`. Sections 4 to 8 now show the shape that was
+built; rustdoc is the reference for exact signatures. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for the layers.
 
 ## 1. Design rules for every crate
 
@@ -50,10 +51,11 @@ impl WorkBudget {
 ## 3. strictpdf-filters
 
 ```rust
-pub enum Filter { Flate, AsciiHex, Ascii85, Lzw, RunLength /* … */ }
-pub struct DecodeParams { pub predictor: Predictor, /* EarlyChange, … */ }
+// Planned when a second filter is needed (not built yet):
+// pub enum Filter { Flate, AsciiHex, Ascii85, Lzw, RunLength /* … */ }
+// pub struct DecodeParams { pub predictor: Predictor, /* EarlyChange, … */ }
 
-// Implemented (M1, PR 1):
+// Implemented (M1, PR 1); Flate is the only filter so far:
 pub mod flate {
     pub fn decode(encoded: &[u8], predictor: Predictor, limit: usize) -> Result<Vec<u8>, DecodeError>;
     pub fn estimated_work_bytes(encoded_len: usize, predictor: Predictor, limit: usize)
@@ -64,65 +66,64 @@ pub fn reverse_predictor(data: Vec<u8>, predictor: Predictor, limit: usize)
 ```
 
 `DecodeError` distinguishes corrupt data, unsupported parameters and budget
-exhaustion. Building `DecodeParams` from a PDF dictionary is the parser's job,
-so this crate never sees PDF objects.
+exhaustion. Building the parameters (today a `Predictor`) from a PDF
+dictionary is the parser's job, so this crate never sees PDF objects.
 
 ## 4. strictpdf-parser
 
+The sketch had one `parse_file` returning a partial `FileStructure` with
+diagnostics. What was built is stricter: the whole-file inventory either
+accounts for every byte or stops at the first structural problem.
+
 ```rust
-pub struct ParseOptions { pub limits: Limits }
+/// Every byte of the file assigned to a region; Err at the first problem.
+pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventory, SyntaxError>;
+pub fn parse_revisions(input: &[u8], limits: StructureLimits) -> Result<Vec<Revision>, SyntaxError>;
 
-/// Whole-file physical parse: header, revisions, xref sections, inventory.
-pub fn parse_file<'a>(
-    bytes: &'a [u8],
-    options: &ParseOptions,
-    budget: &mut WorkBudget,
-) -> FileStructure<'a>;
-
-pub struct FileStructure<'a> {
-    pub header: Option<Header>,
-    pub revisions: Vec<PhysicalRevision>,       // oldest first
-    pub inventory: ObjectInventory,             // object spans, compressed members
-    pub linearization: Option<Linearization>,
-    pub diagnostics: Vec<SyntaxDiagnostic>,
-    pub completeness: Completeness,
-    bytes: &'a [u8],
+pub struct Inventory {
+    pub header: Header,
+    pub revisions: Vec<Revision>,               // oldest first
+    pub regions: Vec<Region>,                   // file order, no gaps or overlaps
+    pub objects: Vec<PhysicalObject>,           // file order
+    pub compressed: Vec<CompressedMember>,      // object-stream members
+    pub linearization: Option<Linearization>,   // dictionary and /L; hint tables not read
+    /* per-revision entry index */
+}
+impl Inventory {
+    pub fn entry_as_of(&self, revision: usize, object: u32) -> Option<(usize, &XrefEntry)>;
+    pub fn parse_object(&self, input: &[u8], object: &PhysicalObject, /* … */) -> /* … */;
 }
 
-impl<'a> FileStructure<'a> {
-    /// Parse the indirect object at a known location.
-    pub fn object_at(&self, location: ObjectLocation, budget: &mut WorkBudget)
-        -> Result<IndirectObject<'a>, SyntaxDiagnostic>;
+pub struct Revision {
+    pub index: usize, pub span: ByteSpan,
+    pub section: Section, pub footer: Footer,
+    pub companion: Option<XrefStream>,          // /XRefStm of a hybrid section
+    pub prev: Option<usize>,
+    pub main: Option<Box<MainSection>>,         // linearized: first-page + main = one revision
 }
 
-pub struct Located<T> { pub value: T, pub span: ByteSpan }
+pub struct SyntaxError { pub kind: SyntaxErrorKind, pub offset: usize, pub detail: &'static str, /* … */ }
+impl SyntaxError { pub fn is_inconclusive(&self) -> bool; }  // unsupported, not malformed
 
-pub enum Object<'a> {
-    Null, Bool(bool), Integer(i64), Real(Real),
-    Name(Name<'a>), String(PdfString<'a>),
-    Array(Vec<Located<Object<'a>>>),
-    Dict(Dict<'a>),
-    Ref(ObjRef),
-}
-
-pub struct IndirectObject<'a> {
-    pub id: ObjRef,
-    pub body: Located<Object<'a>>,
-    pub stream: Option<StreamData<'a>>,         // dict + raw data span, undecoded
-}
+pub struct Value { pub span: ByteSpan, pub kind: ValueKind }
+pub enum ValueKind { Null, Boolean(bool), Integer(Number), Real(Number), Name(Vec<u8>),
+                     String(PdfString), Array(Vec<Value>), Dictionary(Dictionary), Reference(ObjRef) }
+pub struct Number { /* source text */ }     // limits are checked on the spelling
 
 pub mod content {
-    /// Tokenizer for content streams: operands and operators with spans.
-    pub fn tokens<'a>(data: &'a [u8]) -> ContentTokens<'a>;
+    /// Content-stream tokenizer: operations with spans and inline image headers.
+    pub struct ContentParser<'a> { /* … */ }
 }
 ```
 
-The parser does not follow references. `Real` keeps its source text so that
-precision and implementation-limit checks can be exact later.
+Building blocks are public too: `parse_header`, `parse_indirect_object`,
+`parse_xref_section`, `parse_xref_stream`, `parse_object_stream`, the lexer
+and `Parser`. The parser does not follow references, except a stream's
+indirect `/Length`.
 
 ## 5. strictpdf-document
 
-Implemented so far: opening, effective xref, resolution, effective trailer,
+Implemented: opening, effective xref, resolution, effective trailer,
 Catalog (PR #8), stream access (PR #10), page tree, inherited attributes and
 page boxes (PR #11), resources, effective version and extensions (PR #12).
 
@@ -222,7 +223,7 @@ object streams, held against the retained budget.
 
 ## 6. strictpdf-verification
 
-Implemented so far: `FileHeader`, `FileIdentifier` and
+Implemented: `FileHeader`, `FileIdentifier` and
 `CatalogMetadata` facts (PR #9); physical and history facts `HeaderComment`,
 `FileEnd`, `XrefKeywords`, `ObjectFraming`, `ObjectCount`, `Encryption` and
 `FileIdHistory` (PR #13); `StreamFraming` and `StreamDeclarations` for every
@@ -237,7 +238,7 @@ scan: the device and ICC-based colour spaces content puts to use. `Annotations`,
 `AdditionalActions`, `FormFields` and `InteractiveForm` (PR #19) come from one walk of the Catalog
 (OpenAction, AA, Outlines, AcroForm field tree) and every page's `/AA` and `/Annots`. `FileSpecifications` and
 `EmbeddedFiles` (PR #20) come from a walk of every object reachable from the trailer;
-`OptionalContentConfigs`, `CatalogFeatures` and `PresentationSteps` from the Catalog and pages. `XObjects`, `ExtGStates` and `RenderingIntents` (PR #21) come with the content facts, from every reached resource dictionary and the `ri` operator. `XmpPackets` (PR #22) reads every metadata stream with our own XML reader into an XMP property tree (`XmpNode`). `Fonts` (PR #25) comes with the content facts too: every font dictionary of a reachable resource dictionary and each Type 0 descendant. Facts about the file as a whole (every revision's
+`OptionalContentConfigs`, `CatalogFeatures` and `PresentationSteps` from the Catalog and pages. `XObjects`, `ExtGStates` and `RenderingIntents` (PR #21) come with the content facts, from every reached resource dictionary and the `ri` operator. `XmpPackets` (PR #22) reads every metadata stream with our own XML reader into an XMP property tree (`XmpNode`). `Fonts` (PR #25) comes with the content facts too: every font dictionary of a reachable resource dictionary and each Type 0 descendant, with CMaps and embedded programs (PRs #26 to #29, #41 to #44). `TextShows` (PR #30), `Halftones` within `ExtGStates` (PR #31), `SpotColours` (PR #32), `Signatures` and `Permissions` (PR #33), `PageBoxes` (PR #34), JPX headers in `XObjects` (PR #35), `StructureNames` (PR #36), `PageTransparency` (PR #38), `CmykOverprint` (PR #39), `InheritedResources` (PR #40), `Glyphs` (PRs #42 to #44) and `ParseStop` (PR #48) complete the set the 146 rules need. Facts about the file as a whole (every revision's
 xref tables and objects) are read from the parser's inventory; facts about
 the document use the selected revision, and history facts open earlier
 revisions with `Document::at_revision`. `Verifier::new(input, document)` takes the
@@ -250,17 +251,17 @@ The engine collects facts on request.
 pub struct EvidenceRequest { /* bit set of FactKind */ }
 
 #[non_exhaustive]
-pub enum FactKind {
-    PhysicalStructure, StreamDeclarations, ObjectLimits,
-    Metadata, MetadataHistory, OutputIntents,
-    PageContent, ColourUsage, Transparency, Fonts, Images,
-    Annotations, Actions, Forms, Signatures, Permissions, EmbeddedFiles,
+pub enum FactKind {   // one per fact family named above, e.g.
+    FileHeader, FileIdentifier, StreamFraming, ContentStreams, ColourUse,
+    OutputIntents, Fonts, Glyphs, XmpPackets, Annotations, Signatures, ParseStop, /* … */
 }
 
-pub struct Verifier<'d, 'a> { /* document + caches */ }
+pub struct Verifier<'d, 'a> { /* input, document or why there is none, caches */ }
 
 impl<'d, 'a> Verifier<'d, 'a> {
-    pub fn new(document: &'d Document<'a>) -> Self;
+    pub fn new(input: &'a [u8], document: Result<&'d Document<'a>, IncompleteReason>) -> Self;
+    /// The structural problem the parser stopped at, as a ParseStop fact.
+    pub fn stopped_by(self, problem: SyntaxError) -> Self;
     pub fn collect(&mut self, request: &EvidenceRequest, budget: &mut WorkBudget)
         -> EvidenceSet;
 }
@@ -273,16 +274,16 @@ pub struct Facts<T> {
 }
 
 pub struct EvidenceSet {
-    pub fonts: Option<Facts<FontFact>>,         // None = not requested
-    pub colour: Option<Facts<ColourFact>>,
-    pub metadata: Option<Facts<MetadataFact>>,
+    pub header: Option<Facts<HeaderFact>>,      // None = not requested
+    pub fonts: Option<Facts<FontFact>>,
+    pub colour_use: Option<Facts<ColourUseFact>>,
     // …one field per FactKind
 }
 ```
 
 Hard rule: no type here contains "pass", "fail", "violation" or a PDF/A clause
 number. A fact is something like `ColourFact::DeviceColourUsed { space, context }`
-or `FontFact::ProgramNotEmbedded { font }`.
+or a `FontFact` whose embedded program is absent.
 
 `Facts::completeness` is what lets a rule say `Indeterminate` honestly: an
 empty observation list with `Incomplete` means "we don't know", with
@@ -291,13 +292,15 @@ empty observation list with `Incomplete` means "we don't know", with
 ## 7. strictpdf-pdfa
 
 ```rust
-pub struct RuleId(&'static str);                // e.g. "6.2.4.3-2"
-pub struct Clause(&'static str);                // ISO 19005-3 clause
+pub struct RuleId(pub &'static str);            // veraPDF id, e.g. "R-6.2.4.3-2"
+pub struct Clause(pub &'static str);            // ISO 19005-3 clause
 
 pub trait Rule: Sync {
     fn id(&self) -> RuleId;
     fn clause(&self) -> Clause;
+    fn description(&self) -> &'static str;
     fn requires(&self) -> EvidenceRequest;
+    fn supplementary(&self) -> bool { false }   // outside the profile, not counted
     fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome;
 }
 
@@ -310,18 +313,21 @@ pub enum RuleOutcome {
     Unsupported,
 }
 
-pub struct Profile { /* ordered list of &'static dyn Rule */ }
-impl Profile { pub fn pdfa3b() -> &'static Profile; }
+pub struct Profile { /* ordered list of &'static dyn Rule, total_rules */ }
+impl Profile {
+    pub fn pdfa3b() -> &'static Profile;        // 146 of 146 rules
+    pub fn is_complete(&self) -> bool;
+}
 
-pub fn evaluate(profile: &Profile, verifier: &mut Verifier, budget: &mut WorkBudget)
-    -> ConformanceReport;
+pub fn evaluate(profile: &Profile, verifier: &mut Verifier, parsing: &Completeness,
+                budget: &mut WorkBudget) -> ConformanceReport;
 ```
 
 **Status aggregation** (carried over unchanged from 0.8.x):
 
 - any `Failed` → `NonCompliant` (a confirmed violation is never lost)
-- else, parsing `Complete` *and* every applicable rule `Passed` and the
-  profile fully implemented → `Compliant`
+- else, parsing `Complete` *and* every rule `Passed` or `NotApplicable` and
+  the profile fully implemented (true for PDF/A-3b since #42) → `Compliant`
 - else → `Indeterminate`
 
 ## 8. strictpdf (facade)
@@ -341,8 +347,9 @@ pub enum Severity { Error, Warning, Information }
 
 pub struct ValidationReport {
     pub status: ValidationStatus,
-    pub findings: Vec<Finding>,
-    pub coverage: Coverage,                     // rules passed/failed/indeterminate/unsupported
+    pub findings: Vec<Finding>,                 // one per violation
+    pub rules: Vec<RuleSummary>,                // every rule: outcome and reason
+    pub coverage: Coverage,                     // total, implemented, passed, failed, …
 }
 
 pub struct Finding {
@@ -353,19 +360,25 @@ pub struct Finding {
     pub location: Option<Location>,             // typed, replaces object_reference: Option<String>
 }
 
-pub struct Location { pub object: Option<ObjRef>, pub span: Option<ByteSpan>, pub page: Option<usize> }
+pub struct Location {
+    pub object: Option<ObjRef>, pub span: Option<ByteSpan>,
+    pub decoded: Option<ByteSpan>,              // inside a decoded stream
+    pub page: Option<usize>,
+}
 ```
 
 Compared with 0.8.192 the function name, the three-state status, `Severity`
 and `is_compliant()` stay. `object_reference: Option<String>` becomes a typed
-`Location`, and `coverage` is new. Rule ids change from `pdfcraft.pdfa.*` to
-the profile's own ids. Since the old public route was PdfCraft-backed and never
-returned `Compliant`, I recommend not preserving exact 0.8 compatibility.
+`Location`, and `rules` and `coverage` are new. Rule ids change from
+`pdfcraft.pdfa.*` to the profile's own ids. Exact 0.8 compatibility was not
+kept: the old public route was PdfCraft-backed and never returned
+`Compliant`.
 
-## 9. Not decided yet
+## 9. Decided while building, and still open
 
-- Whether `Real` is a decimal type or `f64` plus source text.
-- Whether `EvidenceSet` is a struct of options (above) or a type-map.
+- Numbers keep their source text (`Number`); limits are compared on the
+  spelling, never through `f64`.
+- `EvidenceSet` is a struct of options, one per `FactKind`.
 - Async/streaming input: not planned; whole-file `&[u8]` only.
-- A CLI binary (`strictpdf-cli`): useful for the corpus harness, can come
-  with the vertical slice.
+- Still open: a CLI binary (`strictpdf-cli`). The harnesses in `tools/`
+  call the crates directly instead.
