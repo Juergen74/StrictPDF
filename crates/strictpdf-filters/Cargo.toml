@@ -4,6 +4,7 @@ description = "Bounded PDF stream decoders (Flate, LZW, ASCIIHex, ASCII85, RunLe
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 publish.workspace = true
 

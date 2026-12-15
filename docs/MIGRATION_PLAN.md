@@ -128,7 +128,7 @@ until each is fixed or explained. After #48, 954 files are as expected, 36
 deviations are explained and 8 are open, all Undecided: 7 linearized
 files (M6) and 1 output profile that is not valid Flate. The explained
 ones include 4 files the parser stops on for problems no PDF/A rule
-names; Jonny chose to keep the parser strict there (2026-12-15). After #49, 955 files
+names; the maintainer chose to keep the parser strict there (2026-12-15). After #49, 955 files
 are as expected and the 7 open ones are all linearized (M6).
 
 M6 status: linearized files are read since #50 (ISO 32000-1 Annex F). The

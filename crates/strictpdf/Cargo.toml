@@ -4,8 +4,12 @@ description = "Strict PDF/A validation in Rust."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 publish.workspace = true
+readme = "../../README.md"
+keywords = ["pdf", "pdfa", "validation", "iso-19005", "archival"]
+categories = ["parser-implementations", "text-processing"]
 
 [dependencies]
 strictpdf-core.workspace = true

@@ -2,7 +2,7 @@
 
 The Linux CI jobs (`test` for MSRV and stable, and `deny`) run on a
 self-hosted runner with the label `strictpdf`: a Linux container under Podman
-on Jonny's iMac. Self-hosted jobs cost no GitHub Actions minutes. The Windows
+on the maintainer's machine. Self-hosted jobs cost no GitHub Actions minutes. The Windows
 job still needs a GitHub-hosted runner, so it runs only weekly (Monday 04:00
 UTC) and when started by hand (Actions > CI > Run workflow).
 
