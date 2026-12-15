@@ -95,6 +95,22 @@ fn profile_header_rule() {
         eval(id, vec![], incomplete()),
         RuleOutcome::Indeterminate(_)
     ));
+    // A profile without a readable header has no device class.
+    assert!(
+        eval(
+            id,
+            vec![intent(b"GTS_PDFA1", unreadable(4), false)],
+            Completeness::Complete
+        )
+        .is_failed()
+    );
+}
+
+fn unreadable(num: u32) -> Option<OutputProfile> {
+    Some(OutputProfile::Unreadable {
+        reference: ObjRef { num, generation: 0 },
+        detail: "test",
+    })
 }
 
 #[test]
@@ -123,6 +139,18 @@ fn shared_profile_rule() {
             incomplete()
         )
         .is_failed()
+    );
+    // An unreadable profile is still an indirect stream.
+    assert_eq!(
+        eval(
+            id,
+            vec![
+                intent(b"GTS_PDFA1", unreadable(4), false),
+                intent(b"GTS_PDFX", stream(4, h), false),
+            ],
+            Completeness::Complete
+        ),
+        RuleOutcome::Passed
     );
     assert!(
         eval(
@@ -250,6 +278,16 @@ fn device_colour_rules() {
     );
     assert!(check("R-6.2.4.3-2", &rgb).is_failed());
     let rgb = with_uses(vec![dev(DeviceFamily::Rgb)], vec![], incomplete());
+    assert!(check("R-6.2.4.3-2", &rgb).is_failed());
+    // The PDF/A intent's profile has no readable header: no output
+    // colour space, even when a later intent has one.
+    let mut unreadable_first = vec![intent(b"GTS_PDFA1", unreadable(8), false)];
+    unreadable_first.extend(rgb_intent());
+    let rgb = with_uses(
+        vec![dev(DeviceFamily::Rgb)],
+        unreadable_first,
+        Completeness::Complete,
+    );
     assert!(check("R-6.2.4.3-2", &rgb).is_failed());
 
     let cmyk = with_uses(
