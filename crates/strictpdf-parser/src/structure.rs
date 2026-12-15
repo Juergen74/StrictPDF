@@ -441,11 +441,7 @@ fn parse_stream(
     let marker_end = marker + 9;
     let found = input.get(marker..marker_end) == Some(b"endstream".as_slice());
     if !found || input.get(marker_end).is_some_and(|b| !is_whitespace(*b)) {
-        return Err(SyntaxError::new(
-            Kind::MissingEndstream,
-            marker.min(input.len()),
-            "endstream is absent at the declared boundary",
-        ));
+        return Err(misplaced_endstream(input, start, end, marker, limits));
     }
     Ok(StreamParse::Complete(Stream {
         dictionary: body.span,
@@ -457,6 +453,72 @@ fn parse_stream(
         endstream: span(marker, marker_end),
         external,
     }))
+}
+
+/// The problem when `endstream` is not where `/Length` puts it: white
+/// space other than one EOL marker before it (§6.1.7.1 of ISO 19005 names
+/// both the EOL and the length), an `endstream` elsewhere in the object, or
+/// none at all.
+fn misplaced_endstream(
+    input: &[u8],
+    start: usize,
+    end: usize,
+    marker: usize,
+    limits: StructureLimits,
+) -> SyntaxError {
+    const KEYWORD: &[u8] = b"endstream";
+    let keyword_at = |at: usize| {
+        input
+            .get(at..)
+            .is_some_and(|rest| rest.starts_with(KEYWORD))
+            && input
+                .get(at + KEYWORD.len())
+                .is_none_or(|b| is_whitespace(*b))
+    };
+    let after = input.get(end..).unwrap_or_default();
+    let gap = after.iter().take_while(|b| is_whitespace(**b)).count();
+    if gap > 0 && keyword_at(end + gap) {
+        let before = after.get(gap - 1).copied();
+        return if matches!(before, Some(b'\r' | b'\n')) {
+            SyntaxError::new(
+                Kind::StreamLength,
+                end,
+                "endstream follows more than one EOL marker after the declared data",
+            )
+        } else {
+            SyntaxError::new(
+                Kind::EndstreamEol,
+                end + gap,
+                "endstream follows white space that does not end with an EOL marker",
+            )
+        };
+    }
+    // Only this object's bytes are searched: up to its `endobj`.
+    let limit = start.saturating_add(limits.stream_bytes).min(input.len());
+    let window = input.get(start..limit).unwrap_or_default();
+    let object_end = find(window, b"endobj").unwrap_or(window.len());
+    let elsewhere = window
+        .get(..object_end)
+        .unwrap_or_default()
+        .windows(KEYWORD.len())
+        .enumerate()
+        .any(|(at, w)| w == KEYWORD && keyword_at(start + at));
+    if elsewhere {
+        return SyntaxError::new(
+            Kind::StreamLength,
+            start,
+            "Length does not end the stream data at endstream",
+        );
+    }
+    SyntaxError::new(
+        Kind::MissingEndstream,
+        marker.min(input.len()),
+        "endstream is absent at the declared boundary",
+    )
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 fn span(start: usize, end: usize) -> ByteSpan {

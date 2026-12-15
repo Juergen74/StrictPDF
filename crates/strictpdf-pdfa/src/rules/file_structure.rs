@@ -2,10 +2,10 @@
 
 use strictpdf_verification::{
     EncryptionFact, EvidenceRequest, EvidenceSet, FactKind, FileId, HeaderCommentFact, HeaderFact,
-    Observation,
+    Observation, StructuralDefect,
 };
 
-use super::{complete, each, single};
+use super::{all_of, complete, each, single, stopped_at};
 use crate::{Clause, Rule, RuleId, RuleOutcome, Violation};
 
 /// R-6.1.2-1: the header starts at byte 0 and declares PDF 1.0 to 1.7.
@@ -252,18 +252,21 @@ impl Rule for XrefKeywordEol {
     }
 
     fn requires(&self) -> EvidenceRequest {
-        EvidenceRequest::of(FactKind::XrefKeywords)
+        EvidenceRequest::of(FactKind::XrefKeywords).with(FactKind::ParseStop)
     }
 
     fn evaluate(&self, evidence: &EvidenceSet) -> RuleOutcome {
-        each(evidence.xref_keywords.as_ref(), |fact| {
-            (!fact.is_single_eol()).then(|| {
-                format!(
-                    "the xref keyword of revision {} is followed by {} bytes that are not one EOL marker",
-                    fact.revision.0,
-                    fact.separator.len()
-                )
-            })
-        })
+        all_of([
+            each(evidence.xref_keywords.as_ref(), |fact| {
+                (!fact.is_single_eol()).then(|| {
+                    format!(
+                        "the xref keyword of revision {} is followed by {} bytes that are not one EOL marker",
+                        fact.revision.0,
+                        fact.separator.len()
+                    )
+                })
+            }),
+            stopped_at(evidence, &[StructuralDefect::XrefKeywordEol]),
+        ])
     }
 }

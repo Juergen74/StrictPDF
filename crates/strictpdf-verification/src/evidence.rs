@@ -2,6 +2,7 @@
 
 use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
 use strictpdf_document::Document;
+use strictpdf_parser::SyntaxError;
 
 use crate::{
     ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
@@ -9,7 +10,7 @@ use crate::{
     ExtGStateFact, FileEndFact, FileIdFact, FileSpecFact, FontFact, FormFieldFact, GlyphFact,
     HeaderCommentFact, HeaderFact, InheritedResourceFact, InlineImageFact, InteractiveFormFact,
     ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact, OutputIntentFact, PageBoxFact,
-    PageTransparencyFact, PermanentIdChange, PermissionsFact, PresentationStepsFact,
+    PageTransparencyFact, ParseStopFact, PermanentIdChange, PermissionsFact, PresentationStepsFact,
     RenderingIntentFact, SignatureFact, SpotColourFact, StreamDeclarationFact, StreamFramingFact,
     StructureNameFact, SyntaxNote, TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact,
     XrefKeywordFact,
@@ -112,6 +113,9 @@ pub enum FactKind {
     InheritedResources,
     /// The glyphs text-showing operators use, per font and rendering mode.
     Glyphs,
+    /// The structural defect ISO 19005 names that stopped the parse, if
+    /// one did.
+    ParseStop,
 }
 
 impl FactKind {
@@ -234,6 +238,7 @@ pub struct EvidenceSet {
     pub cmyk_overprint: Option<Facts<CmykOverprintFact>>,
     pub inherited_resources: Option<Facts<InheritedResourceFact>>,
     pub glyphs: Option<Facts<GlyphFact>>,
+    pub parse_stop: Option<Facts<ParseStopFact>>,
 }
 
 /// Collects facts about one file.
@@ -246,11 +251,23 @@ pub struct EvidenceSet {
 pub struct Verifier<'d, 'a> {
     input: &'a [u8],
     document: Result<&'d Document<'a>, IncompleteReason>,
+    stop: Option<SyntaxError>,
 }
 
 impl<'d, 'a> Verifier<'d, 'a> {
     pub fn new(input: &'a [u8], document: Result<&'d Document<'a>, IncompleteReason>) -> Self {
-        Self { input, document }
+        Self {
+            input,
+            document,
+            stop: None,
+        }
+    }
+
+    /// Records the problem that stopped the parse, for files without a
+    /// document.
+    pub fn stopped_by(mut self, problem: SyntaxError) -> Self {
+        self.stop = Some(problem);
+        self
     }
 
     /// Collects exactly the requested facts.
@@ -259,6 +276,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
         let mut set = EvidenceSet::default();
         if request.contains(FactKind::FileHeader) {
             set.header = Some(header::collect(self.input));
+        }
+        if request.contains(FactKind::ParseStop) {
+            set.parse_stop = Some(crate::physical::stop::collect(self.stop.as_ref()));
         }
         if request.contains(FactKind::HeaderComment) {
             set.header_comment = Some(header::collect_comment(self.input));
