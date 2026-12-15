@@ -160,12 +160,111 @@ fn indirect_filter_names_and_parameters_are_read_through() {
 }
 
 #[test]
+fn decodes_chains_of_the_general_filters() {
+    let hex = |data: &[u8]| {
+        let mut out: Vec<u8> = data
+            .iter()
+            .flat_map(|b| format!("{b:02X}").into_bytes())
+            .collect();
+        out.push(b'>');
+        out
+    };
+    assert_eq!(
+        decode(&with_stream(
+            "/Filter /ASCIIHexDecode",
+            b"48 69>\n",
+            &[],
+            ""
+        ))
+        .unwrap(),
+        b"Hi"
+    );
+    assert_eq!(
+        decode(&with_stream("/Filter /ASCII85Decode", b"9jqo^~>", &[], "")).unwrap(),
+        b"Man "
+    );
+    assert_eq!(
+        decode(&with_stream(
+            "/Filter /RunLengthDecode",
+            &[1, b'o', b'k', 253, b'!', 128],
+            &[],
+            ""
+        ))
+        .unwrap(),
+        b"ok!!!!"
+    );
+    // ISO 32000-1 §7.4.4.2 example, EarlyChange 1 by default.
+    let lzw = [0x80, 0x0B, 0x60, 0x50, 0x22, 0x0C, 0x0C, 0x85, 0x01];
+    assert_eq!(
+        decode(&with_stream("/Filter /LZWDecode", &lzw, &[], "")).unwrap(),
+        [45, 45, 45, 45, 45, 65, 45, 45, 45, 66]
+    );
+    assert_eq!(
+        decode(&with_stream(
+            "/Filter /LZWDecode /DecodeParms << /EarlyChange 1 >>",
+            &lzw,
+            &[],
+            ""
+        ))
+        .unwrap()
+        .len(),
+        10
+    );
+    // A chain: ASCIIHex over Flate with a PNG predictor.
+    let rows = zlib(&[2, 1, 2, 3, 2, 0, 0, 0]);
+    let pdf = with_stream("/Filter [/AHx /Fl]", &hex(&rows), &[], "");
+    assert!(decode(&pdf).unwrap_err().contains("AHx filter"));
+    let pdf = with_stream(
+        "/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 12 /Columns 3 >>]",
+        &hex(&rows),
+        &[],
+        "",
+    );
+    assert_eq!(decode(&pdf).unwrap(), [1, 2, 3, 1, 2, 3]);
+    // Invalid data in any stage is invalid, not unsupported.
+    for (dict, data) in [
+        ("/Filter /ASCIIHexDecode", &b"4G>"[..]),
+        ("/Filter [/ASCII85Decode /FlateDecode]", b"9jqo^~>"),
+        ("/Filter /RunLengthDecode", &[5, b'a']),
+        ("/Filter /LZWDecode /DecodeParms << /EarlyChange 2 >>", &lzw),
+    ] {
+        let error = decode(&with_stream(dict, data, &[], "")).unwrap_err();
+        assert!(error.starts_with("Invalid"), "{dict}: {error}");
+    }
+}
+
+#[test]
+fn chains_charge_the_work_of_every_stage() {
+    let data = vec![b'z'; 4000];
+    let hex: Vec<u8> = zlib(&data)
+        .iter()
+        .flat_map(|b| format!("{b:02x}").into_bytes())
+        .chain(*b">")
+        .collect();
+    let pdf = with_stream("/Filter [/ASCIIHexDecode /FlateDecode]", &hex, &[], "");
+    let mut budget = WorkBudget::unlimited();
+    let before = budget.remaining(BudgetKind::Work);
+    assert_eq!(decode_with(&pdf, &mut budget).unwrap(), data);
+    let spent = before - budget.remaining(BudgetKind::Work);
+    let zipped = u64::try_from(zlib(&data).len()).unwrap();
+    let hex_len = u64::try_from(hex.len()).unwrap();
+    // Reading the dictionary costs a little; the stages cost hex in plus
+    // the zlib bytes out, then the zlib bytes in plus 4000 out.
+    let stages = hex_len + zipped + zipped + 4000;
+    assert!(
+        spent >= stages && spent < stages + 1000,
+        "{spent} vs {stages}"
+    );
+}
+
+#[test]
 fn unsupported_filters_keep_raw_bytes_available() {
     for dict in [
-        "/Filter /ASCIIHexDecode",
         "/Filter /DCTDecode",
-        "/Filter [/ASCII85Decode /FlateDecode]",
+        "/Filter [/ASCII85Decode /DCTDecode]",
+        "/Filter /AHx",
         "/Filter /FlateDecode /DecodeParms << /EarlyChange 1 >>",
+        "/Filter /LZWDecode /DecodeParms << /Foo 1 >>",
     ] {
         let pdf = with_stream(dict, b"raw", &[], "");
         let inv = inventory(&pdf);

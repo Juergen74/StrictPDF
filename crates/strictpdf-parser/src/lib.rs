@@ -28,7 +28,7 @@ mod structure;
 mod xref;
 mod xref_stream;
 
-pub use decode::flate_predictor;
+pub use decode::{flate_predictor, lzw_parameters};
 pub use error::{SyntaxError, SyntaxErrorKind};
 pub use inventory::{
     CompressedMember, Inventory, Linearization, MainSection, ObjectRole, PhysicalObject, Region,
