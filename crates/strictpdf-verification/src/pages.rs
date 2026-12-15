@@ -4,7 +4,7 @@
 //! own.
 
 use strictpdf_core::{Completeness, IncompleteReason, WorkBudget};
-use strictpdf_document::{Deref, Document, Field, PageTreeLimits};
+use strictpdf_document::{Deref, Document, Field};
 use strictpdf_parser::{Value, ValueKind};
 
 use crate::{Facts, Observation};
@@ -66,7 +66,7 @@ fn number(value: &Value) -> Option<String> {
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts<PageBoxFact> {
-    let tree = document.page_tree(PageTreeLimits::default(), budget);
+    let tree = document.page_tree(document.page_tree_limits(), budget);
     let mut gap: Option<IncompleteReason> = match &tree.completeness {
         Completeness::Incomplete(reason) => Some(reason.clone()),
         _ => None,

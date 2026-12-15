@@ -189,8 +189,9 @@ exactly those facts, which keeps verification work demand-driven.
 ### 4.7 strictpdf (facade)
 
 The only crate users depend on. Exposes `validate_pdfa3b`, a configurable
-`Validator`, and the report types. Re-exports nothing from the inner crates
-except what the report needs.
+`Validator`, `Limits`, and the report types. Re-exports nothing from the
+inner crates: every public type is the facade's own, so the inner crates can
+change without changing the facade's API.
 
 ## 5. Cross-cutting concerns
 

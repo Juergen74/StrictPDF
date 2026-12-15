@@ -140,6 +140,9 @@ impl fmt::Display for Resource {
 pub enum Reason {
     /// A configured limit was reached.
     LimitReached { resource: Resource },
+    /// A structure cap of [`crate::Limits`] was reached, such as
+    /// [`crate::Limits::revisions`]; `detail` says which.
+    StructureLimit { detail: String },
     /// The file uses a feature StrictPDF does not support.
     Unsupported { feature: String },
     /// The file is malformed where the reader had to stop.
@@ -152,6 +155,7 @@ impl fmt::Display for Reason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::LimitReached { resource } => write!(f, "{resource} limit reached"),
+            Self::StructureLimit { detail } => write!(f, "structure limit reached: {detail}"),
             Self::Unsupported { feature } => write!(f, "unsupported: {feature}"),
             Self::Malformed { location, detail } => write!(f, "malformed at {location}: {detail}"),
             Self::Unresolvable { object } => write!(f, "object {object} could not be read"),

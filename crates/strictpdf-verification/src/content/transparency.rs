@@ -18,7 +18,7 @@
 use std::collections::{HashMap, HashSet};
 
 use strictpdf_core::{Completeness, IncompleteReason, ObjRef, WorkBudget};
-use strictpdf_document::{Document, PageTreeLimits, Resolution};
+use strictpdf_document::{Document, Resolution};
 use strictpdf_parser::{Value, ValueKind};
 
 use super::fonts::FontKey;
@@ -201,7 +201,7 @@ pub(super) fn pages(
     completeness: &Completeness,
     budget: &mut WorkBudget,
 ) -> Facts<PageTransparencyFact> {
-    let tree = document.page_tree(PageTreeLimits::default(), budget);
+    let tree = document.page_tree(document.page_tree_limits(), budget);
     let mut judge = Judge {
         document,
         gathered,

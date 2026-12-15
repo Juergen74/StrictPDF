@@ -9,6 +9,9 @@
 //!
 //! Everything starts from a physical [`Inventory`](strictpdf_parser::Inventory)
 //! built by the parser: a [`Document`] is a view of one revision of it.
+//!
+//! Internal to StrictPDF: this crate makes no stability promise. Use the
+//! `strictpdf` crate, whose API is kept stable from 1.0.
 
 mod attributes;
 mod catalog;

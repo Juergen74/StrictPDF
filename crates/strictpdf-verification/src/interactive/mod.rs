@@ -17,9 +17,7 @@ mod forms;
 use std::collections::HashSet;
 
 use strictpdf_core::{BudgetKind, Completeness, IncompleteReason, ObjRef, Provenance, WorkBudget};
-use strictpdf_document::{
-    CatalogError, Deref, Document, Field, ObjectOrigin, PageTreeLimits, ValueRef,
-};
+use strictpdf_document::{CatalogError, Deref, Document, Field, ObjectOrigin, ValueRef};
 use strictpdf_parser::{Dictionary, Lookup};
 
 pub use actions::{ActionFact, ActionSource};
@@ -286,7 +284,7 @@ impl<'d, 'a> Collector<'d, 'a> {
         self.outlines(dictionary, origin, budget)?;
         self.form(dictionary, origin, budget)?;
 
-        let tree = document.page_tree(PageTreeLimits::default(), budget);
+        let tree = document.page_tree(document.page_tree_limits(), budget);
         if let Completeness::Incomplete(reason) = &tree.completeness {
             self.gap(
                 &[

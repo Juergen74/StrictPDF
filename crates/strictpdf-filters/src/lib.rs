@@ -5,6 +5,9 @@
 //! Every decoder takes an explicit output limit and fails with
 //! [`DecodeError::ResourceLimit`] rather than allocating past it.
 //! See `docs/ARCHITECTURE.md` section 4.2.
+//!
+//! Internal to StrictPDF: this crate makes no stability promise. Use the
+//! `strictpdf` crate, whose API is kept stable from 1.0.
 
 pub mod flate;
 mod predictor;
