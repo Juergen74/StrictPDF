@@ -147,7 +147,7 @@ fn stream_footer(
     ending: Ending,
     limits: StructureLimits,
 ) -> Result<Footer, SyntaxError> {
-    let mut parser = Parser::new(input, limits.object)?;
+    let mut parser = Parser::over_file(input, limits.object);
     parser.seek(stream.object.span.end)?;
     let token = parser.next_token()?.ok_or_else(|| {
         fail(
@@ -193,7 +193,7 @@ fn classic_prev(section: &XrefSection) -> Result<Option<u64>, SyntaxError> {
 /// dictionary (ISO 32000-1 Annex F.2): a dictionary with a `/Linearized`
 /// key, read like any object, so a broken one is just not one.
 fn linearization_dictionary(input: &[u8], limits: StructureLimits) -> Option<IndirectObject> {
-    let mut parser = Parser::new(input, limits.object).ok()?;
+    let mut parser = Parser::over_file(input, limits.object);
     parser.seek(8).ok()?;
     let token = parser.next_token().ok()??;
     if !matches!(token.kind, TokenKind::Integer(_)) {
