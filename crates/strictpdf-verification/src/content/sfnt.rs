@@ -250,6 +250,22 @@ fn post(
 
 /// The `CFF ` table of an OpenType program with CFF outlines, located as
 /// veraPDF does (only the table directory is read).
+/// The `OS/2` table's fsType (embedding licensing rights) of an sfnt
+/// program, when the table directory lists an `OS/2` table that holds it.
+pub(crate) fn fs_type(data: &[u8]) -> Option<u16> {
+    let tables = u16_at(data, 4)?;
+    (0..usize::from(tables)).find_map(|i| {
+        let record = 12 + i * 16;
+        if data.get(record..record + 4)? != b"OS/2" {
+            return None;
+        }
+        let offset = usize::try_from(u32_at(data, record + 8)?).ok()?;
+        // version (2 bytes), xAvgCharWidth, usWeightClass, usWidthClass,
+        // then fsType.
+        u16_at(data, offset.checked_add(8)?)
+    })
+}
+
 pub(crate) fn cff_table(data: &[u8]) -> Result<&[u8], &'static str> {
     let tables = u16_at(data, 4).ok_or("shorter than the sfnt header")?;
     for i in 0..usize::from(tables) {
@@ -397,5 +413,14 @@ mod tests {
         assert_eq!(post.get(b"notdef".as_slice()), Some(&0));
         assert_eq!(post.get(b"A".as_slice()), Some(&1));
         assert_eq!(post.get(b"alpha".as_slice()), Some(&2));
+    }
+
+    #[test]
+    fn reads_the_embedding_permissions() {
+        let os2 = [0, 4, 0, 0, 1, 0x90, 0, 5, 0, 2, 0, 0];
+        let data = sfnt(&[(b"hmtx", vec![0; 4]), (b"OS/2", os2.to_vec())]);
+        assert_eq!(fs_type(&data), Some(2));
+        assert_eq!(fs_type(&sfnt(&[(b"hmtx", vec![0; 4])])), None);
+        assert_eq!(fs_type(&sfnt(&[(b"OS/2", vec![0; 9])])), None);
     }
 }

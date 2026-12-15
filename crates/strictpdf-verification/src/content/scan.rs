@@ -9,7 +9,7 @@ use strictpdf_core::{
     BudgetKind, ByteSpan, DecodedSpan, IncompleteReason, ObjRef, Provenance, RetainedCharge,
     WorkBudget,
 };
-use strictpdf_document::{Decoded, Document};
+use strictpdf_document::{CategoryLookup, Decoded, Deref, Document, Field, ResourceCategory};
 use strictpdf_parser::SyntaxError;
 use strictpdf_parser::content::{
     ContentItem, ContentLimits, ContentParser, InlineDataError, inline_data_length,
@@ -21,7 +21,8 @@ use super::graphics::{IntentSource, RenderingIntentFact};
 use super::paint::{Gathered, PaintTracker, StreamOverprint, StreamResources, StreamTransparency};
 use super::text::{TextShowFact, TextTracker};
 use super::{
-    ContentContext, ContentStreamFact, InlineImageFact, UndefinedOperatorFact, inline, operators,
+    AssociatedFileMarkFact, ContentContext, ContentStreamFact, InlineImageFact, MarkProperty,
+    UndefinedOperatorFact, inline, operators,
 };
 use crate::Observation;
 use crate::syntax::Census;
@@ -33,6 +34,10 @@ const INLINE_INFLATE_LIMIT: usize = 16 * 1024 * 1024;
 pub(super) struct Output {
     pub streams: Vec<Observation<ContentStreamFact>>,
     pub undefined: Vec<Observation<UndefinedOperatorFact>>,
+    /// `DP`/`MP` points tagged `/AF`.
+    pub af_marks: Vec<Observation<AssociatedFileMarkFact>>,
+    /// The first reason an `/AF` point's property could not be read.
+    pub af_gap: Option<IncompleteReason>,
     pub inline_images: Vec<Observation<InlineImageFact>>,
     /// Notable operand values (Annex C limits, odd hexadecimal strings).
     pub syntax: Census,
@@ -296,6 +301,34 @@ pub(super) fn scan(
                             });
                         }
                     }
+                    b"DP" | b"MP"
+                        if operation.operands.first().and_then(|o| o.as_name()) == Some(b"AF") =>
+                    {
+                        let property = match operation.operands.get(1) {
+                            None => Ok(MarkProperty::None),
+                            Some(operand) => match operand.as_name() {
+                                Some(name) => {
+                                    named_property(document, unit, name, budget).map(|array| {
+                                        MarkProperty::Named {
+                                            name: name.to_vec(),
+                                            array,
+                                        }
+                                    })
+                                }
+                                None => Ok(MarkProperty::Inline),
+                            },
+                        };
+                        match property {
+                            Ok(property) => out.af_marks.push(Observation {
+                                fact: AssociatedFileMarkFact {
+                                    operator: operation.operator.clone(),
+                                    property,
+                                },
+                                provenance: bytes.provenance(operation.operator_span),
+                            }),
+                            Err(reason) => gap(&mut out.af_gap, Err(reason))?,
+                        }
+                    }
                     b"BX" => compatibility += 1,
                     b"EX" => compatibility = compatibility.saturating_sub(1),
                     _ => {}
@@ -391,4 +424,31 @@ pub(super) fn scan(
         provenance: first.origin.provenance(),
     });
     Ok(())
+}
+
+/// Whether the `/Properties` resource `name` of the stream is an array;
+/// `None` when the resources do not have it.
+fn named_property(
+    document: &Document<'_>,
+    unit: &Unit,
+    name: &[u8],
+    budget: &mut WorkBudget,
+) -> Result<Option<bool>, IncompleteReason> {
+    let Some(scope) = unit.resources.as_deref() else {
+        return Ok(None);
+    };
+    let resources = scope.resources();
+    let value = match document.resource_category(&resources, ResourceCategory::Properties, budget) {
+        CategoryLookup::Present(value) => value,
+        CategoryLookup::Incomplete(reason) => return Err(reason),
+        _ => return Ok(None),
+    };
+    let Some(dictionary) = value.value.value().as_dictionary() else {
+        return Ok(None);
+    };
+    match document.field(dictionary, name, budget) {
+        Field::Present(_, Deref::Value(v)) => Ok(Some(v.value().as_array().is_some())),
+        Field::Incomplete(reason) | Field::Present(_, Deref::Incomplete(reason)) => Err(reason),
+        _ => Ok(None),
+    }
 }

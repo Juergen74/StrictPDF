@@ -8,7 +8,7 @@ mod common;
 use common::collect;
 use strictpdf_core::ObjRef;
 use strictpdf_verification::{
-    ConfigPosition, EmbeddedFileFact, FactKind, Facts, FileSpecFact, NameEntry,
+    ConfigPosition, EmbeddedFileFact, EmbeddedFileParams, FactKind, Facts, FileSpecFact, NameEntry,
     OptionalContentConfigFact,
 };
 use test_pdf::{E, Pdf, zero};
@@ -95,7 +95,7 @@ fn file_specifications_are_found_anywhere_reachable() {
             "<< /Type /Filespec /F (a.xml) /UF (a.xml) /EF << /F 7 0 R /UF 7 0 R >> /AFRelationship /Data >>",
             "<< /F (b.txt) /EF << /F 8 0 R >> >>",
             "<< /Type /Filespec /F 1 /AFRelationship (x) >>",
-            "stream /Type /EmbeddedFile /Subtype /text#2Fxml",
+            "stream /Type /EmbeddedFile /Subtype /text#2Fxml /Params << /ModDate (D:20260101) >>",
             "stream /Type /EmbeddedFile",
             "<< /Type /Filespec /F (unreachable) >>",
         ],
@@ -146,11 +146,13 @@ fn file_specifications_are_found_anywhere_reachable() {
         vec![
             EmbeddedFileFact {
                 stream: r(7),
-                subtype: name("text/xml")
+                subtype: name("text/xml"),
+                params: EmbeddedFileParams::ModDate,
             },
             EmbeddedFileFact {
                 stream: r(8),
-                subtype: NameEntry::Absent
+                subtype: NameEntry::Absent,
+                params: EmbeddedFileParams::Absent,
             },
         ]
     );
@@ -201,4 +203,25 @@ fn catalog_features_and_presentation_steps() {
     let bytes = file("/Requirements null", "", &[]);
     let features = facts(collect(&bytes, FactKind::CatalogFeatures).catalog_features);
     assert!(!features[0].requirements);
+}
+
+#[test]
+fn embedded_file_params_are_classified() {
+    let bytes = file(
+        "/Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >>",
+        "",
+        &[
+            "<< /F (a) /EF << /F 5 0 R /UF 6 0 R >> >>",
+            "stream /Type /EmbeddedFile /Params << /Size 4 >>",
+            "stream /Type /EmbeddedFile /Params << /ModDate 5 >>",
+        ],
+    );
+    let params: Vec<_> = embedded(&bytes).into_iter().map(|f| f.params).collect();
+    assert_eq!(
+        params,
+        vec![
+            EmbeddedFileParams::NoModDate,
+            EmbeddedFileParams::ModDateNotAString
+        ]
+    );
 }

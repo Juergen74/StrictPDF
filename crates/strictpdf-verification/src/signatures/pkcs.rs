@@ -1,6 +1,7 @@
 //! A minimal DER (and BER indefinite-length) reader for the PKCS #7 data of
 //! a signature's `/Contents` (RFC 2315): how many signer infos and
-//! certificates the SignedData holds. Nothing is verified.
+//! certificates the SignedData holds, and whether it carries revocation
+//! information outside the signed attributes. Nothing is verified.
 
 /// What the PKCS #7 data holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,11 @@ pub enum PkcsData {
         /// X.509 certificates in `certificates`, each a well-formed
         /// `Certificate` sequence.
         certificates: usize,
+        /// Revocation information that is not a signed attribute: a
+        /// `crls` field in the SignedData, or a revocation attribute
+        /// (adbe-revocationInfoArchival, CAdES revocation-values) among a
+        /// SignerInfo's unsigned attributes.
+        unsigned_revocation: bool,
     },
     /// Not a ContentInfo, or a SignedData that does not parse (a
     /// certificate that is not a well-formed X.509 sequence included).
@@ -20,6 +26,15 @@ pub enum PkcsData {
 
 /// The DER encoding of the signedData OID 1.2.840.113549.1.7.2.
 const SIGNED_DATA: [u8; 9] = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02];
+/// Attribute types that carry revocation information: the DER
+/// encodings of adbe-revocationInfoArchival 1.2.840.113583.1.1.8 and of
+/// id-aa-ets-revocationValues 1.2.840.113549.1.9.16.2.24.
+const REVOCATION_ATTRIBUTES: [&[u8]; 2] = [
+    &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x2F, 0x01, 0x01, 0x08],
+    &[
+        0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x09, 0x10, 0x02, 0x18,
+    ],
+];
 /// Nesting followed at most.
 const DEPTH: usize = 64;
 
@@ -121,6 +136,7 @@ fn parse(data: &[u8]) -> Option<PkcsData> {
         return Some(PkcsData::Parsed {
             signer_infos: 0,
             certificates: 0,
+            unsigned_revocation: false,
         });
     }
     let explicit = parts.get(1).filter(|e| e.tag == 0xA0)?;
@@ -144,7 +160,8 @@ fn parse(data: &[u8]) -> Option<PkcsData> {
         }
         next = fields.next()?;
     }
-    if next.tag == 0xA1 {
+    let crls = next.tag == 0xA1;
+    if crls {
         next = fields.next()?;
     }
     if next.tag != 0x31 || fields.next().is_some() {
@@ -157,10 +174,39 @@ fn parse(data: &[u8]) -> Option<PkcsData> {
     {
         return None;
     }
+    let mut unsigned_revocation = crls;
+    for signer in &signer_infos {
+        unsigned_revocation |= unsigned_revocation_attribute(signer)?;
+    }
     Some(PkcsData::Parsed {
         signer_infos: signer_infos.len(),
         certificates,
+        unsigned_revocation,
     })
+}
+
+/// Whether a SignerInfo's `[1] unsignedAttributes` hold a revocation
+/// attribute. `SignerInfo ::= SEQUENCE { version, issuerAndSerialNumber,
+/// digestAlgorithm, [0] authenticatedAttributes OPTIONAL,
+/// digestEncryptionAlgorithm, encryptedDigest, [1] unauthenticatedAttributes
+/// OPTIONAL }`: the unsigned attributes are the last element when tagged
+/// `[1]`; the signed ones are `[0]` and never last.
+fn unsigned_revocation_attribute(signer: &Element<'_>) -> Option<bool> {
+    let parts = children(signer.contents, 5)?;
+    let Some(last) = parts.last().filter(|e| e.tag == 0xA1) else {
+        return Some(false);
+    };
+    for attribute in children(last.contents, 6)? {
+        if attribute.tag != 0x30 {
+            return None;
+        }
+        let fields = children(attribute.contents, 7)?;
+        let kind = fields.first().filter(|e| e.tag == 0x06)?;
+        if REVOCATION_ATTRIBUTES.contains(&kind.contents) {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 /// `Certificate ::= SEQUENCE { tbsCertificate SEQUENCE,
@@ -202,6 +248,17 @@ mod tests {
 
     /// A ContentInfo with SignedData holding `certificates` and `signers`.
     pub(crate) fn signed_data(certificates: &[Vec<u8>], signers: usize) -> Vec<u8> {
+        let signer = tlv(0x30, &tlv(0x02, &[1]));
+        signed_data_with(certificates, None, &vec![signer; signers])
+    }
+
+    /// A ContentInfo with SignedData holding `certificates`, `crls` and the
+    /// given SignerInfo encodings.
+    fn signed_data_with(
+        certificates: &[Vec<u8>],
+        crls: Option<Vec<u8>>,
+        signers: &[Vec<u8>],
+    ) -> Vec<u8> {
         let mut fields = vec![
             tlv(0x02, &[1]),
             tlv(0x31, &[]),
@@ -216,8 +273,10 @@ mod tests {
         if !certificates.is_empty() {
             fields.push(tlv(0xA0, &certificates.concat()));
         }
-        let signer = tlv(0x30, &tlv(0x02, &[1]));
-        fields.push(tlv(0x31, &vec![signer; signers].concat()));
+        if let Some(crls) = crls {
+            fields.push(tlv(0xA1, &crls));
+        }
+        fields.push(tlv(0x31, &signers.concat()));
         let signed = tlv(0x30, &fields.concat());
         let oid = tlv(
             0x06,
@@ -234,14 +293,16 @@ mod tests {
             read(&data),
             PkcsData::Parsed {
                 signer_infos: 1,
-                certificates: 2
+                certificates: 2,
+                unsigned_revocation: false
             }
         );
         assert_eq!(
             read(&signed_data(&[], 2)),
             PkcsData::Parsed {
                 signer_infos: 2,
-                certificates: 0
+                certificates: 0,
+                unsigned_revocation: false
             }
         );
     }
@@ -269,8 +330,66 @@ mod tests {
             read(&data),
             PkcsData::Parsed {
                 signer_infos: 1,
-                certificates: 1
+                certificates: 1,
+                unsigned_revocation: false
             }
+        );
+    }
+
+    /// A SignerInfo with the given signed and unsigned attribute types.
+    fn signer(signed: &[&[u8]], unsigned: &[&[u8]]) -> Vec<u8> {
+        let attributes = |tag: u8, types: &[&[u8]]| {
+            let list: Vec<u8> = types
+                .iter()
+                .flat_map(|oid| tlv(0x30, &[tlv(0x06, oid), tlv(0x31, &[])].concat()))
+                .collect();
+            tlv(tag, &list)
+        };
+        let mut parts = vec![tlv(0x02, &[1]), tlv(0x30, &[]), tlv(0x30, &[])];
+        if !signed.is_empty() {
+            parts.push(attributes(0xA0, signed));
+        }
+        parts.extend([tlv(0x30, &[]), tlv(0x04, &[1])]);
+        if !unsigned.is_empty() {
+            parts.push(attributes(0xA1, unsigned));
+        }
+        tlv(0x30, &parts.concat())
+    }
+
+    fn unsigned_revocation(data: &[u8]) -> Option<bool> {
+        match read(data) {
+            PkcsData::Parsed {
+                unsigned_revocation,
+                ..
+            } => Some(unsigned_revocation),
+            PkcsData::Unreadable => None,
+        }
+    }
+
+    #[test]
+    fn finds_revocation_information_outside_signed_attributes() {
+        let archival: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x2F, 0x01, 0x01, 0x08];
+        let values: &[u8] = &[
+            0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x09, 0x10, 0x02, 0x18,
+        ];
+        let timestamp: &[u8] = &[
+            0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x09, 0x10, 0x02, 0x0E,
+        ];
+        let certs = [certificate()];
+        let signed_only = signed_data_with(&certs, None, &[signer(&[archival], &[timestamp])]);
+        assert_eq!(unsigned_revocation(&signed_only), Some(false));
+        let unsigned = signed_data_with(&certs, None, &[signer(&[], &[archival])]);
+        assert_eq!(unsigned_revocation(&unsigned), Some(true));
+        let cades = signed_data_with(&certs, None, &[signer(&[], &[timestamp, values])]);
+        assert_eq!(unsigned_revocation(&cades), Some(true));
+        let crls = signed_data_with(&certs, Some(tlv(0x30, &[])), &[signer(&[], &[])]);
+        assert_eq!(unsigned_revocation(&crls), Some(true));
+        // An unsigned attribute that is not an Attribute sequence.
+        let parts = [tlv(0x02, &[1]), tlv(0xA1, &tlv(0x02, &[1]))].concat();
+        let bad = tlv(0x30, &parts);
+        assert_eq!(
+            unsigned_revocation(&signed_data_with(&certs, None, &[bad])),
+            None
         );
     }
 }

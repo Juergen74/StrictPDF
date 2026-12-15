@@ -49,6 +49,7 @@ fn font(subtype: &str, base_font: &str) -> FontFact {
             char_set: None,
             cid_set: CidSet::Absent,
             missing_width: None,
+            fs_type: None,
         }),
         cid_system_info: None,
         cid_to_gid_map: CidToGidMap::Absent,
@@ -733,6 +734,7 @@ fn glyph(
         width_dictionary: widths.map(|(d, _)| Width(d)),
         width_program: widths.map(|(_, p)| Width(p)),
         name: (!name.is_empty()).then(|| name.as_bytes().to_vec()),
+        standard_mapping: None,
     }
 }
 

@@ -47,6 +47,12 @@ pub struct GlyphFact {
     pub width_program: Option<Width>,
     /// The glyph name, when one is known (veraPDF's `name`).
     pub name: Option<Vec<u8>>,
+    /// For a simple TrueType font with a TrueType program: whether ISO
+    /// 32000-1 §9.6.6.4 maps the code to a glyph description (a GID other
+    /// than 0 within the program) without a mapping the reader chooses.
+    /// Stricter than `present`, which follows veraPDF's lookup (code 0
+    /// always present, (1,0) tried after (3,1)). `None` for other fonts.
+    pub standard_mapping: Option<bool>,
 }
 
 const NOTDEF: &[u8] = b".notdef";
@@ -260,6 +266,7 @@ impl<'f> Composite<'f> {
             width_dictionary: present.map(|_| self.dictionary_width(cid)),
             width_program,
             name,
+            standard_mapping: None,
         }
     }
 }
@@ -709,6 +716,10 @@ impl<'f> SimpleFont<'f> {
             width_dictionary,
             width_program,
             name,
+            standard_mapping: match &self.program {
+                Program::TrueType(tt) => Some(tt.standard_gid(code).is_some()),
+                _ => None,
+            },
         })
     }
 
@@ -841,6 +852,40 @@ impl<'f> TrueType<'f> {
             .as_ref()
             .and_then(|p| p.get(name))
             .map_or(0, |&g| u32::from(g))
+    }
+
+    /// The glyph ISO 32000-1 §9.6.6.4 selects for `code`, without the
+    /// mapping a reader may choose when those steps fail. With an encoding
+    /// table: the glyph name through (3,1) by its Unicode value, or, only
+    /// without a (3,1) subtable, through (1,0) by its Mac OS Roman code;
+    /// then the `post` table. Without one (symbolic, or no Encoding):
+    /// (3,0) in the range of its codes, or, only without a (3,0) subtable,
+    /// (1,0).
+    fn standard_gid(&self, code: u8) -> Option<u32> {
+        let gid = match &self.names {
+            Some(names) => {
+                let name = names[usize::from(code)];
+                let by_cmap = if self.sfnt.subtable(3, 1).is_some() {
+                    glyph_list::unicode(name).and_then(|u| self.subtable_gid(3, 1, u))
+                } else if self.sfnt.subtable(1, 0).is_some() {
+                    MAC_OS_ROMAN
+                        .binary_search_by(|(n, _)| n.as_bytes().cmp(name))
+                        .ok()
+                        .and_then(|i| self.subtable_gid(1, 0, u32::from(MAC_OS_ROMAN[i].1)))
+                } else {
+                    None
+                };
+                match by_cmap.filter(|&gid| gid != 0) {
+                    Some(gid) => gid,
+                    None => self.gid_from_post(name),
+                }
+            }
+            None => match self.lookup_30(code) {
+                Some(found) => found.map_or(0, u32::from),
+                None => self.subtable_gid(1, 0, u32::from(code)).unwrap_or(0),
+            },
+        };
+        (gid != 0 && gid < self.glyph_count()).then_some(gid)
     }
 
     /// `containsCode`.
@@ -1114,6 +1159,7 @@ mod tests {
                 char_set: None,
                 cid_set: CidSet::Absent,
                 missing_width: None,
+                fs_type: None,
             }),
             cid_system_info: None,
             cid_to_gid_map: CidToGidMap::Absent,
@@ -1171,6 +1217,46 @@ mod tests {
         assert_eq!(glyph(&f, 0x81).name.as_deref(), Some(b"bullet".as_slice()));
         // Code 0 always counts as present.
         assert_eq!(glyph(&f, 0).present, Some(true));
+        // ISO 32000-1 §9.6.6.4 maps A only; code 0 has no exemption.
+        assert_eq!(a.standard_mapping, Some(true));
+        assert_eq!(b.standard_mapping, Some(false));
+        assert_eq!(glyph(&f, 0).standard_mapping, Some(false));
+    }
+
+    #[test]
+    fn the_standard_truetype_mapping_has_no_fallbacks() {
+        // With a (3,1) subtable the (1,0) subtable is not consulted, though
+        // veraPDF finds the glyph there.
+        let f = font(
+            "TrueType",
+            FontEncoding::Name(b"WinAnsiEncoding".to_vec()),
+            Some(sfnt(vec![
+                subtable(3, 1, &[(0x41, 1)]),
+                subtable(1, 0, &[(0x42, 2)]),
+            ])),
+        );
+        let b = glyph(&f, 0x42);
+        assert_eq!(b.present, Some(true));
+        assert_eq!(b.standard_mapping, Some(false));
+        // Without (3,1), (1,0) by the Mac OS Roman code.
+        let f = font(
+            "TrueType",
+            FontEncoding::Name(b"WinAnsiEncoding".to_vec()),
+            Some(sfnt(vec![subtable(1, 0, &[(0x42, 2)])])),
+        );
+        assert_eq!(glyph(&f, 0x42).standard_mapping, Some(true));
+        // A symbolic font with (3,0) does not fall back to (1,0).
+        let mut f = font(
+            "TrueType",
+            FontEncoding::Absent,
+            Some(sfnt(vec![
+                subtable(3, 0, &[(0xF020, 2)]),
+                subtable(1, 0, &[(0x21, 1)]),
+            ])),
+        );
+        f.descriptor.as_mut().unwrap().flags = Some(4);
+        assert_eq!(glyph(&f, 0x20).standard_mapping, Some(true));
+        assert_eq!(glyph(&f, 0x21).standard_mapping, Some(false));
     }
 
     #[test]
