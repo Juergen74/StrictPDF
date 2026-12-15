@@ -1,7 +1,8 @@
 # StrictPDF architecture
 
-**Status:** draft, 2026-12-14. Docs only: no crate, manifest or code exists yet.
-Companion documents: [API_DESIGN.md](API_DESIGN.md) and [MIGRATION_PLAN.md](MIGRATION_PLAN.md).
+**Status:** written 2026-12-14 before any code; reviewed 2026-12-15. All
+seven crates exist and follow this layout; milestone status is in
+[MIGRATION_PLAN.md](MIGRATION_PLAN.md) §6. Companion documents: [API_DESIGN.md](API_DESIGN.md) and [MIGRATION_PLAN.md](MIGRATION_PLAN.md).
 
 ## 1. Purpose
 
@@ -54,8 +55,13 @@ StrictPDF/
 │   ├── strictpdf-pdfa/           # facts -> PDF/A rule outcomes and report
 │   └── strictpdf/                # public facade: validate_pdfa3b + report types
 ├── tools/
-│   └── corpus-diff/              # harness comparing old and new results
-├── tests/corpus/                 # fixture manifests (files stay out of git if large)
+│   ├── conformance/              # verdicts on the veraPDF PDF_A-2b/3b test files
+│   ├── corpus-diff/              # harness comparing old and new results
+│   ├── layer-check/              # asserts the dependency edges (section 6)
+│   ├── test-pdf/                 # PDF writer for test fixtures (dev-dependency)
+│   └── ci-runner/                # self-hosted CI runner image
+├── tests/corpus/                 # 33 curated veraPDF files; the full corpus stays local
+├── tests/baseline/               # frozen 0.8.192 results for corpus-diff
 └── docs/
 ```
 
@@ -116,7 +122,9 @@ Bytes to syntactic structures, conservative and generic.
 - Classic xref tables, xref streams, object streams
 - Incremental-update chain discovery (the physical revisions)
 - Physical object inventory (which bytes belong to which object)
-- Linearization dictionary and hint-table decoding (physical facts only)
+- Linearized files: the first-page and main sections read as one revision;
+  the linearization dictionary is kept, hint tables are not decoded because
+  no rule reads them
 - Content-stream tokenizer (operands + operators, no interpretation)
 - Syntax diagnostics with spans
 
@@ -219,7 +227,9 @@ injection goes through the budget and through explicit test-only constructors.
   exact edge list in section 4, as a second line of defence that also runs
   locally.
 - CI: `fmt --check`, `clippy -D warnings`, `test --workspace --locked`,
-  `cargo deny check`, and a MSRV job. Linux and Windows, as before.
+  layer check, `cargo deny check`, on MSRV and stable. Linux jobs run on a
+  self-hosted runner ([CI_RUNNER.md](CI_RUNNER.md)); Windows runs weekly and
+  on demand.
 
 ## 7. What is explicitly out of scope
 
@@ -228,10 +238,13 @@ injection goes through the budget and through explicit test-only constructors.
 - A general-purpose PDF object model
 - ISO 32000-2 (PDF 2.0) until a profile needs it
 
-## 8. Open decisions for Jonny
+## 8. Decisions
 
-1. Crate names: `strictpdf-*` as above, or shorter (`spdf-*`)?
-2. Publish inner crates to crates.io eventually, or keep them `publish = false`?
-3. Corpus oracle: see MIGRATION_PLAN section 5.
-4. Whether the new public report keeps the old 0.8.x field shape exactly
-   (see API_DESIGN section 7).
+Settled in the code so far:
+
+1. Crate names: `strictpdf-*`.
+2. Every crate is `publish = false` for now; whether inner crates go to
+   crates.io later is still open.
+3. Corpus oracles: the frozen 0.8 baseline (`tools/corpus-diff`) and the
+   veraPDF test-file names (`tools/conformance`); see MIGRATION_PLAN §5.
+4. The public report does not keep the 0.8.x field shape (API_DESIGN §8).
