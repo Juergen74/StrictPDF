@@ -365,12 +365,12 @@ fn mutations_never_panic() {
 #[test]
 fn adobe_linearized_corpus_file_is_read() {
     // Linearized by Adobe PDF Services from the plain file next to it
-    // (tests/corpus/README.md).
+    // (tests/curated/README.md).
     let linearized = include_bytes!(
-        "../../../tests/corpus/linearize/veraPDF test suite 6-5-1-t02-pass-a-linearized.pdf"
+        "../../../tests/curated/linearize/veraPDF test suite 6-5-1-t02-pass-a-linearized.pdf"
     );
     let plain =
-        include_bytes!("../../../tests/corpus/linearize/veraPDF test suite 6-5-1-t02-pass-a.pdf");
+        include_bytes!("../../../tests/curated/linearize/veraPDF test suite 6-5-1-t02-pass-a.pdf");
     let inv = inventory(linearized).unwrap();
     assert_covers(&inv, linearized.len());
     assert_eq!(inv.revisions.len(), 1);

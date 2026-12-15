@@ -34,8 +34,8 @@ ISO 19005-3 disagree, the notes say so.
   inputs stay Indeterminate for a reason of that rule's own (named in
   Notes). All 146 rules are evaluated since #42: 143 full, 3 partial.
 - **Corpus P / F / I**: Passed, Failed and Indeterminate counts on 1,008
-  files (the 998 veraPDF PDF_A-2b/3b test files and the 33 files in
-  `tests/corpus`, less the 23 the parser stops on), measured 2026-12-15 on
+  files (the 998 veraPDF PDF_A-2b/3b test files and the 33 curated files
+  in `tests/corpus`, less the 23 the parser stops on), measured 2026-12-15 on
   `main` after #68. The rest of each row's 1,008 is NotApplicable.
 - **Notes**: the PR that introduced the rule, the facts it reads, later
   changes, and the rewrite's own decisions.

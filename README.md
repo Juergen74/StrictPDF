@@ -63,10 +63,19 @@ let validator = strictpdf::Validator::pdfa3b()
 - [Knowledge from 0.8](docs/knowledge/README.md), including the
   [capability ledger](docs/knowledge/CAPABILITY_LEDGER.md) and the
   [per-rule notes](docs/knowledge/PDFA_RULE_NOTES.md)
-- [Curated test corpus](tests/corpus/README.md) and
+- [Curated test corpus](tests/curated/README.md) and
   [0.8 baseline](tests/baseline/README.md)
 
 ## Development
+
+The default tests read 33 curated veraPDF files from `tests/corpus`, which is
+not in the repository. Fetch them once after cloning (about 60 MB, a sparse
+checkout of the veraPDF corpus at the pinned commit, kept in
+`~/corpus/veraPDF-corpus`):
+
+```sh
+tools/fetch-test-corpus.sh
+```
 
 ```sh
 cargo fmt --all --check
@@ -91,4 +100,5 @@ Minimum supported Rust version: 1.95.
 
 ## License
 
-MIT. The PDFs in `tests/corpus` are CC BY 4.0; see `NOTICE`.
+MIT. The veraPDF corpus PDFs (`tests/curated/linearize`, and `tests/corpus`
+once fetched) are CC BY 4.0; see `NOTICE`.

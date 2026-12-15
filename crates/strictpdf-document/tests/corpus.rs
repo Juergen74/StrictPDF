@@ -4,7 +4,8 @@
 //! compressed entry resolves, spans stay inside the file) and prints a
 //! summary. It is not an oracle.
 //!
-//! The curated set in `tests/corpus` runs by default. For the full corpus:
+//! The curated set in `tests/corpus` (filled by `tools/fetch-test-corpus.sh`)
+//! runs by default. For the full corpus:
 //! `STRICTPDF_CORPUS=<dir> cargo test -p strictpdf-document --test corpus -- --ignored --nocapture`
 
 // Helpers outside #[test] functions are test code too.
@@ -265,6 +266,10 @@ fn run(root: &Path) -> Summary {
 #[test]
 fn curated_corpus_documents() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus");
+    assert!(
+        root.is_dir(),
+        "tests/corpus is missing: run tools/fetch-test-corpus.sh"
+    );
     let summary = run(&root);
     // Every file the parser fully inventories opens and has a Catalog.
     assert_eq!(summary.outcomes.get("catalog"), Some(&summary.opened));

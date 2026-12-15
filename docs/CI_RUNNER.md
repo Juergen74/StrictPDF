@@ -17,7 +17,10 @@ files. GitHub emails the repository owner when a scheduled run fails.
 The veraPDF corpus is pinned to commit `bb75f4f`
 (`tools/conformance/fetch-corpus.sh`) and kept in the container at
 `/home/runner/corpus/veraPDF-corpus`, about 60 MB. Only the first run, and
-the first after the container is replaced, downloads it.
+the first after the container is replaced, downloads it. The `CI` workflow
+reuses that checkout: its first step, `tools/fetch-test-corpus.sh`, copies
+the 33 curated files from it into `tests/corpus`, which the default
+`cargo test` run reads. The weekly Windows job downloads the corpus afresh.
 
 If the runner is offline, the Linux jobs wait in the queue (up to 24 hours)
 and start as soon as it is back.

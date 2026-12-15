@@ -1,0 +1,33 @@
+2abb9929f1797483228c39f098c3ccf0fda6bc5c39db627f8fbd302dce492224  ISO 32000-1/veraPDF test suite 6-8-2-2-t01-fail-d.pdf
+b19edaa377e6a8240a4437205ac4d145f01f03e7dd3efa315e3f0c4bbb116d42  ISO 32000-1/veraPDF test suite 6-8-3-3-t01-fail-a.pdf
+77c9327439148014f731ec349090c421c465f275c8d5925cc9812a7e4fa530be  ISO 32000-1/veraPDF test suite 6-8-3-3-t01-fail-b.pdf
+08ec23ebcc0598f1235d2ca10df49af364ea371c1c2105ed6079c65354233586  ISO 32000-2/veraPDF test suite 6-1-3-t04-fail-b.pdf
+399155ebc3e9ad17cc7da1e8890ceea7e677612a853f96baf137e286e65e224c  Isartor test files/PDFA-1b/6.1 File structure/6.1.10 Filters/isartor-6-1-10-t01-fail-a.pdf
+fc0a1efc1a75d08e9b26fe148a1d4622d576a2ea6d10e793850cdafc75b4ab57  Isartor test files/PDFA-1b/6.1 File structure/6.1.10 Filters/isartor-6-1-10-t01-fail-b.pdf
+dc1584f04f81d1d6cc8279f03b9e8d7fa169700681317ecd2e986a2b568dab54  Isartor test files/PDFA-1b/6.1 File structure/6.1.2 File header/isartor-6-1-2-t01-fail-a.pdf
+d0210a7cb261768cc556c2908e3e9c3d6990e27f15f1d4b5d652ada2e8fca796  Isartor test files/PDFA-1b/6.1 File structure/6.1.3 File trailer/isartor-6-1-3-t03-fail-a.pdf
+e6b6589ac871e9a181366790a5bc20fe3a01985819991a5edba64227e8bbc3ac  Isartor test files/PDFA-1b/6.1 File structure/6.1.3 File trailer/isartor-6-1-3-t04-fail-a.pdf
+9e246e8d7fc54a1d389a7442a7fe452e11c8201860c55d87c0913e62c4bfa7a4  Isartor test files/PDFA-1b/6.1 File structure/6.1.4 Cross reference trailer/isartor-6-1-4-t01-fail-a.pdf
+b055e96a48a9d9f95245d8fe31ac903e1e7394793266a44a3dc7bcd9ea5b5fc3  Isartor test files/PDFA-1b/6.1 File structure/6.1.4 Cross reference trailer/isartor-6-1-4-t02-fail-a.pdf
+37d278f274afcf611c2793e6c2bcbce375c3a511a23bb009a6c079475f5ba713  Isartor test files/PDFA-1b/6.1 File structure/6.1.7 Stream objects/isartor-6-1-7-t01-fail-a.pdf
+6b96a2e399c28790f2999de90a70c78ed062543dbb14cf0c496e88e4afa97114  Isartor test files/PDFA-1b/6.1 File structure/6.1.7 Stream objects/isartor-6-1-7-t02-fail-a.pdf
+6432e7e51c9931e02efddb4d8d5d79f3be42e4958e8d8e0d5017474f4c2c3a33  Isartor test files/PDFA-1b/6.1 File structure/6.1.7 Stream objects/isartor-6-1-7-t04-fail-a.pdf
+dd262bb6f4140592a8af300a5727b75e1ac0e090fe81c55f0660acb93f451d47  Isartor test files/PDFA-1b/6.1 File structure/6.1.8 Indirect objects/isartor-6-1-8-t03-fail-a.pdf
+ca6dfec3b1bc5f6ddc0003d8baa64a1c446ec9ef09a1e1e37f7f171eb5dff8be  Isartor test files/PDFA-1b/6.2 Graphics/6.2.3 Colour spaces/6.2.3.3 Uncalibrated colour spaces/isartor-6-2-3-3-t03-fail-a.pdf
+a9d78484a1e494528b43848e08e99dabd50b04dcc1cfee4a81107bb51cef848d  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t01-fail-a.pdf
+0dc9b74e825a504226bf95a768eb171cf11b9c880a43cfc275f49c2a934312e4  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-fail-a.pdf
+7aedfaa20aae61ff1859bb8be7bacecd55be5f07f9efbbe78b74227ead678f89  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-fail-b.pdf
+f66489091d31baf7919da37b934f8445d0a5948fbc19ac4995b4b47294290000  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-fail-c.pdf
+45bf32985c5ec5828ee9c0d47e1339956591c53812199c26b723edfe89c556cd  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-fail-d.pdf
+5b8fdee7090f0a0fb7266d10dd0f6f1f8a37d286e3c06b1aa82e01d6d4f0a8a4  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-a.pdf
+a30ffd89591ff9fcc95ab351528330c2d41b593ff642104b63018197091ad99a  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-b.pdf
+55c7cf316f78726f83c8a8545ff9a9be7d8628a47867aebec7bf4841d6cdb0dc  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-c.pdf
+962de45519e5572f274ff12039dd3f33edd858494feb827e1b29247ce5fef5a8  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-d.pdf
+0d5ec648a2b3f9acd6fe8399aa9edf7bffb200dbfa1fd63ff85ae6c86c16a94c  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-e.pdf
+b51456c71447b4472ffe453f1088c0d1e8599b05763120ffa01a13709f4c48a8  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-f.pdf
+8cb6da4ee8c248d9383a6950314b7aa676fbaf9f480ef7ce47d8ba95b362d9fb  PDF_A-3b/6.8 Embedded files/veraPDF test suite 6-8-t02-pass-g.pdf
+42aa37c843686c6a2552f67acabbf1152b10706ac573e3b4b735d89f3ed7b42e  TWG test files/TWG test suite A002-pdfa2-fail-a.pdf
+09ae467b693492ca1e00a5a5e5d97fedbc656756d6a5ed7c639da0e73ea1732d  TWG test files/TWG test suite A003-pdfa1-pass-a.pdf
+2e8e20e7859cb76e33622a6123f94e62553c2e46f60d7b2cfffa479774bd11fc  TWG test files/TWG test suite A029-pdfa2-pass-b.pdf
+e27fc6597c41b968d582b63f40fb8d88032012d81373cbb40a2ba1643ad011bc  linearize/veraPDF test suite 6-5-1-t02-pass-a-linearized.pdf
+68359ba672f95de5c67628a64081502612a4a3b447146eba3c0c9e9e1a6637d2  linearize/veraPDF test suite 6-5-1-t02-pass-a.pdf

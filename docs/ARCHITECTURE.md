@@ -60,7 +60,8 @@ StrictPDF/
 │   ├── layer-check/              # asserts the dependency edges (section 6)
 │   ├── test-pdf/                 # PDF writer for test fixtures (dev-dependency)
 │   └── ci-runner/                # self-hosted CI runner image
-├── tests/corpus/                 # 33 curated veraPDF files; the full corpus stays local
+├── tests/curated/                # list and hashes of the 33 curated veraPDF files, 2 linearize fixtures
+├── tests/corpus/                 # git-ignored; filled by tools/fetch-test-corpus.sh
 ├── tests/baseline/               # frozen 0.8.192 results for corpus-diff
 └── docs/
 ```

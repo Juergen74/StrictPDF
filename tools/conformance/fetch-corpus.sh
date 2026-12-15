@@ -8,7 +8,7 @@
 # Usage: tools/conformance/fetch-corpus.sh [DIR]
 set -euo pipefail
 
-# Keep in step with tests/corpus/README.md.
+# Keep in step with tests/curated/README.md.
 COMMIT=bb75f4f0073d9350dfd058c0162a367e6fadf25e
 URL=https://github.com/veraPDF/veraPDF-corpus
 FOLDERS=("ISO 32000-1" "ISO 32000-2" "Isartor test files" "TWG test files" PDF_A-2b PDF_A-3b)
@@ -17,7 +17,7 @@ DIR=${1:-$HOME/corpus/veraPDF-corpus}
 if [ ! -d "$DIR/.git" ]; then
   rm -rf "$DIR"
   mkdir -p "$(dirname "$DIR")"
-  git clone --quiet --filter=blob:none --no-checkout --sparse "$URL" "$DIR" >&2
+  git clone --quiet -c core.autocrlf=false --filter=blob:none --no-checkout --sparse "$URL" "$DIR" >&2
 fi
 
 cd "$DIR"
