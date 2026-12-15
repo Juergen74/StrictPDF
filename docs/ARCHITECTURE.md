@@ -84,9 +84,9 @@ strictpdf  (facade)
 ```
 
 Each crate may depend on any crate below it, never on one above or beside it.
-Only the facade is meant for users; the inner crates are published (or kept
-`publish = false`) for testing and reuse but carry no stability promise until
-1.0.
+Only the facade is meant for users and carries a stability promise; the
+inner crates are for testing and reuse and stay 0.x with no promise. All are
+`publish = false` for now (section 8).
 
 ### 4.1 strictpdf-core
 
