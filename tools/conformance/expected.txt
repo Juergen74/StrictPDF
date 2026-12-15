@@ -3,10 +3,6 @@
 #
 # "open:" marks a deviation nobody has looked into yet. Replace it with the
 # reason once investigated, or remove the line when the deviation is fixed.
-PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-a.pdf | Undecided | the main xref stream of this linearized file has /W [1 2 1]: its one-byte generation field cannot hold 65535, so object 0 is free with generation 0; the parser rejects that (ISO 32000-1 §7.5.4)
-PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-b.pdf | Undecided | the main xref stream of this linearized file has /W [1 2 1]: its one-byte generation field cannot hold 65535, so object 0 is free with generation 0; the parser rejects that (ISO 32000-1 §7.5.4)
-PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-c.pdf | Undecided | the main xref stream of this linearized file has /W [1 2 1]: its one-byte generation field cannot hold 65535, so object 0 is free with generation 0; the parser rejects that (ISO 32000-1 §7.5.4)
-PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-pass-a.pdf | Undecided | the main xref stream of this linearized file has /W [1 2 1]: its one-byte generation field cannot hold 65535, so object 0 is free with generation 0; the parser rejects that (ISO 32000-1 §7.5.4)
 PDF_A-2b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-b.pdf | Undecided | the newer table gives object 0 generation 0 (ISO 32000-1 §7.5.4); the parser stays strict and stops there, before the older table whose xref keyword is followed by two LFs (Jonny, 2026-12-15)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)

@@ -388,9 +388,11 @@ fn parse(
             let (generation, kind) = match entry_type {
                 0 => {
                     // A zero-width third field leaves the generation out
-                    // (§7.5.8.2); object 0 then takes its usual 65535.
+                    // (§7.5.8.2); object 0 then takes its usual 65535. So
+                    // does a one-byte field, which cannot hold 65535 (Adobe
+                    // writes 0 there in linearized files).
                     let third = match (widths[2], number) {
-                        (0, 0) => u64::from(u16::MAX),
+                        (0 | 1, 0) => u64::from(u16::MAX),
                         _ => third,
                     };
                     if second >= u64::from(size)
