@@ -289,8 +289,32 @@ fn invalid_streams_never_guess() {
             b"1 0 obj << /Length 18446744073709551616 >> stream\nx",
             Kind::ResourceLimit,
         ),
+        // `endstream` exists, but not where the declared data ends: the
+        // problem names the defect ISO 19005 §6.1.7.1 checks.
         (
             b"1 0 obj << /Length 2 >> stream\nabc\nendstream endobj",
+            Kind::StreamLength,
+        ),
+        (
+            b"1 0 obj << /Length 5 >> stream\nabc\nendstream endobj",
+            Kind::StreamLength,
+        ),
+        (
+            b"1 0 obj << /Length 3 >> stream\nabc\n\nendstream endobj",
+            Kind::StreamLength,
+        ),
+        (
+            b"1 0 obj << /Length 3 >> stream\nabc\r\n endstream endobj",
+            Kind::EndstreamEol,
+        ),
+        (
+            b"1 0 obj << /Length 3 >> stream\nabc endstream endobj",
+            Kind::EndstreamEol,
+        ),
+        // A misspelt keyword is not a length problem; neither is an
+        // `endstream` in a later object.
+        (
+            b"1 0 obj << /Length 1 >> stream\na\nendstrem\nendobj 2 0 obj << /Length 1 >> stream\nb\nendstream\nendobj",
             Kind::MissingEndstream,
         ),
         (

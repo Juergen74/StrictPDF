@@ -343,7 +343,18 @@ pub fn parse_xref_section(
     }
     let section_bytes = limits.xref_section_bytes;
     let (xref_line, mut pos) = line(input, offset, section_bytes)?;
-    if bytes(input, xref_line) != b"xref" {
+    let keyword_line = bytes(input, xref_line);
+    if keyword_line != b"xref" {
+        if keyword_line.len() > 4
+            && keyword_line.starts_with(b"xref")
+            && keyword_line.get(4).copied().is_some_and(is_whitespace)
+        {
+            return Err(fail(
+                Kind::XrefKeywordEol,
+                offset + 4,
+                "xref keyword is followed by white space other than one EOL marker",
+            ));
+        }
         return Err(fail(
             Kind::MissingXref,
             offset,

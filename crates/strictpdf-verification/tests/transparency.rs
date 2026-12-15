@@ -194,3 +194,35 @@ fn what_is_painted_counts_and_what_is_only_named_does_not() {
         ]
     );
 }
+
+#[test]
+fn a_page_without_contents_paints_nothing_and_is_decided() {
+    let mut pdf = Pdf::new();
+    let entries = vec![
+        zero(),
+        (1, E::Used(pdf.obj(1, "<< /Type /Catalog /Pages 2 0 R >>"))),
+        (
+            2,
+            E::Used(pdf.obj(
+                2,
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << >> >>",
+            )),
+        ),
+        (
+            3,
+            E::Used(pdf.obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] >>")),
+        ),
+    ];
+    pdf.classic(&entries, "/Size 4 /Root 1 0 R");
+    let transparency = collect(&pdf.bytes, FactKind::PageTransparency)
+        .page_transparency
+        .unwrap();
+    assert!(transparency.completeness.is_complete());
+    assert_eq!(transparency.observations.len(), 1);
+    assert!(!transparency.observations[0].fact.transparency);
+    let inherited = collect(&pdf.bytes, FactKind::InheritedResources)
+        .inherited_resources
+        .unwrap();
+    assert!(inherited.completeness.is_complete(), "{inherited:?}");
+    assert!(inherited.observations.is_empty());
+}

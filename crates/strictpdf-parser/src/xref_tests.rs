@@ -145,6 +145,10 @@ fn footer_context_offsets_and_endings() {
         Kind::InvalidStartxref,
     );
     error(&replace(&pdf, &offset_text, b"0"), Kind::MissingXref);
+    // ISO 19005 §6.1.4: the keyword line holds `xref` and one EOL marker.
+    error(&replace(&pdf, b"xref\n", b"xref \n"), Kind::XrefKeywordEol);
+    error(&replace(&pdf, b"xref\n", b"xref "), Kind::XrefKeywordEol);
+    error(&replace(&pdf, b"xref\n", b"xrefs\n"), Kind::MissingXref);
     error(
         &replace(&pdf, b"startxref", b"startxreX"),
         Kind::MissingStartxref,

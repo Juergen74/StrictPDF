@@ -877,6 +877,11 @@ fn check_trailer(revision: &Revision, highest: &mut u32) -> Result<(), SyntaxErr
     for entry in revision.entries() {
         *highest = (*highest).max(entry.object);
     }
+    // An xref stream is an object of its section even when its own
+    // entries leave it out.
+    if let Section::Stream(stream) = &revision.section {
+        *highest = (*highest).max(stream.object.id.num);
+    }
     let size = trailer
         .get(b"Size")
         .unique()

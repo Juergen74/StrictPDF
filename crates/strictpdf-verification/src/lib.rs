@@ -66,6 +66,7 @@ pub use physical::file_id::{FileId, FileIdFact};
 pub use physical::framing::{Gap, ObjectFramingFact};
 pub use physical::header::{HeaderCommentFact, HeaderFact};
 pub use physical::history::{EncryptionFact, PermanentIdChange};
+pub use physical::stop::{ParseStopFact, StructuralDefect};
 pub use physical::streams::{
     CryptFilterName, DeclaredFilters, ExternalKey, FilterStage, StreamDeclarationFact,
     StreamFramingFact,

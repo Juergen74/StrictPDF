@@ -3,22 +3,14 @@
 #
 # "open:" marks a deviation nobody has looked into yet. Replace it with the
 # reason once investigated, or remove the line when the deviation is fixed.
-PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
 PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
 PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-b.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
 PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-fail-c.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
 PDF_A-2b/6.1 File structure/6.1.12 Permissions/veraPDF test suite 6-1-12-t02-pass-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
-PDF_A-2b/6.1 File structure/6.1.13 Implementation limits/veraPDF test suite 6-1-13-t09-pass-a.pdf | Undecided | open: R-6.2.2-2, R-6.2.10-2
-PDF_A-2b/6.1 File structure/6.1.13 Implementation limits/veraPDF test suite 6-1-13-t09-pass-b.pdf | Undecided | open: R-6.2.2-2, R-6.2.10-2
 PDF_A-2b/6.1 File structure/6.1.3 File trailer/veraPDF test suite 6-1-3-t01-fail-c.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
 PDF_A-2b/6.1 File structure/6.1.3 File trailer/veraPDF test suite 6-1-3-t01-pass-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
-PDF_A-2b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-a.pdf | Undecided | open: whole file undecided (offset does not point to a classic xref line)
-PDF_A-2b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-b.pdf | Undecided | open: whole file undecided (object zero must have generation 65535)
+PDF_A-2b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-b.pdf | Undecided | the newer table gives object 0 generation 0 (ISO 32000-1 §7.5.4); the parser stays strict and stops there, before the older table whose xref keyword is followed by two LFs (Jonny, 2026-12-15)
 PDF_A-2b/6.1 File structure/6.1.6 String objects/veraPDF test suite 6-1-6-t01-pass-a.pdf | Undecided | open: whole file undecided (linearized files are not supported yet)
-PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t01-fail-a.pdf | Undecided | open: whole file undecided (stream keyword requires LF or CRLF)
-PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t01-fail-b.pdf | Undecided | open: whole file undecided (stream keyword requires LF or CRLF)
-PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t02-fail-a.pdf | Undecided | open: whole file undecided (endstream is absent at the declared boundary)
-PDF_A-2b/6.1 File structure/6.1.7.1 General/veraPDF test suite 6-1-7-1-t03-fail-a.pdf | Undecided | open: whole file undecided (endstream is absent at the declared boundary)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-f.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t01-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t03-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
@@ -31,52 +23,27 @@ PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-f.p
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-f.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
 PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t07-fail-g.pdf | CaughtElsewhere | a device blending colour space (/Group /CS) that does not match the output intent; the 3b profile checks it as R-6.2.4.3-2/3 (veraPDF PDGroup colorSpace)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.1 General/veraPDF test suite 6-2-11-3-1-t01-pass-d.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.2 CIDFonts/veraPDF test suite 6-2-11-3-2-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t01-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t01-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t02-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t02-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t02-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4 Embedding/6.2.11.4.1 General/veraPDF test suite 6-2-11-4-1-t02-fail-c.pdf | CaughtElsewhere | open: only R-6.2.11.5-1, R-6.2.11.8-1 fail
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-b.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-fail-d.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-pass-a.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-pass-c.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.6 Character encodings/veraPDF test suite 6-2-11-6-t02-pass-d.pdf | Undecided | open: whole file undecided (invalid xref free entry)
-PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.8 Use of .notdef glyph/veraPDF test suite 6-2-11-8-t01-fail-a.pdf | Undecided | open: whole file undecided (offset begins inside a regular token)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.3 Composite fonts/6.2.11.3.3 CMaps/veraPDF test suite 6-2-11-3-3-t03-pass-a.pdf | Undecided | R-6.2.11.4.1-2 stays undecided: the embedded CMap names the predefined CMap H in /UseCMap, and Adobe CMaps are not bundled (Jonny, 2026-12-14)
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.4 Embedding/6.2.11.4.1 General/veraPDF test suite 6-2-11-4-1-t02-fail-c.pdf | CaughtElsewhere | the text uses code 0, which veraPDF (GFGlyph) and we count as present; the file fails the .notdef rule R-6.2.11.8-1 and the width rule R-6.2.11.5-1 instead
+PDF_A-2b/6.2 Graphics/6.2.11 Fonts/6.2.11.8 Use of .notdef glyph/veraPDF test suite 6-2-11-8-t01-fail-a.pdf | Undecided | the xref offsets of objects 14 to 19 point one byte early, at the EOL before the object number; the parser stays strict (Jonny, 2026-12-15)
 PDF_A-2b/6.2 Graphics/6.2.2 Content streams/veraPDF test suite 6-2-2-t02-fail-a.pdf | CaughtElsewhere | the file tests a custom `ri` value, which the 3b profile checks as R-6.2.6-1 (rendering intents); its unknown operator is in a Form nothing paints (A010)
-PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-b.pdf | Undecided | open: R-6.2.3-1, R-6.2.3-2, R-6.2.3-3, R-6.2.4.3-2
-PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-c.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t01-fail-j.pdf | Undecided | open: whole file undecided (bytes between structures are not white space, a comment or an indexed object)
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-b.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-c.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-d.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-e.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-f.pdf | CaughtElsewhere | open: only R-6.2.4.3-3 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-g.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-h.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-fail-b.pdf | CaughtElsewhere | open: only R-6.2.4.3-2 fail
-PDF_A-2b/6.2 Graphics/6.2.5 Extended graphics state/veraPDF test suite 6-2-5-t05-fail-a.pdf | CaughtElsewhere | open: only R-6.2.6-1 fail
-PDF_A-2b/6.2 Graphics/6.2.8 Images/6.2.8.1 General/veraPDF test suite 6-2-8-1-t03-fail-a.pdf | CaughtElsewhere | open: only R-6.2.6-1 fail
-PDF_A-2b/6.5 Action/6.5.2 Trigger events/veraPDF test suite 6-5-2-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.4.1-1, R-6.4.1-2 fail
-PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.2 Extension schemas/veraPDF test suite 6-6-2-3-2-t01-fail-a.pdf | CaughtElsewhere | open: only R-6.6.2.3.1-1, R-6.6.2.3.1-2 fail
-PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.2 Extension schemas/veraPDF test suite 6-6-2-3-2-t01-pass-c.pdf | Undecided | open: whole file undecided (offset does not point to a classic xref line)
-PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.3 Extension schema container schemas/veraPDF test suite 6-6-2-3-3-t03-fail-b.pdf | CaughtElsewhere | open: only R-6.6.2.3.1-2 fail
+PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-a.pdf | CaughtElsewhere | the output intent /S is not GTS_PDFA1, so there is no PDF/A output intent; the 3b profile has no rule on /S and catches the device colour use, R-6.2.4.3-2
+PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-b.pdf | Undecided | open: the output profile stream is not valid Flate; veraPDF then reads no ICC header and fails R-6.2.3-1, while a malformed profile stays undecided here (PDFA_RULE_NOTES §6)
+PDF_A-2b/6.2 Graphics/6.2.3 Output intent/veraPDF test suite 6-2-3-t01-fail-c.pdf | CaughtElsewhere | device colour without a PDF/A output intent; the 3b profile checks this as R-6.2.4.3-2
+PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t01-fail-j.pdf | Undecided | an earlier copy of object 13 that no xref entry indexes sits between objects 12 and 13; the parser stays strict (Jonny, 2026-12-15)
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-a.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-b.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-c.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-d.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-e.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-f.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-g.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.4 Separation and DeviceN colour spaces/veraPDF test suite 6-2-4-4-t01-fail-h.pdf | CaughtElsewhere | a Separation/DeviceN alternate device space that the output intent does not cover; the 3b profile checks the alternate as R-6.2.4.3-2/3
+PDF_A-2b/6.2 Graphics/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-fail-a.pdf | CaughtElsewhere | a DeviceRGB Indexed base that the output intent does not cover; the 3b profile checks the base as R-6.2.4.3-2
+PDF_A-2b/6.2 Graphics/6.2.4.5 Indexed and Pattern colour spaces/veraPDF test suite 6-2-4-5-t01-fail-b.pdf | CaughtElsewhere | a DeviceRGB Indexed base that the output intent does not cover; the 3b profile checks the base as R-6.2.4.3-2
+PDF_A-2b/6.2 Graphics/6.2.5 Extended graphics state/veraPDF test suite 6-2-5-t05-fail-a.pdf | CaughtElsewhere | an ExtGState /RI /Custom; the 3b profile checks rendering intents as R-6.2.6-1
+PDF_A-2b/6.2 Graphics/6.2.8 Images/6.2.8.1 General/veraPDF test suite 6-2-8-1-t03-fail-a.pdf | CaughtElsewhere | an image /Intent /Custom; the 3b profile checks rendering intents as R-6.2.6-1
+PDF_A-2b/6.5 Action/6.5.2 Trigger events/veraPDF test suite 6-5-2-t01-fail-a.pdf | CaughtElsewhere | a widget annotation with /AA; the 3b profile checks it as R-6.4.1-1/2 (widgets and fields)
+PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.2 Extension schemas/veraPDF test suite 6-6-2-3-2-t01-fail-a.pdf | CaughtElsewhere | a property without a definition; the 3b profile checks it as R-6.6.2.3.1-1/2
+PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.2 Extension schemas/veraPDF test suite 6-6-2-3-2-t01-pass-c.pdf | Undecided | startxref points one byte early, at the EOL before the xref keyword; the parser stays strict (Jonny, 2026-12-15)
+PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.3 Extension schema container schemas/veraPDF test suite 6-6-2-3-3-t03-fail-b.pdf | CaughtElsewhere | pdfaType:field is missing, which veraPDF accepts (AXLExtensionSchemaValueType: absent is valid); the property of that type fails R-6.6.2.3.1-2 instead

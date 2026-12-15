@@ -11,7 +11,7 @@ use common::{collect, collect_with};
 use strictpdf_core::{Completeness, RevisionId, WorkBudget};
 use strictpdf_verification::{
     EncryptionFact, Eol, EvidenceRequest, FactKind, Facts, HeaderCommentFact, ObjectFramingFact,
-    PermanentIdChange,
+    PermanentIdChange, StructuralDefect,
 };
 use test_pdf::{E, Pdf, last_xref_offset, simple, zero};
 
@@ -461,4 +461,46 @@ fn permanent_identifier_references_resolve_in_their_own_revision() {
         .unwrap();
     assert!(facts.completeness.is_complete());
     assert!(facts.observations.is_empty());
+}
+
+/// Replaces the first `from` in place; `to` has the same length, so every
+/// offset stays valid.
+fn patched(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    let at = bytes.windows(from.len()).position(|w| w == from).unwrap();
+    let mut bytes = bytes.to_vec();
+    bytes[at..at + to.len()].copy_from_slice(to);
+    bytes
+}
+
+#[test]
+fn a_parse_stop_is_a_fact_only_when_iso_19005_names_its_defect() {
+    let pdf = simple("/Metadata 3 0 R", &["stream:x"], "");
+    let stop = |bytes: &[u8]| collect(bytes, FactKind::ParseStop).parse_stop.unwrap();
+    // A file that parses has no stop.
+    let none = stop(&pdf.bytes);
+    assert!(none.completeness.is_complete());
+    assert!(none.observations.is_empty());
+    for (from, to, defect) in [
+        (
+            &b"stream\n"[..],
+            &b"stream\r"[..],
+            StructuralDefect::StreamKeywordEol,
+        ),
+        (
+            b"\nendstream",
+            b" endstream",
+            StructuralDefect::EndstreamEol,
+        ),
+        (b"xref\n", b"xref ", StructuralDefect::XrefKeywordEol),
+    ] {
+        let facts = stop(&patched(&pdf.bytes, from, to));
+        assert!(facts.completeness.is_complete());
+        assert_eq!(facts.observations.len(), 1, "{defect:?}");
+        assert_eq!(facts.observations[0].fact.defect, defect);
+    }
+    // A broken trailer is a problem, but not one ISO 19005 names.
+    let other = stop(&patched(&pdf.bytes, b"trailer", b"trailex"));
+    assert!(other.completeness.is_complete());
+    assert!(other.observations.is_empty());
 }

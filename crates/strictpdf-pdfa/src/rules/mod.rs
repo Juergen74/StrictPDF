@@ -61,7 +61,7 @@ pub(crate) mod xmp_schemas;
 pub(crate) mod xmp_types;
 
 use strictpdf_core::{Completeness, IncompleteReason};
-use strictpdf_verification::Facts;
+use strictpdf_verification::{EvidenceSet, Facts, StructuralDefect};
 
 use crate::{RuleOutcome, Violation};
 
@@ -181,6 +181,18 @@ pub(crate) fn all_of(outcomes: impl IntoIterator<Item = RuleOutcome>) -> RuleOut
     } else {
         RuleOutcome::NotApplicable
     }
+}
+
+/// `Failed` when the parse stopped at one of `defects`: the file has no
+/// inventory to show the defect in, so the parser's problem is the
+/// evidence. `NotApplicable` otherwise; combine it with the rule's own
+/// facts in [`all_of`].
+pub(crate) fn stopped_at(evidence: &EvidenceSet, defects: &[StructuralDefect]) -> RuleOutcome {
+    each(evidence.parse_stop.as_ref(), |fact| {
+        defects
+            .contains(&fact.defect)
+            .then(|| format!("the file could not be read past it: {}", fact.detail))
+    })
 }
 
 /// `NotApplicable` read as `Passed`, for rules whose subject always exists

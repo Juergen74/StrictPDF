@@ -94,9 +94,22 @@ impl Pdf {
 
     /// An xref stream object `number` (its own entry is added) and footer.
     fn xref_stream(&mut self, number: u32, entries: &[(u32, E)], dict: &str) -> usize {
+        self.xref_stream_listing(number, entries, dict, true)
+    }
+
+    /// An xref stream that lists itself or not.
+    fn xref_stream_listing(
+        &mut self,
+        number: u32,
+        entries: &[(u32, E)],
+        dict: &str,
+        list_self: bool,
+    ) -> usize {
         let at = self.at();
         let mut sorted = entries.to_vec();
-        sorted.push((number, E::Used(at)));
+        if list_self {
+            sorted.push((number, E::Used(at)));
+        }
         sorted.sort_by_key(|e| e.0);
         let mut index = Vec::new();
         let mut data = Vec::new();
@@ -237,6 +250,34 @@ fn incremental_classic_update_supersedes_entries() {
             .iter()
             .any(|r| r.revision == 1 && r.kind == RegionKind::Footer)
     );
+}
+
+#[test]
+fn an_xref_stream_need_not_list_itself() {
+    // Seen in veraPDF corpus files: `/Index [0 2]`, the stream is object 2
+    // and `/Size 3` counts it.
+    let mut pdf = Pdf::new();
+    let catalog = pdf.obj(1, "<< /Type /Catalog >>");
+    let at = pdf.xref_stream_listing(
+        2,
+        &[zero(), (1, E::Used(catalog))],
+        "/Size 3 /Root 1 0 R",
+        false,
+    );
+    let inv = inventory(&pdf).unwrap();
+    assert_covers(&inv, pdf.bytes.len());
+    assert_eq!(inv.object_at(at).unwrap().role, ObjectRole::XrefStream);
+    // Size must still be one more than the highest number, the stream's
+    // own included.
+    let mut pdf = Pdf::new();
+    let catalog = pdf.obj(1, "<< /Type /Catalog >>");
+    pdf.xref_stream_listing(
+        2,
+        &[zero(), (1, E::Used(catalog))],
+        "/Size 2 /Root 1 0 R",
+        false,
+    );
+    expect_error(&pdf, Kind::InvalidSize, "highest object");
 }
 
 #[test]

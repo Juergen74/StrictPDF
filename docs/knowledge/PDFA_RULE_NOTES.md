@@ -297,6 +297,27 @@ settled interpretation source. Items with Part 3 effect:
 |---|---|---|---|---|
 | [R-6.11-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1780) | catalog Requirements is absent | `CosDocument`; interactive/revisions | partial | Checks the verified selected-revision Catalog, including direct dictionaries and generation-zero compressed Catalog members resolved by the existing first-revision object-stream path when linearization is not declared. |
 
+### Parse stops as facts (#49)
+
+Jonny decided (2026-12-14) that a structural defect which stops the parse
+counts as the §6.1 violation it is. The parser still returns exactly one
+problem and no inventory; when its kind is one ISO 19005 names, the
+verifier records it as a `ParseStopFact` (`FactKind::ParseStop`):
+
+| Parser problem | Defect | Rule that fails |
+|---|---|---|
+| `XrefKeywordEol`: `xref` followed by white space on its own line, or the subsection header on the keyword's line | `XrefKeywordEol` | R-6.1.4-2 |
+| `InvalidStreamEol`: `stream` followed by neither CR LF nor LF | `StreamKeywordEol` | R-6.1.7.1-2 |
+| `EndstreamEol`: white space after the declared data that does not end with an EOL before `endstream` | `EndstreamEol` | R-6.1.7.1-2 |
+| `StreamLength`: `endstream` in the object, but not where `/Length` ends the data | `StreamLength` | R-6.1.7.1-1 |
+
+The file is then NonCompliant; every other rule stays Indeterminate, since
+nothing past the defect was read. A stop at any other problem (an offset
+that misses its object, object 0 without generation 65535, unindexed
+bytes) is no rule's violation and leaves the file Indeterminate, as before.
+Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
+6-1-7-1-t01-fail-a/b, t02-fail-a, t03-fail-a).
+
 ### Graphics facts in the rewrite (#21)
 
 - R-6.2.5-1..3, R-6.2.6-1, R-6.2.8-1..5, R-6.2.9-1..3 and R-6.2.10-1 are
@@ -304,6 +325,10 @@ settled interpretation source. Items with Part 3 effect:
   resource dictionary that content discovery reaches, not only those a `Do` or
   `gs` invokes. That is a superset of veraPDF's objects; an unused resource can
   therefore fail a rule. No corpus file changed outcome because of it.
+- A page without `/Contents` (#49) is scanned as empty content: its
+  transparency, overprint and inherited-resource facts are complete and
+  empty. Before, R-6.2.2-2 and R-6.2.10-2 stayed undecided on such pages
+  (veraPDF 6-1-13-t09-pass-a/b).
 - Content that nothing runs (#46): discovery still scans every Form, pattern
   and glyph stream a resource dictionary names, but undefined operators
   (R-6.2.2-1) and colour use (R-6.2.4.2-1, R-6.2.4.3-2..4, R-6.2.4.4-1/2)

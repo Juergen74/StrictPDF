@@ -25,12 +25,13 @@ pub fn collect_with(
             .unwrap();
             Verifier::new(bytes, Ok(&document)).collect(&request, budget)
         }
-        Err(_) => Verifier::new(
+        Err(problem) => Verifier::new(
             bytes,
             Err(IncompleteReason::Unsupported {
                 feature: "no inventory",
             }),
         )
+        .stopped_by(problem)
         .collect(&request, budget),
     }
 }
