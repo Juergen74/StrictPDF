@@ -6,7 +6,7 @@
 use flate2::{Decompress, FlushDecompress, Status};
 
 use crate::predictor::reverse_predictor_counted;
-use crate::{DecodeError, Predictor};
+use crate::{DecodeError, Predictor, intermediate_limit};
 
 /// Size of the scratch buffer used per decompression step.
 pub const CHUNK_BYTES: usize = 8192;
@@ -46,38 +46,7 @@ pub fn decode_counted(
     (output, read.saturating_add(written))
 }
 
-/// Upper bound on the work [`decode_counted`] reports for an input of
-/// `encoded_len` bytes and an output limit: input, inflated data and, with
-/// a predictor, its output.
-pub fn max_work_bytes(
-    encoded_len: usize,
-    predictor: Predictor,
-    output_limit: usize,
-) -> Result<usize, DecodeError> {
-    let intermediate = intermediate_limit(predictor, output_limit)?;
-    let written = if predictor.mode == 1 { 0 } else { output_limit };
-    encoded_len
-        .checked_add(intermediate)
-        .and_then(|total| total.checked_add(written))
-        .ok_or(DecodeError::ResourceLimit("Flate work bound overflow"))
-}
-
-/// The largest output limit whose [`max_work_bytes`] fits in `work`, or
-/// `None` when not even the input fits. Lets a caller cap a decode by its
-/// remaining work budget so the work it then charges can never exceed it.
-pub fn output_limit_for_work(
-    encoded_len: usize,
-    predictor: Predictor,
-    work: usize,
-) -> Option<usize> {
-    let per_output_byte = match predictor {
-        p if p.mode == 1 => 1,
-        p if p.is_png() => 3,
-        _ => 2,
-    };
-    work.checked_sub(encoded_len)
-        .map(|left| left / per_output_byte)
-}
+pub use crate::{max_work_bytes, output_limit_for_work};
 
 fn push(output: &mut Vec<u8>, chunk: &[u8]) -> Result<(), DecodeError> {
     output
@@ -85,19 +54,6 @@ fn push(output: &mut Vec<u8>, chunk: &[u8]) -> Result<(), DecodeError> {
         .map_err(|_| DecodeError::ResourceLimit("Flate output allocation failed"))?;
     output.extend_from_slice(chunk);
     Ok(())
-}
-
-/// PNG predictors add one tag byte per row, so the inflated data may be
-/// larger than the final output; allow up to twice the limit (a row of one
-/// byte plus its tag is the worst case).
-fn intermediate_limit(predictor: Predictor, limit: usize) -> Result<usize, DecodeError> {
-    if predictor.is_png() {
-        limit
-            .checked_mul(2)
-            .ok_or(DecodeError::ResourceLimit("Flate limit overflow"))
-    } else {
-        Ok(limit)
-    }
 }
 
 /// Inflates a complete zlib stream. Output never exceeds `limit`.
