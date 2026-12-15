@@ -235,7 +235,8 @@ injection goes through the budget and through explicit test-only constructors.
 - CI: `fmt --check`, `clippy -D warnings`, `test --workspace --locked`,
   layer check, `cargo deny check`, on MSRV and stable. Linux jobs run on a
   self-hosted runner ([CI_RUNNER.md](CI_RUNNER.md)); Windows runs weekly and
-  on demand.
+  on demand. A nightly `Conformance` workflow runs `tools/conformance` and
+  `tools/corpus-diff` on the full veraPDF corpus.
 
 ## 7. What is explicitly out of scope
 
