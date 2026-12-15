@@ -251,7 +251,11 @@ fn cmap_and_cidfont_character_collections() {
     type0.encoding = FontEncoding::Name(b"UniJIS-UCS2-H".to_vec());
     type0.cid_system_info = system("Adobe", "Japan1", 4);
     assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
+    // ISO 19005-3 §6.2.11.3.1: the CIDFont's Supplement may be higher
+    // than the CMap's, never lower (the veraPDF profile has it reversed).
     type0.cid_system_info = system("Adobe", "Japan1", 5);
+    assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
+    type0.cid_system_info = system("Adobe", "Japan1", 3);
     assert!(failed(&evaluate(id, vec![type0.clone()])));
     type0.cid_system_info = system("Adobe", "GB1", 0);
     assert!(failed(&evaluate(id, vec![type0.clone()])));
@@ -260,10 +264,12 @@ fn cmap_and_cidfont_character_collections() {
     type0.cid_system_info = None;
     assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
     // An embedded CMap carries its own CIDSystemInfo.
-    type0.encoding = cmap_stream("Custom", system("Adobe", "Korea1", 2));
-    type0.cid_system_info = system("Adobe", "Korea1", 1);
+    type0.encoding = cmap_stream("Custom", system("Adobe", "Korea1", 1));
+    type0.cid_system_info = system("Adobe", "Korea1", 2);
     assert_eq!(evaluate(id, vec![type0.clone()]), RuleOutcome::Passed);
-    type0.cid_system_info = system("Other", "Korea1", 1);
+    type0.cid_system_info = system("Adobe", "Korea1", 0);
+    assert!(failed(&evaluate(id, vec![type0.clone()])));
+    type0.cid_system_info = system("Other", "Korea1", 2);
     assert!(failed(&evaluate(id, vec![type0])));
 }
 
@@ -491,7 +497,7 @@ fn names(list: &[&str]) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn subset_type1_charsets_list_the_program_glyphs() {
+fn type1_charsets_list_the_program_glyphs() {
     let type1 = |base: &str, char_set: Option<&[&str]>, program: FontProgram| {
         let mut f = with_program(font("Type1", base), program);
         f.descriptor.as_mut().unwrap().char_set = char_set.map(names);
@@ -521,8 +527,11 @@ fn subset_type1_charsets_list_the_program_glyphs() {
         ),
         ("ABCDEF+X", Some(&["A"][..]), glyphs(program), false),
         ("ABCDEF+X", Some(&["A", "C"][..]), glyphs(program), false),
-        // Not a subset, no CharSet, no program.
-        ("X", Some(&["A"][..]), glyphs(program), true),
+        // ISO 19005-3 §6.2.11.4.2 applies to fonts that are not subsets
+        // too (the veraPDF profile only checks subsets).
+        ("X", Some(&["A"][..]), glyphs(program), false),
+        ("X", Some(&["A", "B"][..]), glyphs(program), true),
+        // No CharSet, no program.
         ("ABCDEF+X", None, glyphs(program), true),
         (
             "ABCDEF+X",
@@ -552,9 +561,10 @@ fn subset_type1_charsets_list_the_program_glyphs() {
 }
 
 #[test]
-fn subset_cidfont_cidsets_list_the_program_cids() {
+fn cidfont_cidsets_list_the_program_cids() {
     let cid_font = |subtype, map, program, cid_set| {
-        let mut f = with_program(font(subtype, "ABCDEF+X"), program);
+        // Not a subset: ISO 19005-3 §6.2.11.4.2 applies all the same.
+        let mut f = with_program(font(subtype, "X"), program);
         f.role = FontRole::Descendant;
         f.cid_to_gid_map = map;
         f.descriptor.as_mut().unwrap().cid_set = cid_set;
