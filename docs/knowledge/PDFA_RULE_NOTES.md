@@ -948,7 +948,7 @@ with the clause text, or differ only where TN0010 settles the reading
 
 ### 7.3 Normative requirements no profile rule checks
 
-These are not among the 146 rules. Since the 7-checks PR each has a
+These are not among the 146 rules. Since #67 each has a
 check of its own (§5):
 
 | Clause | Requirement | Checked by |
