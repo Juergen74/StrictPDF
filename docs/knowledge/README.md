@@ -10,9 +10,8 @@ rewrite does not have to rediscover it.
 |---|---|
 | [PDF_EDGE_CASES.md](PDF_EDGE_CASES.md) | Writing or reviewing parser, document or verification code: malformed inputs and the answer 0.8 learned is right |
 | [DESIGN_RATIONALE.md](DESIGN_RATIONALE.md) | Making a design choice: principles to keep, mistakes not to repeat, standards decisions already taken |
-| [PDFA_RULE_NOTES.md](PDFA_RULE_NOTES.md) | Implementing a PDF/A-3b rule: all 146 profile rules with evidence needed, 0.8 coverage and limits, veraPDF behaviour, TN0010 |
-| [CAPABILITY_LEDGER.md](CAPABILITY_LEDGER.md) | Planning or finishing work: every 0.8 capability as ported, rewritten, in progress, pending or dropped, with its PR |
-| [TEST_ASSET_MIGRATION.md](TEST_ASSET_MIGRATION.md) | Adding tests: which corpus files and which 0.8 test files to bring over, and when |
+| [PDFA_RULE_NOTES.md](PDFA_RULE_NOTES.md) | Changing a PDF/A-3b rule: all 146 profile rules with evidence, status, corpus outcomes and decisions; veraPDF behaviour; TN0010 |
+| [CAPABILITY_LEDGER.md](CAPABILITY_LEDGER.md) | Finding where a 0.8 capability went, or picking up pending work: every 0.8 capability as ported, rewritten, pending or dropped, with its PR |
 
 Conventions:
 
