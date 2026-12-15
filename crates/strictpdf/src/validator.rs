@@ -1,16 +1,17 @@
 //! The validation pipeline: parser, document, verification, PDF/A rules.
 
 use strictpdf_core::{
-    BudgetKind, ByteSpan, Completeness, IncompleteReason, Limits, Provenance, WorkBudget,
+    BudgetKind, ByteSpan, Completeness, IncompleteReason, Provenance, WorkBudget,
 };
 use strictpdf_document::{Document, OpenOptions, RevisionPolicy};
 use strictpdf_parser::{StructureLimits, SyntaxErrorKind, build_inventory};
 use strictpdf_pdfa::{ConformanceStatus, Profile, RuleOutcome, evaluate};
 use strictpdf_verification::Verifier;
 
+use crate::Limits;
 use crate::report::{
-    Coverage, Finding, Location, RuleOutcomeKind, RuleSummary, Severity, ValidationReport,
-    ValidationStatus,
+    self, Coverage, DecodedSpan, Finding, Location, ObjRef, Reason, Resource, RuleOutcome as Kind,
+    RuleSummary, ValidationReport, ValidationStatus,
 };
 
 /// Validates `bytes` against PDF/A-3b with default limits.
@@ -42,7 +43,7 @@ impl Validator {
     }
 
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport {
-        let mut budget = WorkBudget::new(self.limits);
+        let mut budget = WorkBudget::new(self.limits.budget());
         // The budget bounds the whole run, inventory construction included.
         let inventory = build_inventory(bytes, self.structure, &mut budget);
         let mut stop = None;
@@ -92,61 +93,105 @@ impl Validator {
             verifier = verifier.stopped_by(stop);
         }
         let report = evaluate(self.profile, &mut verifier, &parsing, &mut budget);
-        to_report(&report)
+        to_report(&report, &parsing)
+    }
+}
+
+fn obj(r: strictpdf_core::ObjRef) -> ObjRef {
+    ObjRef::new(r.num, r.generation)
+}
+
+fn span(s: ByteSpan) -> report::ByteSpan {
+    report::ByteSpan {
+        start: s.start,
+        end: s.end,
     }
 }
 
 fn location(provenance: &Provenance) -> Option<Location> {
     let location = Location {
-        object: provenance.object,
-        span: provenance.span,
-        decoded: provenance.decoded.map(|d| d.span),
-        page: None,
+        object: provenance.object.map(obj),
+        span: provenance.span.map(span),
+        decoded: provenance.decoded.map(|d| DecodedSpan {
+            stream: obj(d.stream),
+            span: span(d.span),
+        }),
     };
     (location != Location::default()).then_some(location)
 }
 
-fn to_report(report: &strictpdf_pdfa::ConformanceReport) -> ValidationReport {
+fn reason(reason: &IncompleteReason) -> Reason {
+    match reason {
+        IncompleteReason::BudgetExhausted { resource } => Reason::LimitReached {
+            resource: match resource {
+                BudgetKind::DecodedBytes => Resource::DecodedBytes,
+                BudgetKind::RetainedBytes => Resource::RetainedBytes,
+                _ => Resource::Work,
+            },
+        },
+        IncompleteReason::Unsupported { feature } => Reason::Unsupported {
+            feature: (*feature).to_string(),
+        },
+        IncompleteReason::Malformed { at, detail } => Reason::Malformed {
+            location: location(at).unwrap_or_default(),
+            detail: (*detail).to_string(),
+        },
+        IncompleteReason::Unresolvable { reference } => Reason::Unresolvable {
+            object: obj(*reference),
+        },
+        // A reason added to core later: say so rather than guess.
+        other => Reason::Unsupported {
+            feature: format!("{other:?}"),
+        },
+    }
+}
+
+fn to_report(
+    report: &strictpdf_pdfa::ConformanceReport,
+    parsing: &Completeness,
+) -> ValidationReport {
     let mut findings = Vec::new();
     let mut rules = Vec::new();
     let mut coverage = Coverage {
         total_rules: report.total_rules,
-        implemented: report.results.iter().filter(|r| !r.supplementary).count(),
         ..Coverage::default()
     };
     for result in &report.results {
-        let (outcome, reason) = match &result.outcome {
-            RuleOutcome::Passed => {
-                coverage.passed += 1;
-                (RuleOutcomeKind::Passed, None)
-            }
+        let (outcome, why) = match &result.outcome {
+            RuleOutcome::Passed => (Kind::Passed, None),
             RuleOutcome::Failed(violations) => {
-                coverage.failed += 1;
                 for violation in violations {
                     findings.push(Finding {
                         rule_id: result.id.0.to_string(),
-                        clause: Some(result.clause.0.to_string()),
-                        description: format!("{} ({})", result.description, violation.message),
-                        severity: Severity::Error,
+                        clause: result.clause.0.to_string(),
+                        description: result.description.to_string(),
+                        message: violation.message.clone(),
                         location: location(&violation.provenance),
                     });
                 }
-                (RuleOutcomeKind::Failed, None)
+                (Kind::Failed, None)
             }
-            RuleOutcome::NotApplicable => {
-                coverage.not_applicable += 1;
-                (RuleOutcomeKind::NotApplicable, None)
-            }
-            RuleOutcome::Indeterminate(reason) => {
-                coverage.indeterminate += 1;
-                (RuleOutcomeKind::Indeterminate, Some(format!("{reason:?}")))
-            }
-            _ => (RuleOutcomeKind::Unsupported, None),
+            RuleOutcome::NotApplicable => (Kind::NotApplicable, None),
+            RuleOutcome::Indeterminate(r) => (Kind::Indeterminate, Some(reason(r))),
+            _ => (Kind::Unsupported, None),
         };
+        if !result.supplementary {
+            coverage.implemented += 1;
+            let count = match outcome {
+                Kind::Passed => &mut coverage.passed,
+                Kind::Failed => &mut coverage.failed,
+                Kind::Indeterminate => &mut coverage.indeterminate,
+                Kind::NotApplicable => &mut coverage.not_applicable,
+                _ => &mut coverage.unsupported,
+            };
+            *count += 1;
+        }
         rules.push(RuleSummary {
             rule_id: result.id.0.to_string(),
+            clause: result.clause.0.to_string(),
             outcome,
-            reason,
+            reason: why,
+            supplementary: result.supplementary,
         });
     }
     let status = match report.status {
@@ -154,8 +199,14 @@ fn to_report(report: &strictpdf_pdfa::ConformanceReport) -> ValidationReport {
         ConformanceStatus::NonCompliant => ValidationStatus::NonCompliant,
         _ => ValidationStatus::Indeterminate,
     };
+    let parsing = match parsing {
+        Completeness::Incomplete(r) => Some(reason(r)),
+        _ => None,
+    };
     ValidationReport {
+        profile: report.profile.to_string(),
         status,
+        parsing,
         findings,
         rules,
         coverage,
