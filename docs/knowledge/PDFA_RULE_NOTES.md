@@ -325,6 +325,10 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
   resource dictionary that content discovery reaches, not only those a `Do` or
   `gs` invokes. That is a superset of veraPDF's objects; an unused resource can
   therefore fail a rule. No corpus file changed outcome because of it.
+- A page without `/Contents` (#49) is scanned as empty content: its
+  transparency, overprint and inherited-resource facts are complete and
+  empty. Before, R-6.2.2-2 and R-6.2.10-2 stayed undecided on such pages
+  (veraPDF 6-1-13-t09-pass-a/b).
 - Content that nothing runs (#46): discovery still scans every Form, pattern
   and glyph stream a resource dictionary names, but undefined operators
   (R-6.2.2-1) and colour use (R-6.2.4.2-1, R-6.2.4.3-2..4, R-6.2.4.4-1/2)
