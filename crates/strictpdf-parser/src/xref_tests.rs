@@ -1,7 +1,7 @@
 //! Classic cross-reference tests, ported from the 0.8 reference
 //! (`src/pdf/syntax/xref_tests.rs`).
 
-use strictpdf_core::ObjRef;
+use strictpdf_core::{BudgetKind, Limits, ObjRef, WorkBudget};
 
 use crate::{
     EntryCheck, EntryKind, StructureLimits, SyntaxErrorKind as Kind, XrefSection,
@@ -44,7 +44,7 @@ fn basic() -> Vec<u8> {
 fn read(pdf: &[u8]) -> (XrefSection, Vec<(ObjRef, EntryCheck)>) {
     let limits = StructureLimits::default();
     let section = parse_final_xref_section(pdf, limits).unwrap();
-    let checks = verify_entries(pdf, &section, limits).unwrap();
+    let checks = verify_entries(pdf, &section, limits, &mut WorkBudget::unlimited()).unwrap();
     (section, checks)
 }
 
@@ -320,14 +320,19 @@ fn limits_are_explicit() {
     limits.xref_subsections = 0;
     assert_eq!(parse(limits).unwrap_err().kind, Kind::ResourceLimit);
     limits.xref_subsections = 1;
-    limits.verification_work = pdf.len() - 1;
     let section = parse(limits).unwrap();
+    // One unit per entry plus the 35 bytes of `1 0 obj ... endobj`.
+    let used = 1 + 1 + 35;
+    let budget = |work| WorkBudget::new(Limits::unlimited().with_work(work));
+    let mut exact = budget(used);
+    assert!(verify_entries(&pdf, &section, limits, &mut exact).is_ok());
+    assert_eq!(exact.remaining(BudgetKind::Work), 0);
     assert_eq!(
-        verify_entries(&pdf, &section, limits).unwrap_err().kind,
+        verify_entries(&pdf, &section, limits, &mut budget(used - 1))
+            .unwrap_err()
+            .kind,
         Kind::ResourceLimit
     );
-    limits.verification_work = pdf.len();
-    assert!(verify_entries(&pdf, &section, limits).is_ok());
     limits.footer_bytes = 4;
     assert!(parse(limits).is_err());
 }
@@ -394,4 +399,49 @@ fn every_truncation_of_a_classic_file_fails_cleanly() {
             panic!("accepted truncation at {end}: {section:?}");
         }
     }
+}
+
+/// DESIGN_RATIONALE §2.3: `in-use entries × input bytes` made a normal 4 MB
+/// file with 40k objects hit the limit. The charge is now the bytes read.
+#[test]
+fn verification_work_is_linear_in_the_file() {
+    let count = 40_000u32;
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for number in 1..=count {
+        offsets.push(pdf.len());
+        let body = if number == 1 {
+            "<< /Type /Catalog >>".to_owned()
+        } else {
+            format!("[{number} (padding padding padding padding padding padding)]")
+        };
+        pdf.extend_from_slice(format!("{number} 0 obj\n{body}\nendobj\n").as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", count + 1).as_bytes());
+    for offset in offsets {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            count + 1
+        )
+        .as_bytes(),
+    );
+    let limits = StructureLimits::default();
+    let section = parse_final_xref_section(&pdf, limits).unwrap();
+    let mut budget = WorkBudget::new(Limits::default());
+    let checks = verify_entries(&pdf, &section, limits, &mut budget).unwrap();
+    assert!(
+        checks
+            .iter()
+            .skip(1)
+            .all(|(_, c)| matches!(c, EntryCheck::Verified { .. }))
+    );
+    let used = Limits::default().work - budget.remaining(BudgetKind::Work);
+    // Every object byte once (each span ends before its EOL), plus one unit
+    // per entry: about 3 MiB here, where in-use × input was over 110 GiB.
+    let object_bytes = xref as u64 - 9 - u64::from(count);
+    assert_eq!(used, object_bytes + u64::from(count) + 1);
 }

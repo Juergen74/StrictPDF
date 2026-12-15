@@ -235,8 +235,9 @@ impl<'a> Document<'a> {
 
     /// Decodes a stream through its whole filter chain.
     ///
-    /// Charges work for the encoded bytes and decoded bytes for the output,
-    /// and holds the output against the retained budget while it lives.
+    /// Charges the work the decode actually did (encoded, inflated and output
+    /// bytes, never a worst-case reservation) and decoded bytes for the
+    /// output, and holds the output against the retained budget while it lives.
     pub fn decode(&self, access: &StreamAccess, budget: &mut WorkBudget) -> Decoded<'a> {
         let origin = access.object.origin;
         let in_object = |span: ByteSpan| origin.provenance_of(span);
@@ -310,22 +311,29 @@ impl<'a> Document<'a> {
                     };
                 }
             };
-        let remaining = budget.remaining(BudgetKind::DecodedBytes);
-        let budget_limited = remaining < len_u64(self.limits.stream_bytes);
-        let limit = self
-            .limits
-            .stream_bytes
-            .min(usize::try_from(remaining).unwrap_or(usize::MAX));
-        let work = match flate::estimated_work_bytes(raw.len(), predictor, limit) {
-            Ok(work) => work,
-            Err(error) => return decode_error(error, budget_limited, &data),
+        // Cap the output by both budgets, so the work this decode does can
+        // never exceed what is left, then charge the work it actually did.
+        let work_left = usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
+        let Some(work_limit) = flate::output_limit_for_work(raw.len(), predictor, work_left) else {
+            return Decoded::Incomplete(exhausted(BudgetKind::Work));
         };
+        let decoded_left =
+            usize::try_from(budget.remaining(BudgetKind::DecodedBytes)).unwrap_or(usize::MAX);
+        let limit = self.limits.stream_bytes.min(decoded_left).min(work_limit);
+        let limited_by = if limit == self.limits.stream_bytes {
+            None
+        } else if work_limit < decoded_left.min(self.limits.stream_bytes) {
+            Some(BudgetKind::Work)
+        } else {
+            Some(BudgetKind::DecodedBytes)
+        };
+        let (result, work) = flate::decode_counted(raw, predictor, limit);
         if budget.charge(BudgetKind::Work, len_u64(work)).is_err() {
             return Decoded::Incomplete(exhausted(BudgetKind::Work));
         }
-        let bytes = match flate::decode(raw, predictor, limit) {
+        let bytes = match result {
             Ok(bytes) => bytes,
-            Err(error) => return decode_error(error, budget_limited, &data),
+            Err(error) => return decode_error(error, limited_by, &data),
         };
         if budget
             .charge(BudgetKind::DecodedBytes, len_u64(bytes.len()))
@@ -366,13 +374,13 @@ impl<'a> Document<'a> {
 
 fn decode_error(
     error: DecodeError,
-    budget_limited: bool,
+    limited_by: Option<BudgetKind>,
     data: &DecodedStream<'_>,
 ) -> Decoded<'static> {
+    if let (DecodeError::ResourceLimit(_), Some(kind)) = (error, limited_by) {
+        return Decoded::Incomplete(exhausted(kind));
+    }
     match error {
-        DecodeError::ResourceLimit(_) if budget_limited => {
-            Decoded::Incomplete(exhausted(BudgetKind::DecodedBytes))
-        }
         DecodeError::ResourceLimit(detail) => Decoded::Unsupported {
             feature: Cow::Borrowed(detail),
         },
