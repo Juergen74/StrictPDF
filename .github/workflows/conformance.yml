@@ -1,0 +1,65 @@
+name: Conformance
+
+# Nightly full-corpus run on the self-hosted runner (docs/CI_RUNNER.md):
+#   - conformance: verdicts on all 998 veraPDF PDF_A-2b/3b test files; fails
+#     when any verdict differs from tools/conformance/expected.txt.
+#   - corpus-diff: rule-by-rule comparison of the 310 baseline files with the
+#     frozen 0.8.192 results; fails on a regression or an unexplained change.
+# The veraPDF corpus is pinned (tools/conformance/fetch-corpus.sh) and kept in
+# the runner's home directory, so only the first run downloads it.
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance
+  cancel-in-progress: false
+
+jobs:
+  corpus:
+    name: veraPDF corpus
+    runs-on: [self-hosted, linux, strictpdf]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned corpus
+        run: |
+          dir=$(tools/conformance/fetch-corpus.sh)
+          echo "STRICTPDF_VERAPDF_CORPUS=$dir" >> "$GITHUB_ENV"
+          # corpus-diff also reads the linearized files kept in the repository.
+          root="$RUNNER_TEMP/corpus-diff"
+          rm -rf "$root" && mkdir -p "$root"
+          for d in "$dir"/*/; do ln -s "$d" "$root/$(basename "$d")"; done
+          ln -s "$GITHUB_WORKSPACE/tests/corpus/linearize" "$root/linearize"
+          echo "STRICTPDF_CORPUS=$root" >> "$GITHUB_ENV"
+      - name: Build
+        run: cargo build --release --locked -p conformance -p corpus-diff
+      - name: Conformance
+        run: |
+          set -o pipefail
+          ./target/release/conformance | tee "$RUNNER_TEMP/conformance.txt"
+      - name: Corpus diff
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          ./target/release/corpus-diff | tee "$RUNNER_TEMP/corpus-diff.txt"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Conformance (veraPDF PDF_A-2b/3b)"
+            echo '```'
+            sed -n '1,/^$/p' "$RUNNER_TEMP/conformance.txt" 2>/dev/null || echo "no output"
+            sed -n '/^Not as in expected.txt:/,$p' "$RUNNER_TEMP/conformance.txt" 2>/dev/null || true
+            echo '```'
+            echo "## Corpus diff (0.8.192 baseline)"
+            echo '```'
+            head -n 1 "$RUNNER_TEMP/corpus-diff.txt" 2>/dev/null || echo "no output"
+            # Regressions, and changes without an explanation in explained.txt.
+            grep -E '^Regression |^Changed .*[^)]$' "$RUNNER_TEMP/corpus-diff.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
