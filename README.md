@@ -70,14 +70,12 @@ let validator = strictpdf::Validator::pdfa3b()
 | `tools/corpus-diff` | Rule-by-rule comparison with the frozen 0.8.192 results (`tests/baseline`) |
 | `tools/layer-check` | Asserts the crate dependency edges |
 | `tools/test-pdf` | Builds small PDFs for tests |
-| `tools/ci-runner` | Container image for the self-hosted CI runner |
 
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [API design](docs/API_DESIGN.md)
 - [Migration plan and milestones](docs/MIGRATION_PLAN.md)
-- [Self-hosted CI runner](docs/CI_RUNNER.md)
 - [Changelog](CHANGELOG.md)
 - [Knowledge from 0.8](docs/knowledge/README.md), including the
   [capability ledger](docs/knowledge/CAPABILITY_LEDGER.md) and the
@@ -111,9 +109,8 @@ Conformance run (needs the veraPDF corpus at the pinned commit, see
 STRICTPDF_VERAPDF_CORPUS=$(tools/conformance/fetch-corpus.sh) cargo run --release -p conformance
 ```
 
-CI runs the Linux jobs on a self-hosted runner and Windows weekly; the
-conformance and corpus-diff harnesses run there every night on the full
-corpus. See [CI_RUNNER.md](docs/CI_RUNNER.md).
+CI runs on GitHub-hosted Linux (MSRV and stable) and Windows runners; the
+conformance and corpus-diff harnesses run every night on the full corpus.
 
 Minimum supported Rust version: 1.95.
 

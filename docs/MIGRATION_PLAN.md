@@ -86,7 +86,7 @@ oracle: a deviation is a bug until shown otherwise.
 
 Getting the files: `tools/conformance/fetch-corpus.sh [DIR]` makes a sparse,
 blob-less clone at the pinned commit (about 60 MB) and prints its path. Both
-harnesses run nightly on the self-hosted runner (CI_RUNNER.md).
+harnesses run nightly in the `Conformance` workflow.
 
 Other tools 0.8 used for a second opinion, not as oracles: QPDF
 (`--check`, `--show-xref`, `--show-linearization`) and the veraPDF CLI

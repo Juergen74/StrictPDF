@@ -58,8 +58,7 @@ StrictPDF/
 │   ├── conformance/              # verdicts on the veraPDF PDF_A-2b/3b test files
 │   ├── corpus-diff/              # harness comparing old and new results
 │   ├── layer-check/              # asserts the dependency edges (section 6)
-│   ├── test-pdf/                 # PDF writer for test fixtures (dev-dependency)
-│   └── ci-runner/                # self-hosted CI runner image
+│   └── test-pdf/                 # PDF writer for test fixtures (dev-dependency)
 ├── tests/curated/                # list and hashes of the 33 curated veraPDF files, 2 linearize fixtures
 ├── tests/corpus/                 # git-ignored; filled by tools/fetch-test-corpus.sh
 ├── tests/baseline/               # frozen 0.8.192 results for corpus-diff
@@ -236,9 +235,8 @@ injection goes through the budget and through explicit test-only constructors.
   exact edge list in section 4, as a second line of defence that also runs
   locally.
 - CI: `fmt --check`, `clippy -D warnings`, `test --workspace --locked`,
-  layer check, `cargo deny check`, on MSRV and stable. Linux jobs run on a
-  self-hosted runner ([CI_RUNNER.md](CI_RUNNER.md)); Windows runs weekly and
-  on demand. A nightly `Conformance` workflow runs `tools/conformance` and
+  layer check, `cargo deny check`, on MSRV and stable. Linux and Windows
+  jobs run on GitHub-hosted runners. A nightly `Conformance` workflow runs `tools/conformance` and
   `tools/corpus-diff` on the full veraPDF corpus.
 
 ## 7. What is explicitly out of scope
