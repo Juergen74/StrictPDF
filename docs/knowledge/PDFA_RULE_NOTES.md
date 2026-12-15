@@ -605,9 +605,9 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
 - Subjects: every top-level property of every packet except
   `pdfaExtension:schemas` (veraPDF's `XMPProperty`). Every packet is
   checked; veraPDF's cross-packet deduplication is not copied.
-- Defined: in the XMP 2005 tables veraPDF registers for PDF/A-2 and -3
-  (`xmp_predefined.rs`, generated from `XMPConstants`, closed-choice checks
-  off, first registration wins), or by a registered extension schema of the
+- Defined: in the predefined XMP 2005 schemas (`xmp_predefined.rs`, taken
+  from the XMP Specification September 2005 and checked against its text;
+  choice lists are not checked, as in veraPDF; first registration wins), or by a registered extension schema of the
   same namespace in the packet itself or in the Catalog's packet. A
   property is registered only if its value type is known to its schema.
 - Value type: the packet's own definition, else the Catalog packet's, else
