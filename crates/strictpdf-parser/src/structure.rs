@@ -151,7 +151,7 @@ pub fn parse_indirect_object_with_length(
     limits: StructureLimits,
     mut resolve_length: impl FnMut(ObjRef) -> Option<(u64, ByteSpan)>,
 ) -> Result<ObjectParse, SyntaxError> {
-    let mut parser = Parser::new(input, limits.object)?;
+    let mut parser = Parser::over_file(input, limits.object);
     if offset >= input.len() {
         return Err(SyntaxError::new(
             Kind::InvalidOffset,

@@ -369,3 +369,31 @@ fn a_large_file_with_many_flate_streams_fits_the_default_limits() {
         report.findings
     );
 }
+
+/// A file over 16 MiB whose objects are all small used to be Indeterminate
+/// ("input length limit exceeded"): the parser's fragment limit was applied
+/// to the whole file. The file's length is no parse limit.
+#[test]
+fn files_larger_than_16_mib_are_validated() {
+    use test_pdf::{E, Pdf, zero};
+
+    let mut pdf = Pdf::new();
+    pdf.raw(format!("%{}\n", "x".repeat(17 * 1024 * 1024)).as_bytes());
+    let xmp = XMP.strip_prefix("stream:").unwrap();
+    let entries = [
+        zero(),
+        (
+            1,
+            E::Used(pdf.obj(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>")),
+        ),
+        (
+            2,
+            E::Used(pdf.obj(2, "<< /Type /Pages /Kids [] /Count 0 >>")),
+        ),
+        (3, E::Used(pdf.stream_obj(3, "", xmp.as_bytes()))),
+    ];
+    pdf.classic(&entries, "/Size 4 /Root 1 0 R /ID [<01> <02>]");
+    assert!(pdf.bytes.len() > 17 * 1024 * 1024);
+    let report = validate_pdfa3b(&pdf.bytes);
+    assert_eq!(report.status, ValidationStatus::Compliant, "{report:?}");
+}
