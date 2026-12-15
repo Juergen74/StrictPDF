@@ -16,11 +16,10 @@ use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 use crate::lexer::{TokenKind, is_whitespace};
 use crate::object_stream::{CompressedObject, parse_object_stream};
 use crate::structure::{ObjectParse, parse_indirect_object, parse_indirect_object_with_length};
-use crate::xref::{
-    EntryKind, Footer, XrefEntry, XrefSection, parse_footer, parse_historical_footer,
-    parse_xref_section,
+use crate::xref::{Ending, EntryKind, Footer, XrefEntry, XrefSection, parse_footer, parse_section};
+use crate::xref_stream::{
+    XrefStream, parse_companion_xref_stream, parse_main_xref_stream, parse_xref_stream,
 };
-use crate::xref_stream::{XrefStream, parse_companion_xref_stream, parse_xref_stream};
 use crate::{
     Dictionary, Header, IndirectObject, Parser, StructureLimits, Value, ValueKind, parse_header,
 };
@@ -44,12 +43,54 @@ pub struct Revision {
     /// `%%EOF` (or the start of the file) to the end of its own `%%EOF`; the
     /// last revision extends to the end of the input.
     pub span: ByteSpan,
+    /// The section the footer names. In a linearized file's first revision,
+    /// the first-page section.
     pub section: Section,
+    /// The footer that ends the revision. In a linearized file's first
+    /// revision, the one after the main section; it names the first-page
+    /// section.
     pub footer: Footer,
     /// The `/XRefStm` stream of a hybrid-reference classic section.
     pub companion: Option<XrefStream>,
-    /// `/Prev`: offset of the previous revision's section.
+    /// `/Prev`: offset of the previous revision's section. None for a
+    /// linearized file's first revision, whose first-page `/Prev` names
+    /// [`MainSection`] instead.
     pub prev: Option<usize>,
+    /// The main section of a linearized file's first revision.
+    pub main: Option<Box<MainSection>>,
+}
+
+/// The second cross-reference section of a linearized file's first revision
+/// (ISO 32000-1 Annex F.3). The first-page section near the start of the
+/// file, which the file's footer names, links forward to it with `/Prev`.
+/// Together the two sections are the cross-reference table of one revision,
+/// and the first-page trailer is its trailer. They are searched in `/Prev`
+/// order: the first-page section (with its `/XRefStm` stream) first, so it
+/// wins where both list an object, as in a hybrid file whose main table
+/// marks objects free that the first-page stream holds in object streams.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainSection {
+    pub section: Section,
+    /// The `/XRefStm` stream of a hybrid-reference classic main section.
+    pub companion: Option<XrefStream>,
+    /// The footer right after the first-page section. Its `startxref`
+    /// names 0 or the first-page section.
+    pub first_page_footer: Footer,
+}
+
+/// Classic entries first; they take precedence over the companion stream.
+fn section_entries<'a>(
+    section: &'a Section,
+    companion: Option<&'a XrefStream>,
+) -> impl Iterator<Item = &'a XrefEntry> {
+    let (classic, rest): (Option<&XrefSection>, &[XrefEntry]) = match section {
+        Section::Classic(section) => (Some(section), companion.map_or(&[][..], |c| &c.entries)),
+        Section::Stream(stream) => (None, &stream.entries),
+    };
+    classic
+        .into_iter()
+        .flat_map(XrefSection::entries)
+        .chain(rest.iter())
 }
 
 impl Revision {
@@ -69,20 +110,25 @@ impl Revision {
         }
     }
 
-    /// Every entry of this revision. For hybrid files the classic table
-    /// comes first and takes precedence over the companion stream.
+    /// Every entry of this revision, in search order: the first entry for an
+    /// object is the one in effect. For hybrid files the classic table comes
+    /// first and takes precedence over the companion stream. The entries of
+    /// a linearized file's main section follow those of the first-page
+    /// section (ISO 32000-1 §7.5.8.4 search order, with the main section as
+    /// the `/Prev` target).
     pub fn entries(&self) -> impl Iterator<Item = &XrefEntry> {
-        let (classic, rest): (Option<&XrefSection>, &[XrefEntry]) = match &self.section {
-            Section::Classic(section) => (
-                Some(section),
-                self.companion.as_ref().map_or(&[][..], |c| &c.entries),
-            ),
-            Section::Stream(stream) => (None, &stream.entries),
-        };
-        classic
+        let main = self
+            .main
+            .as_deref()
             .into_iter()
-            .flat_map(XrefSection::entries)
-            .chain(rest.iter())
+            .flat_map(|main| section_entries(&main.section, main.companion.as_ref()));
+        section_entries(&self.section, self.companion.as_ref()).chain(main)
+    }
+
+    /// The revision's sections in file order: the section the footer names,
+    /// then the main section of a linearized file.
+    pub fn sections(&self) -> impl Iterator<Item = &Section> {
+        std::iter::once(&self.section).chain(self.main.as_deref().map(|main| &main.section))
     }
 }
 
@@ -98,7 +144,7 @@ fn fail(kind: Kind, offset: usize, detail: &'static str) -> SyntaxError {
 fn stream_footer(
     input: &[u8],
     stream: &XrefStream,
-    expected: Option<Footer>,
+    ending: Ending,
     limits: StructureLimits,
 ) -> Result<Footer, SyntaxError> {
     let mut parser = Parser::new(input, limits.object)?;
@@ -117,20 +163,13 @@ fn stream_footer(
             "xref stream does not lead to startxref",
         ));
     }
-    match expected {
-        Some(footer) if footer.startxref == token.span => Ok(footer),
-        Some(_) => Err(fail(
-            Kind::InvalidEof,
-            token.span.start,
-            "xref stream does not lead to final startxref",
-        )),
-        None => parse_historical_footer(
-            input,
-            token.span,
-            stream.object.span.start,
-            limits.footer_bytes,
-        ),
-    }
+    ending.footer(
+        input,
+        token.span,
+        stream.object.span.start,
+        limits.footer_bytes,
+        "xref stream does not lead to final startxref",
+    )
 }
 
 /// `/Prev` of a classic trailer: absent, or a unique non-negative integer.
@@ -150,128 +189,237 @@ fn classic_prev(section: &XrefSection) -> Result<Option<u64>, SyntaxError> {
     }
 }
 
-/// True when the first object of the file is a linearization dictionary.
-fn is_linearized(input: &[u8], limits: StructureLimits) -> bool {
-    let Ok(mut parser) = Parser::new(input, limits.object) else {
-        return false;
-    };
-    if parser.seek(8).is_err() {
-        return false;
-    }
-    let Ok(Some(token)) = parser.next_token() else {
-        return false;
-    };
+/// The first object of the file, when it is a linearization parameter
+/// dictionary (ISO 32000-1 Annex F.2): a dictionary with a `/Linearized`
+/// key, read like any object, so a broken one is just not one.
+fn linearization_dictionary(input: &[u8], limits: StructureLimits) -> Option<IndirectObject> {
+    let mut parser = Parser::new(input, limits.object).ok()?;
+    parser.seek(8).ok()?;
+    let token = parser.next_token().ok()??;
     if !matches!(token.kind, TokenKind::Integer(_)) {
-        return false;
+        return None;
     }
     let mut small = limits;
     small.object_bytes = small.object_bytes.min(64 * 1024);
-    matches!(
-        parse_indirect_object(input, token.span.start, small),
+    match parse_indirect_object(input, token.span.start, small) {
         Ok(ObjectParse::Complete(object))
-            if object.body.as_dictionary().is_some_and(|d| d.iter().any(|e| e.key == b"Linearized"))
-    )
+            if object.stream.is_none()
+                && object
+                    .body
+                    .as_dictionary()
+                    .is_some_and(|d| d.iter().any(|e| e.key == b"Linearized")) =>
+        {
+            Some(object)
+        }
+        _ => None,
+    }
+}
+
+/// The first byte after `pos` that is neither white space nor in a comment.
+fn skip_gap(input: &[u8], mut pos: usize) -> usize {
+    loop {
+        match input.get(pos) {
+            Some(byte) if is_whitespace(*byte) => pos += 1,
+            Some(b'%') => {
+                while input.get(pos).is_some_and(|b| !matches!(b, b'\r' | b'\n')) {
+                    pos += 1;
+                }
+            }
+            _ => return pos,
+        }
+    }
+}
+
+/// One cross-reference section with its footer, as read from the file.
+struct Part {
+    section: Section,
+    footer: Footer,
+    companion: Option<XrefStream>,
+    prev: Option<usize>,
+}
+
+/// Reads the section at `offset` and the footer `ending` asks for.
+/// `main` marks the main section of a linearized file, whose trailer may
+/// leave `/Root` to the first-page trailer. `entries` counts entries
+/// across sections against the limit.
+fn read_part(
+    input: &[u8],
+    offset: usize,
+    ending: Ending,
+    main: bool,
+    limits: StructureLimits,
+    entries: &mut usize,
+) -> Result<Part, SyntaxError> {
+    let mut section_limits = limits;
+    section_limits.xref_entries = limits.xref_entries.saturating_sub(*entries);
+    let is_stream = input.get(offset).is_some_and(u8::is_ascii_digit);
+    let (section, footer, companion, prev) = if is_stream {
+        let stream = if main {
+            parse_main_xref_stream(input, offset, section_limits)?
+        } else {
+            parse_xref_stream(input, offset, section_limits)?
+        };
+        let footer = stream_footer(input, &stream, ending, limits)?;
+        let prev = stream.prev;
+        *entries += stream.entries.len();
+        (Section::Stream(stream), footer, None, prev)
+    } else {
+        let section = parse_section(input, offset, ending, !main, section_limits)?;
+        let prev = classic_prev(&section)?;
+        *entries += section.entries().count();
+        let companion = match section.xref_stm {
+            Some(at) => {
+                let at = usize::try_from(at).map_err(|_| {
+                    fail(
+                        Kind::InvalidTrailer,
+                        section.trailer.span.start,
+                        "XRefStm offset exceeds platform",
+                    )
+                })?;
+                let mut companion_limits = limits;
+                companion_limits.xref_entries = limits.xref_entries.saturating_sub(*entries);
+                let companion = parse_companion_xref_stream(input, at, companion_limits)?;
+                *entries += companion.entries.len();
+                Some(companion)
+            }
+            None if section
+                .trailer
+                .as_dictionary()
+                .is_some_and(|d| d.iter().any(|e| e.key == b"XRefStm")) =>
+            {
+                return Err(fail(
+                    Kind::InvalidTrailer,
+                    section.trailer.span.start,
+                    "XRefStm must be a unique non-negative integer",
+                ));
+            }
+            None => None,
+        };
+        let footer = section.footer;
+        (Section::Classic(section), footer, companion, prev)
+    };
+    if *entries > limits.xref_entries {
+        return Err(fail(
+            Kind::ResourceLimit,
+            offset,
+            "cumulative xref entry limit exceeded",
+        ));
+    }
+    let prev = prev
+        .map(|prev| {
+            usize::try_from(prev).map_err(|_| {
+                fail(
+                    Kind::InvalidRevisionLink,
+                    offset,
+                    "Prev offset exceeds input",
+                )
+            })
+        })
+        .transpose()?;
+    Ok(Part {
+        section,
+        footer,
+        companion,
+        prev,
+    })
+}
+
+/// The first revision of a linearized file (ISO 32000-1 Annex F.3), when
+/// the section at `offset` is its first-page section: the first structure
+/// after the linearization dictionary, with its own footer, and a `/Prev`
+/// that points forward to the main section. The main section has no
+/// `/Prev` and is followed by the footer `ending` asks for, which names the
+/// first-page section. None when the section at `offset` is not laid out
+/// that way; it is then read as an ordinary section.
+fn read_linearized(
+    input: &[u8],
+    offset: usize,
+    ending: Ending,
+    first_page: Option<usize>,
+    limits: StructureLimits,
+    entries: &mut usize,
+) -> Result<Option<(Part, MainSection)>, SyntaxError> {
+    if first_page != Some(offset) {
+        return Ok(None);
+    }
+    let mut counted = *entries;
+    let Ok(first) = read_part(
+        input,
+        offset,
+        Ending::FirstPage,
+        false,
+        limits,
+        &mut counted,
+    ) else {
+        return Ok(None);
+    };
+    let Some(main_at) = first.prev.filter(|prev| *prev > offset) else {
+        return Ok(None);
+    };
+    let main = read_part(input, main_at, ending, true, limits, &mut counted)?;
+    if main.prev.is_some() {
+        return Err(fail(
+            Kind::InvalidRevisionLink,
+            main_at,
+            "main xref section of a linearized file has Prev",
+        ));
+    }
+    *entries = counted;
+    Ok(Some((
+        Part {
+            section: first.section,
+            footer: main.footer,
+            companion: first.companion,
+            prev: None,
+        },
+        MainSection {
+            section: main.section,
+            companion: main.companion,
+            first_page_footer: first.footer,
+        },
+    )))
 }
 
 /// Parses every revision, oldest first, by following `/Prev` from the
 /// final footer.
 ///
-/// Linearized files are reported as unsupported for now: their first-page
-/// section precedes the main section it links to, so the chain does not
-/// run backwards through the file.
+/// `/Prev` must point to an earlier offset, with one exception: in a
+/// linearized file the first-page section links forward to the main
+/// section, and the two form the first revision (see [`MainSection`]).
 pub fn parse_revisions(
     input: &[u8],
     limits: StructureLimits,
 ) -> Result<Vec<Revision>, SyntaxError> {
-    if is_linearized(input, limits) {
-        return Err(fail(
-            Kind::UnsupportedSyntax,
-            0,
-            "linearized files are not supported yet",
-        ));
-    }
     let final_footer = parse_footer(input, limits.footer_bytes)?;
-    let mut newest_first: Vec<(Section, Footer, Option<XrefStream>, Option<usize>)> = Vec::new();
+    let first_page = linearization_dictionary(input, limits).map(|o| skip_gap(input, o.span.end));
+    let mut newest_first: Vec<(Part, Option<Box<MainSection>>)> = Vec::new();
     let mut offset = final_footer.xref_offset;
-    let mut expected = Some(final_footer);
+    let mut ending = Ending::Final(final_footer);
     let mut entries = 0usize;
     loop {
         if newest_first.len() >= limits.revisions {
             return Err(fail(Kind::ResourceLimit, offset, "revision limit exceeded"));
         }
-        let mut section_limits = limits;
-        section_limits.xref_entries = limits.xref_entries.saturating_sub(entries);
-        let is_stream = input.get(offset).is_some_and(u8::is_ascii_digit);
-        let (section, footer, companion, prev) = if is_stream {
-            let stream = parse_xref_stream(input, offset, section_limits)?;
-            let footer = stream_footer(input, &stream, expected, limits)?;
-            let prev = stream.prev;
-            entries += stream.entries.len();
-            (Section::Stream(stream), footer, None, prev)
-        } else {
-            let section = parse_xref_section(input, offset, expected, section_limits)?;
-            let prev = classic_prev(&section)?;
-            entries += section.entries().count();
-            let companion = match section.xref_stm {
-                Some(at) => {
-                    let at = usize::try_from(at).map_err(|_| {
-                        fail(
-                            Kind::InvalidTrailer,
-                            section.trailer.span.start,
-                            "XRefStm offset exceeds platform",
-                        )
-                    })?;
-                    let mut companion_limits = limits;
-                    companion_limits.xref_entries = limits.xref_entries.saturating_sub(entries);
-                    let companion = parse_companion_xref_stream(input, at, companion_limits)?;
-                    entries += companion.entries.len();
-                    Some(companion)
-                }
-                None if section
-                    .trailer
-                    .as_dictionary()
-                    .is_some_and(|d| d.iter().any(|e| e.key == b"XRefStm")) =>
-                {
-                    return Err(fail(
-                        Kind::InvalidTrailer,
-                        section.trailer.span.start,
-                        "XRefStm must be a unique non-negative integer",
-                    ));
-                }
-                None => None,
+        let (part, main) =
+            match read_linearized(input, offset, ending, first_page, limits, &mut entries)? {
+                Some((part, main)) => (part, Some(Box::new(main))),
+                None => (
+                    read_part(input, offset, ending, false, limits, &mut entries)?,
+                    None,
+                ),
             };
-            let footer = section.footer;
-            (Section::Classic(section), footer, companion, prev)
-        };
-        if entries > limits.xref_entries {
-            return Err(fail(
-                Kind::ResourceLimit,
-                offset,
-                "cumulative xref entry limit exceeded",
-            ));
-        }
-        let prev = prev
-            .map(|prev| {
-                usize::try_from(prev).map_err(|_| {
-                    fail(
-                        Kind::InvalidRevisionLink,
-                        offset,
-                        "Prev offset exceeds input",
-                    )
-                })
-            })
-            .transpose()?;
-        newest_first.push((section, footer, companion, prev));
+        let prev = part.prev;
+        newest_first.push((part, main));
         let Some(prev) = prev else { break };
         if prev >= offset {
             return Err(fail(
                 Kind::UnsupportedSyntax,
                 offset,
-                "Prev does not point to an earlier section (linearized or reordered file)",
+                "Prev does not point to an earlier section",
             ));
         }
         offset = prev;
-        expected = None;
+        ending = Ending::Own { xref_offset: prev };
     }
 
     let count = newest_first.len();
@@ -280,7 +428,8 @@ pub fn parse_revisions(
         .try_reserve_exact(count)
         .map_err(|_| SyntaxError::allocation(0, "revision allocation failed"))?;
     let mut start = 0usize;
-    for (index, (section, footer, companion, prev)) in newest_first.into_iter().rev().enumerate() {
+    for (index, (part, main)) in newest_first.into_iter().rev().enumerate() {
+        let footer = part.footer;
         let end = if index + 1 == count {
             input.len()
         } else {
@@ -289,10 +438,11 @@ pub fn parse_revisions(
         let revision = Revision {
             index,
             span: ByteSpan { start, end },
-            section,
+            section: part.section,
             footer,
-            companion,
-            prev,
+            companion: part.companion,
+            prev: part.prev,
+            main,
         };
         if revision.section_offset() < start || footer.eof.end <= start {
             return Err(fail(
@@ -379,8 +529,25 @@ pub struct Inventory {
     pub objects: Vec<PhysicalObject>,
     /// In revision order, then entry order.
     pub compressed: Vec<CompressedMember>,
+    /// Present when the file is laid out as linearized: its first revision
+    /// has a [`MainSection`].
+    pub linearization: Option<Linearization>,
     /// Per revision, its entries by object number (classic before companion).
     index: Vec<BTreeMap<u32, XrefEntry>>,
+}
+
+/// The linearization parameter dictionary (ISO 32000-1 Annex F.2), the
+/// first object of a linearized file. Only what the file declares; hint
+/// tables are not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Linearization {
+    /// The dictionary object; the first-page section indexes it.
+    pub object: ObjRef,
+    pub span: ByteSpan,
+    /// `/L`, the declared file length, when a unique non-negative integer.
+    /// It differs from the file length when the file was changed after
+    /// linearization, usually by an incremental update.
+    pub file_length: Option<u64>,
 }
 
 impl Inventory {
@@ -576,7 +743,7 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
         check_trailer(revision, &mut highest)?;
         let mut entries = BTreeMap::new();
         for entry in revision.entries() {
-            // Classic entries come first and win over the companion stream.
+            // The first entry for an object wins: see `Revision::entries`.
             entries.entry(entry.object).or_insert(*entry);
         }
         index.push(entries);
@@ -589,32 +756,37 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                 object: None,
             });
         }
-        if let Section::Classic(section) = &revision.section {
+        for section in revision.sections() {
+            if let Section::Classic(section) = section {
+                owned.push(Owned {
+                    span: ByteSpan {
+                        start: section.xref.start,
+                        end: section.trailer_keyword.start,
+                    },
+                    kind: RegionKind::XrefTable,
+                    object: None,
+                });
+                owned.push(Owned {
+                    span: ByteSpan {
+                        start: section.trailer_keyword.start,
+                        end: section.trailer.span.end,
+                    },
+                    kind: RegionKind::Trailer,
+                    object: None,
+                });
+            }
+        }
+        let first_page_footer = revision.main.as_ref().map(|main| main.first_page_footer);
+        for footer in std::iter::once(revision.footer).chain(first_page_footer) {
             owned.push(Owned {
                 span: ByteSpan {
-                    start: section.xref.start,
-                    end: section.trailer_keyword.start,
+                    start: footer.startxref.start,
+                    end: footer.eof.end,
                 },
-                kind: RegionKind::XrefTable,
-                object: None,
-            });
-            owned.push(Owned {
-                span: ByteSpan {
-                    start: section.trailer_keyword.start,
-                    end: section.trailer.span.end,
-                },
-                kind: RegionKind::Trailer,
+                kind: RegionKind::Footer,
                 object: None,
             });
         }
-        owned.push(Owned {
-            span: ByteSpan {
-                start: revision.footer.startxref.start,
-                end: revision.footer.eof.end,
-            },
-            kind: RegionKind::Footer,
-            object: None,
-        });
 
         // Objects: every in-use entry of this revision, plus the xref stream
         // and hybrid companion, which may not index themselves.
@@ -630,16 +802,20 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                 ));
             }
         }
-        for stream in [
-            match &revision.section {
+        let streams = revision
+            .sections()
+            .filter_map(|section| match section {
                 Section::Stream(stream) => Some(stream),
                 Section::Classic(_) => None,
-            },
-            revision.companion.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        {
+            })
+            .chain(revision.companion.as_ref())
+            .chain(
+                revision
+                    .main
+                    .as_ref()
+                    .and_then(|main| main.companion.as_ref()),
+            );
+        for stream in streams {
             let at = stream.object.span.start;
             match targets.get(&at) {
                 Some(id) if *id == stream.object.id => {}
@@ -841,12 +1017,27 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
         ));
     }
     objects.sort_by_key(|o| o.span.start);
+    let linearization = revisions
+        .first()
+        .filter(|first| first.main.is_some())
+        .and_then(|_| linearization_dictionary(input, limits))
+        .map(|object| Linearization {
+            object: object.id,
+            span: object.span,
+            file_length: object
+                .body
+                .as_dictionary()
+                .and_then(|d| d.get(b"L").unique())
+                .and_then(Value::as_integer)
+                .and_then(|length| u64::try_from(length).ok()),
+        });
     Ok(Inventory {
         header,
         revisions,
         regions,
         objects,
         compressed,
+        linearization,
         index,
     })
 }
@@ -855,10 +1046,12 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
 /// a missing `/Root`, and a `/Size` that disagrees with the highest object
 /// number defined so far.
 fn check_trailer(revision: &Revision, highest: &mut u32) -> Result<(), SyntaxError> {
-    if let Section::Classic(section) = &revision.section
-        && let Some(first) = section.diagnostics.first()
-    {
-        return Err(first.clone());
+    for section in revision.sections() {
+        if let Section::Classic(section) = section
+            && let Some(first) = section.diagnostics.first()
+        {
+            return Err(first.clone());
+        }
     }
     let trailer = revision.trailer();
     let at = revision.section_offset();
@@ -879,8 +1072,10 @@ fn check_trailer(revision: &Revision, highest: &mut u32) -> Result<(), SyntaxErr
     }
     // An xref stream is an object of its section even when its own
     // entries leave it out.
-    if let Section::Stream(stream) = &revision.section {
-        *highest = (*highest).max(stream.object.id.num);
+    for section in revision.sections() {
+        if let Section::Stream(stream) = section {
+            *highest = (*highest).max(stream.object.id.num);
+        }
     }
     let size = trailer
         .get(b"Size")

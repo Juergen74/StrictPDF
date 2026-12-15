@@ -114,7 +114,9 @@ deliberately pinned down by a regression test.
 
 | Case | Correct handling | Source |
 |---|---|---|
-| First-page xref with its own `startxref 0` / `%%EOF` | Two endings with distinct roles: the file-final `startxref` points to the first-page xref, whose `/Prev` points **forward** to the main xref. The "links strictly decrease" rule must have a linearization exception. | `assessments/TECHNOTE0010_LINEARIZATION_XREF_INVESTIGATION.md` |
+| First-page xref with its own `startxref 0` / `%%EOF` | Two endings with distinct roles: the file-final `startxref` points to the first-page xref, whose `/Prev` points **forward** to the main xref. The "links strictly decrease" rule must have a linearization exception. Since #50: the exception holds only for the first structure after a linearization dictionary; its own footer must name 0 or itself, the main section must have no `/Prev`, and the two sections are one revision. | `assessments/TECHNOTE0010_LINEARIZATION_XREF_INVESTIGATION.md` |
+| Main xref table marks objects free that the first-page `/XRefStm` holds | Isartor manual: hybrid first-page section, main table lists the compressed objects as free. Search in `/Prev` order (first-page table, its stream, then main), so the first-page entries win. | #50 |
+| Main trailer without `/Root` | Annex F example: the main trailer may carry only `/Size`. Only the first-page trailer must have `/Root`; it is the revision's trailer. | #50 |
 | `/T` one byte off | TechNote0010.pdf has `/T` one byte before the main xref object. Real producers get hint data wrong; QPDF warns on all six corpus linearized files. Treat hint/`/T` mismatches as findings, not parse failures. | same; corpus classification |
 | Inherited page attributes in a linearized file | Annex F requires attributes to be explicit on pages. The old code made every inherited value Incomplete ("uncertain linearization applicability") because it could not decide linearization. Decide linearization first, cheaply. | corpus classification (TWG A002/A003) |
 
