@@ -20,8 +20,6 @@ pub struct StructureLimits {
     pub trailer_bytes: usize,
     /// How far from the end of the file the `startxref`/`%%EOF` footer may start.
     pub footer_bytes: usize,
-    /// Upper bound on `in-use entries × input length` for entry verification.
-    pub verification_work: usize,
     /// Maximum number of incremental revisions (cross-reference sections).
     pub revisions: usize,
 }
@@ -39,7 +37,6 @@ impl Default for StructureLimits {
             xref_section_bytes: 8 * 1024 * 1024,
             trailer_bytes: 1024 * 1024,
             footer_bytes: 4096,
-            verification_work: 256 * 1024 * 1024,
             revisions: 256,
         }
     }

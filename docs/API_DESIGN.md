@@ -58,8 +58,15 @@ impl WorkBudget {
 // Implemented (M1, PR 1); Flate is the only filter so far:
 pub mod flate {
     pub fn decode(encoded: &[u8], predictor: Predictor, limit: usize) -> Result<Vec<u8>, DecodeError>;
-    pub fn estimated_work_bytes(encoded_len: usize, predictor: Predictor, limit: usize)
-        -> Result<usize, DecodeError>;   // charge this before decoding
+    // As decode, plus the work actually done (input, inflated and output
+    // bytes), also on failure: callers charge this, not a worst case.
+    pub fn decode_counted(encoded: &[u8], predictor: Predictor, limit: usize)
+        -> (Result<Vec<u8>, DecodeError>, usize);
+    pub fn max_work_bytes(encoded_len: usize, predictor: Predictor, limit: usize)
+        -> Result<usize, DecodeError>;
+    // Largest output limit whose max_work_bytes fits the remaining budget.
+    pub fn output_limit_for_work(encoded_len: usize, predictor: Predictor, work: usize)
+        -> Option<usize>;
 }
 pub fn reverse_predictor(data: Vec<u8>, predictor: Predictor, limit: usize)
     -> Result<Vec<u8>, DecodeError>;

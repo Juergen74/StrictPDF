@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use strictpdf_core::{ByteSpan, ObjRef};
+use strictpdf_core::{BudgetKind, ByteSpan, ObjRef, WorkBudget};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 use crate::lexer::{TokenKind, is_whitespace};
@@ -725,59 +725,33 @@ pub enum EntryCheck {
 
 /// Parses the object at every in-use offset and checks number, generation,
 /// that it ends before the xref section, and that objects do not overlap.
+///
+/// Charges `budget` the bytes each parse actually read (stream data is
+/// skipped, not read) and one unit per entry, after each entry. A parse is
+/// bounded by [`StructureLimits::object_bytes`], so a run stops within one
+/// object of the budget; it then fails with [`Kind::ResourceLimit`].
 pub fn verify_entries(
     input: &[u8],
     section: &XrefSection,
     limits: StructureLimits,
+    budget: &mut WorkBudget,
 ) -> Result<Vec<(ObjRef, EntryCheck)>, SyntaxError> {
-    let used = section
-        .entries()
-        .filter(|e| matches!(e.kind, EntryKind::InUse { .. }))
-        .count();
-    if used
-        .checked_mul(input.len())
-        .is_none_or(|work| work > limits.verification_work)
-    {
-        return Err(fail(
-            Kind::ResourceLimit,
-            section.xref.start,
-            "object verification work limit exceeded",
-        ));
-    }
     let mut checks = Vec::new();
     let mut ranges = BTreeMap::new();
     for entry in section.entries() {
-        let check = match entry.kind {
-            EntryKind::Free { .. } => EntryCheck::Free,
-            EntryKind::Compressed { .. } => EntryCheck::Incomplete,
-            EntryKind::InUse { offset } => match parse_indirect_object(input, offset, limits) {
-                Err(error) => EntryCheck::Failed(error),
-                Ok(parsed) => {
-                    let (id, object_span) = match &parsed {
-                        ObjectParse::Complete(o) => (o.id, Some(o.span)),
-                        ObjectParse::NeedsLength { id, .. } => (*id, None),
-                    };
-                    if id.num != entry.object {
-                        EntryCheck::Failed(fail(
-                            Kind::ObjectNumberMismatch,
-                            offset,
-                            "object number differs from xref entry",
-                        ))
-                    } else if id.generation != entry.generation {
-                        EntryCheck::Failed(fail(
-                            Kind::GenerationMismatch,
-                            offset,
-                            "generation differs from xref entry",
-                        ))
-                    } else if let Some(object_span) = object_span {
-                        ranges.insert(object_span.start, object_span);
-                        EntryCheck::Verified { span: object_span }
-                    } else {
-                        EntryCheck::Incomplete
-                    }
-                }
-            },
+        let (check, read) = match entry.kind {
+            EntryKind::Free { .. } => (EntryCheck::Free, 0),
+            EntryKind::Compressed { .. } => (EntryCheck::Incomplete, 0),
+            EntryKind::InUse { offset } => check_entry(input, entry, offset, limits, &mut ranges),
         };
+        let work = u64::try_from(read).unwrap_or(u64::MAX).saturating_add(1);
+        if budget.charge(BudgetKind::Work, work).is_err() {
+            return Err(fail(
+                Kind::ResourceLimit,
+                entry.span.start,
+                "work budget exhausted during object verification",
+            ));
+        }
         checks.push((entry.id(), check));
     }
     let mut overlapping = HashSet::new();
@@ -806,4 +780,50 @@ pub fn verify_entries(
         }
     }
     Ok(checks)
+}
+
+/// Parses one in-use entry's object. Returns the check and the bytes the
+/// parse read: up to the error, or the whole object without stream data.
+fn check_entry(
+    input: &[u8],
+    entry: &XrefEntry,
+    offset: usize,
+    limits: StructureLimits,
+    ranges: &mut BTreeMap<usize, ByteSpan>,
+) -> (EntryCheck, usize) {
+    let parsed = match parse_indirect_object(input, offset, limits) {
+        Err(error) => {
+            let read = error.offset.saturating_sub(offset).saturating_add(1);
+            return (EntryCheck::Failed(error), read);
+        }
+        Ok(parsed) => parsed,
+    };
+    let (id, object_span, read) = match &parsed {
+        ObjectParse::Complete(o) => {
+            let data = o.stream.as_ref().map_or(0, |s| s.data.len());
+            (o.id, Some(o.span), o.span.len() - data)
+        }
+        ObjectParse::NeedsLength { id, data_start, .. } => {
+            (*id, None, data_start.saturating_sub(offset))
+        }
+    };
+    let check = if id.num != entry.object {
+        EntryCheck::Failed(fail(
+            Kind::ObjectNumberMismatch,
+            offset,
+            "object number differs from xref entry",
+        ))
+    } else if id.generation != entry.generation {
+        EntryCheck::Failed(fail(
+            Kind::GenerationMismatch,
+            offset,
+            "generation differs from xref entry",
+        ))
+    } else if let Some(object_span) = object_span {
+        ranges.insert(object_span.start, object_span);
+        EntryCheck::Verified { span: object_span }
+    } else {
+        EntryCheck::Incomplete
+    };
+    (check, read)
 }
