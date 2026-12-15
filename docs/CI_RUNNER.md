@@ -19,6 +19,16 @@ and start as soon as it is back.
    podman machine start
    ```
 
+   Then let the VM restart containers with `--restart=always` when it boots
+   (the service is off by default):
+
+   ```sh
+   podman machine ssh -- systemctl --user enable podman-restart.service
+   ```
+
+   For a rootful machine use `sudo systemctl enable podman-restart.service`
+   instead.
+
 2. Build the image from the repository root:
 
    ```sh
@@ -49,9 +59,9 @@ and start as soon as it is back.
 ## Day to day
 
 - The container keeps its registration, Cargo cache and build directories,
-  so later runs are incremental. After a reboot, `podman machine start`
-  brings the container back (restart policy `always`); if not,
-  `podman start strictpdf-runner`.
+  so later runs are incremental. After a Mac reboot, run
+  `podman machine start`; the restart service then brings the container
+  back. If it does not, run `podman start strictpdf-runner`.
 - Stop it: `podman stop strictpdf-runner`. Jobs then wait in the queue.
 
 ## Updating the image
