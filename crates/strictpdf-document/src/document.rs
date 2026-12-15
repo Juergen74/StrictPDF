@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use strictpdf_core::RevisionId;
 use strictpdf_parser::{Header, Inventory, StructureLimits};
 
+use crate::pages::PageTreeLimits;
 use crate::resolve::Container;
 use crate::trailer::EffectiveTrailer;
 
@@ -27,11 +28,18 @@ pub struct OpenOptions {
     /// Limits for re-parsing objects. Use the limits the inventory was built
     /// with, so that every object it accepted can be read again.
     pub limits: StructureLimits,
+    /// Caps for page-tree walks; see [`Document::page_tree_limits`].
+    pub page_tree: PageTreeLimits,
 }
 
 impl OpenOptions {
     pub const fn with_limits(mut self, limits: StructureLimits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    pub const fn with_page_tree_limits(mut self, limits: PageTreeLimits) -> Self {
+        self.page_tree = limits;
         self
     }
 }
@@ -78,6 +86,7 @@ pub struct Document<'a> {
     pub(crate) inventory: &'a Inventory,
     pub(crate) selected: usize,
     pub(crate) limits: StructureLimits,
+    pub(crate) page_tree: PageTreeLimits,
     pub(crate) trailer: EffectiveTrailer,
     /// Compressed members by (revision of their xref entry, object number):
     /// index into `inventory.compressed`.
@@ -139,6 +148,7 @@ impl<'a> Document<'a> {
             inventory,
             selected,
             limits: options.limits,
+            page_tree: options.page_tree,
             trailer,
             members,
             containers: Mutex::new(BTreeMap::new()),
@@ -191,8 +201,16 @@ impl<'a> Document<'a> {
             self.input,
             self.inventory,
             RevisionPolicy::Exact(revision),
-            OpenOptions::default().with_limits(self.limits),
+            OpenOptions::default()
+                .with_limits(self.limits)
+                .with_page_tree_limits(self.page_tree),
         )
+    }
+
+    /// The page-tree caps the document was opened with, for callers of
+    /// [`Document::page_tree`] that walk on the opener's behalf.
+    pub fn page_tree_limits(&self) -> PageTreeLimits {
+        self.page_tree
     }
 }
 

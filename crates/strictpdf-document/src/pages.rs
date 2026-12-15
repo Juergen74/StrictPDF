@@ -320,8 +320,8 @@ impl Document<'_> {
                 }
             };
             if walk.tree.nodes.len() >= limits.nodes || stack.len() >= limits.depth {
-                walk.incomplete(IncompleteReason::Unsupported {
-                    feature: "page tree beyond the node or depth limit",
+                walk.incomplete(IncompleteReason::LimitReached {
+                    detail: "page tree beyond the node or depth limit",
                 });
                 return;
             }

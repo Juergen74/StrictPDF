@@ -31,6 +31,9 @@ impl Completeness {
 pub enum IncompleteReason {
     /// A configured resource limit was reached.
     BudgetExhausted { resource: BudgetKind },
+    /// A configured structure limit was reached: a size, count or depth
+    /// cap rather than one of the run's budgets.
+    LimitReached { detail: &'static str },
     /// The input uses a feature StrictPDF does not (yet) support.
     Unsupported { feature: &'static str },
     /// The input is malformed at this location.

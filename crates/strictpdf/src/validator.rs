@@ -4,7 +4,7 @@ use strictpdf_core::{
     BudgetKind, ByteSpan, Completeness, IncompleteReason, Provenance, WorkBudget,
 };
 use strictpdf_document::{Document, OpenOptions, RevisionPolicy};
-use strictpdf_parser::{StructureLimits, SyntaxErrorKind, build_inventory};
+use strictpdf_parser::{SyntaxErrorKind, build_inventory};
 use strictpdf_pdfa::{ConformanceStatus, Profile, RuleOutcome, evaluate};
 use strictpdf_verification::Verifier;
 
@@ -24,7 +24,6 @@ pub fn validate_pdfa3b(bytes: &[u8]) -> ValidationReport {
 pub struct Validator {
     profile: &'static Profile,
     limits: Limits,
-    structure: StructureLimits,
 }
 
 impl Validator {
@@ -32,11 +31,10 @@ impl Validator {
         Self {
             profile: Profile::pdfa3b(),
             limits: Limits::default(),
-            structure: StructureLimits::default(),
         }
     }
 
-    /// Work, decoded-byte and retained-byte limits for one run.
+    /// The limits for each run; see [`Limits`].
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
@@ -45,7 +43,8 @@ impl Validator {
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport {
         let mut budget = WorkBudget::new(self.limits.budget());
         // The budget bounds the whole run, inventory construction included.
-        let inventory = build_inventory(bytes, self.structure, &mut budget);
+        let structure = self.limits.structure();
+        let inventory = build_inventory(bytes, structure, &mut budget);
         let mut stop = None;
         let (parsing, inventory) = match inventory {
             Ok(inventory) => (Completeness::Complete, Ok(inventory)),
@@ -58,6 +57,13 @@ impl Validator {
                 } else if error.kind == SyntaxErrorKind::RetainedBudgetExhausted {
                     IncompleteReason::BudgetExhausted {
                         resource: BudgetKind::RetainedBytes,
+                    }
+                } else if matches!(
+                    error.kind,
+                    SyntaxErrorKind::ResourceLimit | SyntaxErrorKind::NestingLimit
+                ) {
+                    IncompleteReason::LimitReached {
+                        detail: error.detail,
                     }
                 } else if error.is_inconclusive() {
                     IncompleteReason::Unsupported {
@@ -81,7 +87,9 @@ impl Validator {
                 bytes,
                 inventory,
                 RevisionPolicy::Latest,
-                OpenOptions::default().with_limits(self.structure),
+                OpenOptions::default()
+                    .with_limits(structure)
+                    .with_page_tree_limits(self.limits.page_tree()),
             )
             .map_err(|_| IncompleteReason::Unsupported {
                 feature: "document could not be opened",
@@ -128,6 +136,9 @@ fn reason(reason: &IncompleteReason) -> Reason {
                 BudgetKind::RetainedBytes => Resource::RetainedBytes,
                 _ => Resource::Work,
             },
+        },
+        IncompleteReason::LimitReached { detail } => Reason::StructureLimit {
+            detail: (*detail).to_string(),
         },
         IncompleteReason::Unsupported { feature } => Reason::Unsupported {
             feature: (*feature).to_string(),

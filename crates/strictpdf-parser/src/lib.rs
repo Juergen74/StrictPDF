@@ -11,6 +11,9 @@
 //! linearized files ([`MainSection`], [`Linearization`]), the physical
 //! inventory of the whole file ([`build_inventory`]) and the content-stream
 //! tokenizer ([`content`]).
+//!
+//! Internal to StrictPDF: this crate makes no stability promise. Use the
+//! `strictpdf` crate, whose API is kept stable from 1.0.
 
 pub mod content;
 mod decode;

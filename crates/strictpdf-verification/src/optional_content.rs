@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use strictpdf_core::{Completeness, IncompleteReason, Provenance, WorkBudget};
-use strictpdf_document::{CatalogError, Deref, Document, ObjectOrigin, PageTreeLimits, ValueRef};
+use strictpdf_document::{CatalogError, Deref, Document, ObjectOrigin, ValueRef};
 use strictpdf_parser::{Dictionary, Value, ValueKind};
 
 use crate::lookup::{Gap, dictionary_of, origin_of, read};
@@ -141,7 +141,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Featu
 
     let mut steps_gap = Gap::default();
     let mut steps = Vec::new();
-    let tree = document.page_tree(PageTreeLimits::default(), budget);
+    let tree = document.page_tree(document.page_tree_limits(), budget);
     if let Completeness::Incomplete(reason) = &tree.completeness {
         steps_gap.note(reason.clone());
     }
