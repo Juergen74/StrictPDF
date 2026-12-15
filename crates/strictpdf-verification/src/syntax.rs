@@ -53,7 +53,10 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
         completeness: Completeness::Complete,
     };
     for revision in &inventory.revisions {
-        if let Section::Classic(section) = &revision.section {
+        for section in revision.sections() {
+            let Section::Classic(section) = section else {
+                continue;
+            };
             let id = strictpdf_core::RevisionId(u32::try_from(revision.index).unwrap_or(u32::MAX));
             if census.charge(budget, section.trailer.span.len()).is_err() {
                 return census.finish();

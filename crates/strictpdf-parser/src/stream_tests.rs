@@ -349,6 +349,18 @@ fn absent_generation_field_gives_object_zero_its_65535() {
 }
 
 #[test]
+fn one_byte_generation_field_gives_object_zero_its_65535() {
+    // `/W [1 4 1]` cannot hold 65535; object 0 written with 0 is the
+    // free-list head with generation 65535. A two-byte field must say it.
+    let pdf = fixture([1, 4, 1], "", "", &[(0, 0, 0), (1, 9, 0), (1, SELF, 0)]);
+    let parsed = xref(&pdf).unwrap();
+    let generations: Vec<u16> = parsed.entries.iter().map(|e| e.generation).collect();
+    assert_eq!(generations, [65535, 0, 0]);
+    let pdf = fixture([1, 4, 2], "", "", &[(0, 0, 0), (1, 9, 0), (1, SELF, 0)]);
+    xref_error(&pdf, Kind::InvalidFreeEntry, "free entry");
+}
+
+#[test]
 fn entry_lengths_types_and_self_identity() {
     let pdf = standard("");
     for (replacement, detail) in [

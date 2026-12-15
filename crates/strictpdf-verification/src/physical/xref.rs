@@ -29,13 +29,19 @@ impl XrefKeywordFact {
     }
 }
 
-/// One observation per classic table, oldest revision first. Files whose
+/// One observation per classic table, oldest revision first (a linearized
+/// file's first revision has two, in file order). Files whose
 /// revisions all use cross-reference streams have none.
 pub(crate) fn collect(document: &Document<'_>) -> Facts<XrefKeywordFact> {
     let input = document.input();
     let mut observations = Vec::new();
-    for revision in &document.inventory().revisions {
-        let Section::Classic(section) = &revision.section else {
+    let sections = document
+        .inventory()
+        .revisions
+        .iter()
+        .flat_map(|revision| revision.sections().map(move |section| (revision, section)));
+    for (revision, section) in sections {
+        let Section::Classic(section) = section else {
             continue;
         };
         let next = section

@@ -216,11 +216,8 @@ pub fn parse_historical_footer(
     xref_offset: usize,
     limit: usize,
 ) -> Result<Footer, SyntaxError> {
-    let (_, number_start) = line(input, startxref.start, limit)?;
-    let (_, eof_start) = line(input, number_start, limit)?;
-    let (eof_line, _) = line(input, eof_start, limit)?;
-    let found = parse_footer(input.get(..eof_line.end).unwrap_or_default(), limit)?;
-    if found.startxref != startxref || found.xref_offset != xref_offset {
+    let found = footer_at(input, startxref, limit)?;
+    if found.xref_offset != xref_offset {
         return Err(fail(
             Kind::InvalidEof,
             startxref.start,
@@ -228,6 +225,69 @@ pub fn parse_historical_footer(
         ));
     }
     Ok(found)
+}
+
+/// The three footer lines that start with the `startxref` keyword at
+/// `startxref`, whatever offset they name.
+fn footer_at(input: &[u8], startxref: ByteSpan, limit: usize) -> Result<Footer, SyntaxError> {
+    let (_, number_start) = line(input, startxref.start, limit)?;
+    let (_, eof_start) = line(input, number_start, limit)?;
+    let (eof_line, _) = line(input, eof_start, limit)?;
+    let found = parse_footer(input.get(..eof_line.end).unwrap_or_default(), limit)?;
+    if found.startxref != startxref {
+        return Err(fail(
+            Kind::InvalidEof,
+            startxref.start,
+            "historical ending does not identify its xref section",
+        ));
+    }
+    Ok(found)
+}
+
+/// Which footer must follow a cross-reference section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// The file's final footer.
+    Final(Footer),
+    /// The section's own footer, naming `xref_offset`: the section itself,
+    /// or the first-page section for the main section of a linearized file.
+    Own { xref_offset: usize },
+    /// The first-page section of a linearized file (ISO 32000-1 Annex F):
+    /// its own footer, naming 0 or the section itself.
+    FirstPage,
+}
+
+impl Ending {
+    /// The footer whose `startxref` keyword is at `startxref`, for the
+    /// section at `section`. `final_mismatch` is the detail reported when the
+    /// final footer was expected and another `startxref` follows.
+    pub(crate) fn footer(
+        self,
+        input: &[u8],
+        startxref: ByteSpan,
+        section: usize,
+        limit: usize,
+        final_mismatch: &'static str,
+    ) -> Result<Footer, SyntaxError> {
+        match self {
+            Ending::Final(footer) if footer.startxref == startxref => Ok(footer),
+            Ending::Final(_) => Err(fail(Kind::InvalidEof, startxref.start, final_mismatch)),
+            Ending::Own { xref_offset } => {
+                parse_historical_footer(input, startxref, xref_offset, limit)
+            }
+            Ending::FirstPage => {
+                let found = footer_at(input, startxref, limit)?;
+                if found.xref_offset != 0 && found.xref_offset != section {
+                    return Err(fail(
+                        Kind::InvalidEof,
+                        startxref.start,
+                        "first-page ending names neither 0 nor its own xref section",
+                    ));
+                }
+                Ok(found)
+            }
+        }
+    }
 }
 
 /// One line starting at `pos`, and the offset after its EOL.
@@ -324,6 +384,26 @@ pub fn parse_xref_section(
     input: &[u8],
     offset: usize,
     expected_footer: Option<Footer>,
+    limits: StructureLimits,
+) -> Result<XrefSection, SyntaxError> {
+    let ending = match expected_footer {
+        Some(footer) => Ending::Final(footer),
+        None => Ending::Own {
+            xref_offset: offset,
+        },
+    };
+    parse_section(input, offset, ending, true, limits)
+}
+
+/// As [`parse_xref_section`], with the footer that must follow given by
+/// `ending`. `root_required` is false only for the main section of a
+/// linearized file, whose trailer may leave `/Root` to the first-page
+/// trailer (ISO 32000-1 Annex F).
+pub(crate) fn parse_section(
+    input: &[u8],
+    offset: usize,
+    ending: Ending,
+    root_required: bool,
     limits: StructureLimits,
 ) -> Result<XrefSection, SyntaxError> {
     let mut parser = Parser::new(input, limits.object)?;
@@ -515,17 +595,13 @@ pub fn parse_xref_section(
             "trailer does not lead to startxref",
         ));
     }
-    let footer = match expected_footer {
-        Some(footer) if following.span == footer.startxref => footer,
-        Some(_) => {
-            return Err(fail(
-                Kind::InvalidEof,
-                following.span.start,
-                "trailer does not lead to final startxref",
-            ));
-        }
-        None => parse_historical_footer(input, following.span, offset, limits.footer_bytes)?,
-    };
+    let footer = ending.footer(
+        input,
+        following.span,
+        offset,
+        limits.footer_bytes,
+        "trailer does not lead to final startxref",
+    )?;
     let mut section = XrefSection {
         footer,
         xref: xref_line,
@@ -537,7 +613,7 @@ pub fn parse_xref_section(
         prev: None,
         xref_stm: None,
     };
-    inspect_trailer(&mut section);
+    inspect_trailer(&mut section, root_required);
     Ok(section)
 }
 
@@ -559,7 +635,7 @@ fn non_negative(value: &Value) -> Option<u64> {
 }
 
 /// Records trailer and entry facts that do not stop parsing.
-fn inspect_trailer(section: &mut XrefSection) {
+fn inspect_trailer(section: &mut XrefSection, root_required: bool) {
     let Some(dictionary) = section.trailer.as_dictionary() else {
         return;
     };
@@ -584,7 +660,7 @@ fn inspect_trailer(section: &mut XrefSection) {
     let prev = dictionary.get(b"Prev").unique().and_then(non_negative);
     let xref_stm = dictionary.get(b"XRefStm").unique().and_then(non_negative);
     let update = keys.contains(b"Prev".as_slice()) || keys.contains(b"XRefStm".as_slice());
-    if !update && !keys.contains(b"Root".as_slice()) {
+    if root_required && !update && !keys.contains(b"Root".as_slice()) {
         diagnostics.push(fail(
             Kind::InvalidRoot,
             section.trailer.span.start,
