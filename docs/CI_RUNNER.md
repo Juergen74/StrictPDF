@@ -6,6 +6,19 @@ on Jonny's iMac. Self-hosted jobs cost no GitHub Actions minutes. The Windows
 job still needs a GitHub-hosted runner, so it runs only weekly (Monday 04:00
 UTC) and when started by hand (Actions > CI > Run workflow).
 
+The `Conformance` workflow runs nightly at 02:00 UTC on the same runner, and
+on demand (Actions > Conformance > Run workflow). It runs `tools/conformance`
+on all 998 veraPDF PDF_A-2b/3b test files and `tools/corpus-diff` on the 310
+baseline files, and fails when a verdict differs from
+`tools/conformance/expected.txt` or a rule outcome changes without an entry
+in `tools/corpus-diff/explained.txt`. The job summary lists the deviating
+files. GitHub emails the repository owner when a scheduled run fails.
+
+The veraPDF corpus is pinned to commit `bb75f4f`
+(`tools/conformance/fetch-corpus.sh`) and kept in the container at
+`/home/runner/corpus/veraPDF-corpus`, about 60 MB. Only the first run, and
+the first after the container is replaced, downloads it.
+
 If the runner is offline, the Linux jobs wait in the queue (up to 24 hours)
 and start as soon as it is back.
 
