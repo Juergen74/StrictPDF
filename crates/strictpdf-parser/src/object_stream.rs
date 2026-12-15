@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use strictpdf_core::{ByteSpan, ObjRef};
+use strictpdf_core::{ByteSpan, ObjRef, WorkBudget};
 
 use crate::decode::{decode_stream, field, non_negative, require_unique_keys};
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
@@ -145,6 +145,7 @@ pub fn parse_object_stream(
     input: &[u8],
     object: &IndirectObject,
     limits: StructureLimits,
+    budget: &mut WorkBudget,
 ) -> Result<ObjectStream, SyntaxError> {
     let offset = object.span.start;
     let container = object.id;
@@ -202,7 +203,7 @@ pub fn parse_object_stream(
             })
         })
         .transpose()?;
-    let decoded = decode_stream(input, object, dict, limits.stream_bytes)?;
+    let decoded = decode_stream(input, object, dict, limits.stream_bytes, budget)?;
     let filtered = matches!(decoded, std::borrow::Cow::Owned(_));
     let data = decoded.into_owned();
     let in_data = |error: SyntaxError| error.in_decoded(container, offset);

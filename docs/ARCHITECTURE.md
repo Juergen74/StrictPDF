@@ -195,7 +195,10 @@ except what the report needs.
 ## 5. Cross-cutting concerns
 
 **Budgets.** A single `WorkBudget` is created per validation run and passed
-down. Each layer charges against it. Exhaustion yields
+down. Each layer charges against it, the parser's inventory construction
+included (section, object and gap bytes read, xref and object stream
+decodes), so the public `Limits` bound the whole run. Charges are the work
+done; a worst case is used only to cap an operation before it starts. Exhaustion yields
 `Completeness::Incomplete(BudgetExhausted { .. })` at the point it happened.
 Caches (for example SFNT parsing) live in the layer that owns the work, not in
 the document context.

@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use strictpdf_core::ObjRef;
+use strictpdf_core::{BudgetKind, Limits, ObjRef, WorkBudget};
 
 use crate::{
     EntryKind, Inventory, ObjectRole, RegionKind, Section, StructureLimits, SyntaxError,
@@ -144,7 +144,11 @@ impl Pdf {
 }
 
 fn inventory(pdf: &Pdf) -> Result<Inventory, SyntaxError> {
-    build_inventory(&pdf.bytes, StructureLimits::default())
+    build_inventory(
+        &pdf.bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
 }
 
 fn expect_error(pdf: &Pdf, kind: Kind, detail: &str) -> SyntaxError {
@@ -505,7 +509,12 @@ fn entries_must_match_their_objects_and_revision() {
     let mut changed = pdf.bytes.clone();
     let at = changed.windows(7).position(|w| w == b"2 0 obj").unwrap();
     changed[at] = b'7';
-    let error = build_inventory(&changed, StructureLimits::default()).unwrap_err();
+    let error = build_inventory(
+        &changed,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap_err();
     assert_eq!(error.kind, Kind::ObjectNumberMismatch);
 
     let mut pdf = Pdf::new();
@@ -619,12 +628,16 @@ fn revision_links_are_strict() {
         revisions: 1,
         ..StructureLimits::default()
     };
-    let error = parse_revisions(&pdf.bytes, limits).unwrap_err();
+    let error = parse_revisions(&pdf.bytes, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
     assert_eq!(
-        parse_revisions(&pdf.bytes, StructureLimits::default())
-            .unwrap()
-            .len(),
+        parse_revisions(
+            &pdf.bytes,
+            StructureLimits::default(),
+            &mut WorkBudget::unlimited()
+        )
+        .unwrap()
+        .len(),
         2
     );
 }
@@ -676,7 +689,14 @@ fn hybrid_files_use_the_companion_stream() {
     let mut changed = pdf.bytes.clone();
     let at = changed.windows(8).position(|w| w == b"/XRefStm").unwrap();
     changed[at + 9] = b'x';
-    assert!(build_inventory(&changed, StructureLimits::default()).is_err());
+    assert!(
+        build_inventory(
+            &changed,
+            StructureLimits::default(),
+            &mut WorkBudget::unlimited()
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -691,9 +711,65 @@ fn mutations_never_panic() {
         for byte in [b' ', b'0', b'%', 0xff] {
             let mut changed = pdf.bytes.clone();
             changed[i] = byte;
-            if let Ok(inv) = build_inventory(&changed, StructureLimits::default()) {
+            if let Ok(inv) = build_inventory(
+                &changed,
+                StructureLimits::default(),
+                &mut WorkBudget::unlimited(),
+            ) {
                 assert_covers(&inv, changed.len());
             }
         }
     }
+}
+
+/// Many highly compressible object streams: each inflates 50 KB from a few
+/// hundred bytes. The inventory charges every decode to the shared budget,
+/// so the public `Limits` bound inventory construction as well.
+#[test]
+fn inventory_work_is_charged_to_the_budget() {
+    const STREAMS: u32 = 100;
+    let mut pdf = Pdf::new();
+    let mut entries = vec![zero(), (1, E::Used(pdf.obj(1, "<< /Type /Catalog >>")))];
+    let member = format!("({})", "a".repeat(50_000));
+    for i in 0..STREAMS {
+        let container = 3 + 2 * i;
+        let header = format!("{} 0 ", container + 1);
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder
+            .write_all(format!("{header}{member}").as_bytes())
+            .unwrap();
+        let data = encoder.finish().unwrap();
+        let dict = format!(
+            "/Type /ObjStm /N 1 /First {} /Filter /FlateDecode",
+            header.len()
+        );
+        entries.push((container, E::Used(pdf.stream_obj(container, &dict, &data))));
+        entries.push((container + 1, E::Comp(container, 0)));
+    }
+    let size = 3 + 2 * STREAMS;
+    pdf.xref_stream(2, &entries, &format!("/Size {size} /Root 1 0 R"));
+    let limits = StructureLimits::default();
+    let mut unlimited = WorkBudget::unlimited();
+    build_inventory(&pdf.bytes, limits, &mut unlimited).unwrap();
+    let used = u64::MAX - unlimited.remaining(BudgetKind::Work);
+    let decoded = u64::from(STREAMS) * 50_000;
+    let file = u64::try_from(pdf.bytes.len()).unwrap();
+    // Every decode is charged (input, inflated and output bytes), and the
+    // charge stays linear in the file and the decoded data.
+    assert!(used >= 2 * decoded, "{used}");
+    assert!(
+        used <= 2 * file + 2 * decoded + 2 * u64::from(STREAMS) * 64,
+        "{used}"
+    );
+
+    let mut exact = WorkBudget::new(Limits::unlimited().with_work(used));
+    assert!(build_inventory(&pdf.bytes, limits, &mut exact).is_ok());
+    let mut short = WorkBudget::new(Limits::unlimited().with_work(used - 1));
+    let error = build_inventory(&pdf.bytes, limits, &mut short).unwrap_err();
+    assert_eq!(error.kind, Kind::BudgetExhausted);
+    assert!(error.is_inconclusive());
+    assert_eq!(short.remaining(BudgetKind::Work), 0);
+    let mut small = WorkBudget::new(Limits::unlimited().with_work(100_000));
+    let error = build_inventory(&pdf.bytes, limits, &mut small).unwrap_err();
+    assert_eq!(error.kind, Kind::BudgetExhausted);
 }

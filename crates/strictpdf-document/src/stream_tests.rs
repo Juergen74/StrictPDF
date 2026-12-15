@@ -40,7 +40,12 @@ fn with_stream(dict: &str, data: &[u8], extra: &[&str], trailer: &str) -> Pdf {
 }
 
 fn inventory(pdf: &Pdf) -> Inventory {
-    build_inventory(&pdf.bytes, StructureLimits::default()).unwrap()
+    build_inventory(
+        &pdf.bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap()
 }
 
 fn open<'a>(pdf: &'a Pdf, inventory: &'a Inventory) -> Document<'a> {

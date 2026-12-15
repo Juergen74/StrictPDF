@@ -21,7 +21,11 @@ fn all() -> EvidenceRequest {
 
 fn collect(bytes: &[u8]) -> EvidenceSet {
     let mut budget = WorkBudget::unlimited();
-    match build_inventory(bytes, StructureLimits::default()) {
+    match build_inventory(
+        bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    ) {
         Ok(inventory) => {
             let document = Document::open(
                 bytes,
@@ -63,7 +67,12 @@ fn metadata(pdf: &Pdf) -> CatalogMetadataFact {
 #[test]
 fn only_requested_facts_are_collected() {
     let pdf = simple("", &[], "");
-    let inventory = build_inventory(&pdf.bytes, StructureLimits::default()).unwrap();
+    let inventory = build_inventory(
+        &pdf.bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap();
     let document = Document::open(
         &pdf.bytes,
         &inventory,
@@ -220,7 +229,12 @@ fn catalog_metadata_shapes() {
 #[test]
 fn budget_exhaustion_makes_facts_incomplete() {
     let pdf = simple("/Metadata 3 0 R", &["stream:x"], "/ID [<01> <02>]");
-    let inventory = build_inventory(&pdf.bytes, StructureLimits::default()).unwrap();
+    let inventory = build_inventory(
+        &pdf.bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap();
     let document = Document::open(
         &pdf.bytes,
         &inventory,

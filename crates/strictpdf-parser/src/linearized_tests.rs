@@ -5,7 +5,7 @@
 //! second writes them. Every offset is printed with ten digits, so both
 //! passes have the same length.
 
-use strictpdf_core::ObjRef;
+use strictpdf_core::{ObjRef, WorkBudget};
 
 use crate::{
     EntryKind, Inventory, RegionKind, Section, StructureLimits, SyntaxError,
@@ -168,7 +168,11 @@ fn linearized(options: Options) -> (Vec<u8>, Layout) {
 }
 
 fn inventory(bytes: &[u8]) -> Result<Inventory, SyntaxError> {
-    build_inventory(bytes, StructureLimits::default())
+    build_inventory(
+        bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
 }
 
 fn assert_covers(inventory: &Inventory, len: usize) {
@@ -347,7 +351,11 @@ fn mutations_never_panic() {
         for byte in [b' ', b'0', b'%', 0xff] {
             let mut changed = bytes.clone();
             changed[i] = byte;
-            if let Ok(inv) = build_inventory(&changed, StructureLimits::default()) {
+            if let Ok(inv) = build_inventory(
+                &changed,
+                StructureLimits::default(),
+                &mut WorkBudget::unlimited(),
+            ) {
                 assert_covers(&inv, changed.len());
             }
         }

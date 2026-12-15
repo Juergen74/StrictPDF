@@ -9,6 +9,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
+use strictpdf_core::{BudgetKind, WorkBudget};
 use strictpdf_filters::{DecodeError, Predictor, flate};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
@@ -171,11 +172,15 @@ fn map_decode_error(error: DecodeError, offset: usize) -> SyntaxError {
 
 /// Decodes the data of `object`'s stream. The dictionary's keys must already
 /// be known to be unique. Output never exceeds `limit` bytes.
+///
+/// Charges `budget` the work done: the bytes of unfiltered data, or what
+/// the Flate decode touched, capped by the remaining budget.
 pub(crate) fn decode_stream<'a>(
     input: &'a [u8],
     object: &IndirectObject,
     dictionary: &Dictionary,
     limit: usize,
+    budget: &mut WorkBudget,
 ) -> Result<Cow<'a, [u8]>, SyntaxError> {
     let Some(stream) = &object.stream else {
         return Err(fail(
@@ -205,6 +210,7 @@ pub(crate) fn decode_stream<'a>(
                 "decoded stream size limit exceeded",
             ));
         }
+        SyntaxError::charge(budget, encoded.len(), offset)?;
         return Ok(Cow::Borrowed(encoded));
     };
     let (name, in_array) = match &filter.kind {
@@ -268,7 +274,16 @@ pub(crate) fn decode_stream<'a>(
         other => other,
     };
     let predictor = predictor(params, offset)?;
-    flate::decode(encoded, predictor, limit)
-        .map(Cow::Owned)
-        .map_err(|error| map_decode_error(error, offset))
+    let work_left = usize::try_from(budget.remaining(BudgetKind::Work)).unwrap_or(usize::MAX);
+    let Some(work_limit) = flate::output_limit_for_work(encoded.len(), predictor, work_left) else {
+        return Err(SyntaxError::exhausted(budget, offset));
+    };
+    let capped = work_limit < limit;
+    let (result, work) = flate::decode_counted(encoded, predictor, limit.min(work_limit));
+    SyntaxError::charge(budget, work, offset)?;
+    match result {
+        Ok(bytes) => Ok(Cow::Owned(bytes)),
+        Err(DecodeError::ResourceLimit(_)) if capped => Err(SyntaxError::exhausted(budget, offset)),
+        Err(error) => Err(map_decode_error(error, offset)),
+    }
 }

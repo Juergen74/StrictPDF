@@ -1,6 +1,6 @@
 //! Cross-reference streams (ISO 32000-1 §7.5.8).
 
-use strictpdf_core::{ByteSpan, ObjRef};
+use strictpdf_core::{ByteSpan, ObjRef, WorkBudget};
 
 use crate::decode::{decode_stream, field, non_negative, require_unique_keys};
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
@@ -204,8 +204,9 @@ pub fn parse_xref_stream(
     input: &[u8],
     offset: usize,
     limits: StructureLimits,
+    budget: &mut WorkBudget,
 ) -> Result<XrefStream, SyntaxError> {
-    parse(input, offset, limits, false)
+    parse(input, offset, limits, false, budget)
 }
 
 /// As [`parse_xref_stream`], for the stream a classic trailer names in
@@ -215,8 +216,9 @@ pub fn parse_companion_xref_stream(
     input: &[u8],
     offset: usize,
     limits: StructureLimits,
+    budget: &mut WorkBudget,
 ) -> Result<XrefStream, SyntaxError> {
-    parse(input, offset, limits, true)
+    parse(input, offset, limits, true, budget)
 }
 
 /// As [`parse_xref_stream`], for the main section of a linearized file,
@@ -225,8 +227,9 @@ pub(crate) fn parse_main_xref_stream(
     input: &[u8],
     offset: usize,
     limits: StructureLimits,
+    budget: &mut WorkBudget,
 ) -> Result<XrefStream, SyntaxError> {
-    parse(input, offset, limits, true)
+    parse(input, offset, limits, true, budget)
 }
 
 fn parse(
@@ -234,6 +237,7 @@ fn parse(
     offset: usize,
     limits: StructureLimits,
     root_optional: bool,
+    budget: &mut WorkBudget,
 ) -> Result<XrefStream, SyntaxError> {
     let object = match parse_indirect_object(input, offset, limits)? {
         ObjectParse::Complete(object) => object,
@@ -245,6 +249,7 @@ fn parse(
             ));
         }
     };
+    SyntaxError::charge(budget, object.parsed_bytes(), offset)?;
     let Some(dict) = object.body.as_dictionary() else {
         return Err(fail(
             Kind::InvalidXrefStream,
@@ -341,7 +346,7 @@ fn parse(
             )
         })?;
 
-    let decoded = decode_stream(input, &object, dict, limits.xref_section_bytes)?;
+    let decoded = decode_stream(input, &object, dict, limits.xref_section_bytes, budget)?;
     let filtered = matches!(decoded, std::borrow::Cow::Owned(_));
     let data = decoded.as_ref();
     if data.len() != expected {
