@@ -254,19 +254,22 @@ fn widget_action_rule() {
 
 #[test]
 fn form_rules() {
-    let fields = |aa: bool| {
+    let fields = |a: bool, aa: bool| {
         let mut set = EvidenceSet::default();
         set.form_fields = Some(many(
             vec![FormFieldFact {
                 object: None,
+                has_action: a,
                 has_additional_actions: aa,
             }],
             Completeness::Complete,
         ));
         rule("R-6.4.1-2").evaluate(&set)
     };
-    assert_eq!(fields(false), RuleOutcome::Passed);
-    assert!(fields(true).is_failed());
+    assert_eq!(fields(false, false), RuleOutcome::Passed);
+    assert!(fields(false, true).is_failed());
+    // ISO 19005-3 §6.4.1 forbids /A in a field dictionary too.
+    assert!(fields(true, false).is_failed());
 
     let form = |id: &str, acro_form: Option<AcroFormEntries>, needs_rendering: bool| {
         let mut set = EvidenceSet::default();

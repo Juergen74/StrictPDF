@@ -34,16 +34,23 @@ rule!(
 );
 
 rule!(
-    /// R-6.4.1-2: a form field has no `/AA`.
+    /// R-6.4.1-2: a form field has neither `/A` nor `/AA`. ISO 19005-3
+    /// §6.4.1 names both keys; the veraPDF profile tests only `/AA`.
     FieldAdditionalActions,
     "R-6.4.1-2",
     "6.4.1",
-    "A form field has no AA entry.",
+    "A form field has no A or AA entry.",
     EvidenceRequest::of(FactKind::FormFields),
     |evidence| each(evidence.form_fields.as_ref(), |f| {
-        f.has_additional_actions.then(|| match f.object {
-            Some(o) => format!("form field {} {} has an AA entry", o.num, o.generation),
-            None => "a direct form field has an AA entry".to_owned(),
+        let key = match (f.has_action, f.has_additional_actions) {
+            (true, true) => "A and AA entries",
+            (true, false) => "an A entry",
+            (false, true) => "an AA entry",
+            (false, false) => return None,
+        };
+        Some(match f.object {
+            Some(o) => format!("form field {} {} has {key}", o.num, o.generation),
+            None => format!("a direct form field has {key}"),
         })
     })
 );
@@ -87,14 +94,15 @@ rule!(
 );
 
 rule!(
-    /// R-6.4.2-2: the Catalog's `/NeedsRendering` is not true.
+    /// R-6.4.2-2: the Catalog has no `/NeedsRendering`. ISO 19005-3
+    /// §6.4.2 forbids the key; the veraPDF profile only its value `true`.
     NoNeedsRendering,
     "R-6.4.2-2",
     "6.4.2",
-    "The Catalog's NeedsRendering flag is absent or false.",
+    "The Catalog has no NeedsRendering entry.",
     EvidenceRequest::of(FactKind::InteractiveForm),
     |evidence| single(evidence.interactive_form.as_ref(), |f| {
         f.needs_rendering
-            .then(|| "Catalog NeedsRendering is true".to_owned())
+            .then(|| "the Catalog has a NeedsRendering entry".to_owned())
     })
 );

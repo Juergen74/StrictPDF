@@ -5,8 +5,10 @@ PDF parser. PDF/A-3b (ISO 19005-3:2012) is the first target profile.
 
 **Status:** all 146 rules of the pinned veraPDF PDF/A-3B profile are
 evaluated, and linearized files are read. On the veraPDF PDF_A-2b and
-PDF_A-3b test files (998 files), 962 get the expected verdict and the other
-36 are explained deviations (`tools/conformance/expected.txt`). A file is
+PDF_A-3b test files (998 files), 960 get the expected verdict and the other
+38 are explained deviations (`tools/conformance/expected.txt`). Where the
+profile and ISO 19005-3 disagree, the rules follow the standard
+(`docs/knowledge/PDFA_RULE_NOTES.md` §7). A file is
 `Compliant` only when parsing is complete and every rule passed or does not
 apply; a `NonCompliant` result is always backed by a confirmed violation.
 Version 0.1.0, not published.

@@ -193,7 +193,12 @@ fn catalog_features_and_presentation_steps() {
     assert!(features[0].alternate_presentations && features[0].requirements);
     let steps = facts(collect(&bytes, FactKind::PresentationSteps).presentation_steps);
     assert_eq!(steps[0].page, 0);
+    // ISO 19005-3 §6.11 forbids the key, whatever its value; null is
+    // the same as absent (ISO 32000-1 §7.3.9).
     let bytes = file("/Requirements 5", "", &[]);
+    let features = facts(collect(&bytes, FactKind::CatalogFeatures).catalog_features);
+    assert!(features[0].requirements);
+    let bytes = file("/Requirements null", "", &[]);
     let features = facts(collect(&bytes, FactKind::CatalogFeatures).catalog_features);
     assert!(!features[0].requirements);
 }
