@@ -217,9 +217,11 @@ first-page section and the main section it links forward to form the first
 revision; the first-page trailer is its trailer, which is what veraPDF
 checks for R-6.1.3-1. `build_inventory` now accounts for every byte of 300
 of the 310 corpus files (all 6 linearized ones included) and of the Isartor
-manual (linearized, hybrid, object streams). Conformance: 958 files as
-expected, 40 explained, none open. Hint tables are not decoded: no rule
-reads them.
+manual (linearized, hybrid, object streams). The 4 linearized permission
+files also needed object 0 to take generation 65535 when an xref stream's
+generation field is one byte wide (it cannot hold 65535), as when the field
+is absent. Conformance: 962 files as expected, 36 explained, none open.
+Hint tables are not decoded: no rule reads them.
 
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
