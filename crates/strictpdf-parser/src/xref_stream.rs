@@ -27,7 +27,7 @@ pub struct XrefStream {
     /// `/Prev`, the offset of the previous cross-reference section.
     pub prev: Option<u64>,
     /// `/Root`. Always present for a primary xref stream; a hybrid-reference
-    /// companion stream may omit it.
+    /// companion stream and the main stream of a linearized file may omit it.
     pub root: Option<ObjRef>,
 }
 
@@ -219,11 +219,21 @@ pub fn parse_companion_xref_stream(
     parse(input, offset, limits, true)
 }
 
+/// As [`parse_xref_stream`], for the main section of a linearized file,
+/// whose `/Root` may be left to the first-page section (ISO 32000-1 Annex F).
+pub(crate) fn parse_main_xref_stream(
+    input: &[u8],
+    offset: usize,
+    limits: StructureLimits,
+) -> Result<XrefStream, SyntaxError> {
+    parse(input, offset, limits, true)
+}
+
 fn parse(
     input: &[u8],
     offset: usize,
     limits: StructureLimits,
-    companion: bool,
+    root_optional: bool,
 ) -> Result<XrefStream, SyntaxError> {
     let object = match parse_indirect_object(input, offset, limits)? {
         ObjectParse::Complete(object) => object,
@@ -277,7 +287,7 @@ fn parse(
         .map(|value| non_negative(value, Kind::InvalidTrailer))
         .transpose()?;
     let root = match field(dict, b"Root") {
-        None if companion => None,
+        None if root_optional => None,
         None => return Err(fail(Kind::InvalidRoot, offset, "missing xref Root")),
         Some(root) => Some(root.as_reference().ok_or_else(|| {
             fail(
@@ -378,9 +388,11 @@ fn parse(
             let (generation, kind) = match entry_type {
                 0 => {
                     // A zero-width third field leaves the generation out
-                    // (§7.5.8.2); object 0 then takes its usual 65535.
+                    // (§7.5.8.2); object 0 then takes its usual 65535. So
+                    // does a one-byte field, which cannot hold 65535 (Adobe
+                    // writes 0 there in linearized files).
                     let third = match (widths[2], number) {
-                        (0, 0) => u64::from(u16::MAX),
+                        (0 | 1, 0) => u64::from(u16::MAX),
                         _ => third,
                     };
                     if second >= u64::from(size)
