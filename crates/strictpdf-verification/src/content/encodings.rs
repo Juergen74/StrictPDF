@@ -1,8 +1,16 @@
-//! The simple-font encodings (ISO 32000-1 Annex D), the 258 standard
-//! Macintosh glyph names of `post` tables (Apple TrueType Reference
-//! Manual) and the Mac OS Roman codes of glyph names, as veraPDF-parser
-//! `TrueTypePredefined` lists them (a `.notdef` for every unused code).
-//! Generated from that file; do not edit by hand.
+//! Predefined glyph-name tables:
+//!
+//! - StandardEncoding, MacRomanEncoding, WinAnsiEncoding and
+//!   MacExpertEncoding as ISO 32000-1 Annex D gives them, `.notdef` for
+//!   every code the annex leaves unused;
+//! - the 258 standard Macintosh glyph names of the `post` table (Apple
+//!   TrueType Reference Manual; ISO/IEC 14496-22 §5.2.7.2);
+//! - the Mac OS Roman code of each glyph name, for the (1,0) `cmap` lookup
+//!   of ISO 32000-1 §9.6.6.4.
+//!
+//! These are facts of the cited specifications. They were checked entry by
+//! entry against pdf.js `encodings.js` and fontTools; check any change the
+//! same way.
 
 /// StandardEncoding, by code.
 pub(super) static STANDARD: [&str; 256] = [
@@ -1044,11 +1052,12 @@ pub(super) static MAC_EXPERT: [&str; 256] = [
     ".notdef",
 ];
 
-/// The standard Macintosh glyph names, by `post` name index.
+/// The 258 standard Macintosh glyph names, by `post` name index (Apple
+/// TrueType Reference Manual, `post` table; ISO/IEC 14496-22 §5.2.7.2).
 pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
-    "notdef",
+    ".notdef",
     ".null",
-    "CR",
+    "nonmarkingreturn",
     "space",
     "exclam",
     "quotedbl",
@@ -1197,7 +1206,7 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "lessequal",
     "greaterequal",
     "yen",
-    "mu1",
+    "mu",
     "partialdiff",
     "summation",
     "product",
@@ -1205,7 +1214,7 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "integral",
     "ordfeminine",
     "ordmasculine",
-    "Ohm",
+    "Omega",
     "ae",
     "oslash",
     "questiondown",
@@ -1214,11 +1223,11 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "radical",
     "florin",
     "approxequal",
-    "increment",
+    "Delta",
     "guillemotleft",
     "guillemotright",
     "ellipsis",
-    "nbspace",
+    "nonbreakingspace",
     "Agrave",
     "Atilde",
     "Otilde",
@@ -1239,7 +1248,7 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "guilsinglleft",
     "guilsinglright",
     "fi",
-    "fi",
+    "fl",
     "daggerdbl",
     "periodcentered",
     "quotesinglbase",
@@ -1256,7 +1265,7 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "Igrave",
     "Oacute",
     "Ocircumflex",
-    "applelogo",
+    "apple",
     "Ograve",
     "Uacute",
     "Ucircumflex",
@@ -1264,7 +1273,7 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "dotlessi",
     "circumflex",
     "tilde",
-    "overscore",
+    "macron",
     "breve",
     "dotaccent",
     "ring",
@@ -1296,14 +1305,14 @@ pub(super) static MAC_GLYPH_NAMES: [&str; 258] = [
     "franc",
     "Gbreve",
     "gbreve",
-    "Idot",
+    "Idotaccent",
     "Scedilla",
     "scedilla",
     "Cacute",
     "cacute",
     "Ccaron",
     "ccaron",
-    "dmacron",
+    "dcroat",
 ];
 
 /// Mac OS Roman codes by glyph name, sorted by name.

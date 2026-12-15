@@ -409,8 +409,9 @@ mod tests {
         assert_eq!((gid(1, 0, 0x20), gid(1, 0, 0x21)), (Some(9), Some(10)));
         assert_eq!((gid(3, 0, 0x41), gid(3, 0, 0x42)), (Some(3), Some(0)));
         let post = facts.post_names.unwrap();
-        // veraPDF's standard name 0 is "notdef", without the dot.
-        assert_eq!(post.get(b"notdef".as_slice()), Some(&0));
+        // Standard name 0 is Apple's ".notdef" (veraPDF lists "notdef").
+        assert_eq!(post.get(b".notdef".as_slice()), Some(&0));
+        assert_eq!(post.get(b"notdef".as_slice()), None);
         assert_eq!(post.get(b"A".as_slice()), Some(&1));
         assert_eq!(post.get(b"alpha".as_slice()), Some(&2));
     }

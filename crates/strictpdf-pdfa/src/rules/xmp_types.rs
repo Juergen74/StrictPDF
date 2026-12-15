@@ -1,6 +1,7 @@
-//! XMP value types and property definitions, as veraPDF models them for
-//! PDF/A-2 and PDF/A-3 (`ValidatorsContainer`, `SchemasDefinition` and
-//! their creators, closed-choice checks off).
+//! XMP value types and property definitions for PDF/A-3 (ISO 19005-3
+//! §6.6.2.3): the XMP 2005 value types and the extension-schema model,
+//! checked so that results line up with veraPDF's (choice lists are not
+//! checked).
 //!
 //! A [`Types`] set maps simplified type names to the check of a value of
 //! that type. A [`Schema`] is the definition of one extension schema

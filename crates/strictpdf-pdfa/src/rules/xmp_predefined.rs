@@ -1,8 +1,12 @@
-//! XMP 2005 types and properties predefined for PDF/A-2 and PDF/A-3, as
-//! veraPDF registers them (`XMPConstants`, `SchemasDefinitionCreator` and
-//! `ValidatorsContainerCreator`, closed-choice checks off). Generated from
-//! veraPDF-library `core/.../model/tools/xmp/XMPConstants.java`; do not edit
-//! by hand.
+//! The predefined XMP schemas of ISO 19005-3 §6.6.2.3.1: the structured
+//! value types and the properties of the XMP Specification (September
+//! 2005, chapter 3, "XMP Schemas" and "Property Value Types"), plus the
+//! PDF/A identification schema (ISO 19005-3 §6.6.4).
+//!
+//! Type names are simplified and lower-case. Open and Closed Choice types
+//! are recorded as their base type: the choice lists are not checked,
+//! as in veraPDF, so results stay comparable. Every property name was
+//! checked against the specification text; check any change the same way.
 
 /// A field of a structured type and its value type.
 pub(super) type Field = (&'static str, &'static str);
@@ -238,7 +242,7 @@ pub(super) const PROPERTIES: &[(&str, &str, &str)] = &[
     ("http://purl.org/dc/elements/1.1/", "subject", "bag text"),
     ("http://purl.org/dc/elements/1.1/", "title", "lang alt"),
     ("http://purl.org/dc/elements/1.1/", "type", "bag text"),
-    ("http://ns.adobe.com/xap/1.0/", "Advisory", "bag text"),
+    ("http://ns.adobe.com/xap/1.0/", "Advisory", "bag xpath"),
     ("http://ns.adobe.com/xap/1.0/", "BaseURL", "url"),
     ("http://ns.adobe.com/xap/1.0/", "CreateDate", "date"),
     ("http://ns.adobe.com/xap/1.0/", "CreatorTool", "agentname"),

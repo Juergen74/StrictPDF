@@ -1,6 +1,7 @@
 //! The CFF standard strings, predefined charsets and predefined encodings
-//! (Adobe TN 5176, Appendices A, B and C), as veraPDF-parser `CFFPredefined`
-//! lists them. Generated from that file; do not edit by hand.
+//! (Adobe Technical Note 5176, The Compact Font Format Specification,
+//! Appendices A, B and C). Facts of that specification, checked entry by
+//! entry against pdf.js and fontTools; check any change the same way.
 
 /// The 391 standard strings, by SID.
 pub(super) const STANDARD_STRINGS: [&str; 391] = [
