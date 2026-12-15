@@ -447,3 +447,81 @@ fn inventory_memory_counts_against_the_retained_limit() {
         ValidationStatus::NonCompliant
     );
 }
+
+/// Each structure cap of `Limits` reaches the parser or the page-tree walk.
+/// Reaching one is indeterminate with a reason, never a violation.
+#[test]
+fn structure_limits_are_configurable_and_reported() {
+    use strictpdf::Reason;
+    use test_pdf::{E, Pdf, zero};
+
+    let pdf = simple("/Metadata 3 0 R", &[XMP], "/ID [<01> <02>]");
+    let run = |limits: Limits| Validator::pdfa3b().with_limits(limits).validate(&pdf.bytes);
+    let structure_limit = |report: &strictpdf::ValidationReport| match &report.parsing {
+        Some(Reason::StructureLimit { detail }) => detail.clone(),
+        other => panic!("{other:?}"),
+    };
+    for limits in [
+        Limits::default().with_revisions(0),
+        Limits::default().with_xref_entries(2),
+    ] {
+        let report = run(limits);
+        assert_eq!(report.status, ValidationStatus::Indeterminate, "{report:?}");
+        assert!(report.findings.is_empty(), "{:?}", report.findings);
+        let detail = structure_limit(&report);
+        assert!(detail.contains("limit"), "{detail}");
+    }
+    // The XMP stream object is about 500 bytes.
+    let report = run(Limits::default().with_object_bytes(100));
+    assert_eq!(report.status, ValidationStatus::Indeterminate, "{report:?}");
+    assert!(structure_limit(&report).contains("size limit"));
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    assert_eq!(run(Limits::default()).status, ValidationStatus::Compliant);
+
+    // A page tree of two pages under one node: three nodes.
+    let mut pdf = Pdf::new();
+    let xmp = XMP.strip_prefix("stream:").unwrap();
+    let entries = [
+        zero(),
+        (
+            1,
+            E::Used(pdf.obj(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>")),
+        ),
+        (
+            2,
+            E::Used(pdf.obj(2, "<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>")),
+        ),
+        (3, E::Used(pdf.stream_obj(3, "", xmp.as_bytes()))),
+        (
+            4,
+            E::Used(pdf.obj(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>")),
+        ),
+        (
+            5,
+            E::Used(pdf.obj(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>")),
+        ),
+    ];
+    pdf.classic(&entries, "/Size 6 /Root 1 0 R /ID [<01> <02>]");
+    let run = |limits: Limits| Validator::pdfa3b().with_limits(limits).validate(&pdf.bytes);
+    let full = run(Limits::default());
+    assert_eq!(
+        full.status,
+        ValidationStatus::Compliant,
+        "{:?}",
+        full.findings
+    );
+    let report = run(Limits::default().with_page_tree_nodes(2));
+    assert_eq!(report.status, ValidationStatus::Indeterminate, "{report:?}");
+    let reasons: Vec<_> = report
+        .rules
+        .iter()
+        .filter_map(|r| r.reason.as_ref())
+        .collect();
+    assert!(
+        reasons
+            .iter()
+            .any(|r| matches!(r, Reason::StructureLimit { .. })),
+        "{reasons:?}"
+    );
+    assert!(!reasons.is_empty());
+}

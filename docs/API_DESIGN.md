@@ -35,6 +35,7 @@ pub enum Completeness { Complete, Incomplete(IncompleteReason) }
 #[non_exhaustive]
 pub enum IncompleteReason {
     BudgetExhausted { resource: BudgetKind },
+    LimitReached { detail: &'static str },      // a size, count or depth cap
     Unsupported { feature: &'static str },
     Malformed { at: Provenance },
     Unresolvable { reference: ObjRef },
@@ -363,8 +364,14 @@ impl Validator {
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport;
 }
 
-pub struct Limits { pub work: u64, pub decoded_bytes: u64, pub retained_bytes: usize }
-//   Default, unlimited(), with_work(), with_decoded_bytes(), with_retained_bytes()
+pub struct Limits {
+    pub work: u64, pub decoded_bytes: u64, pub retained_bytes: usize,   // run budgets
+    pub object_bytes: usize,                    // largest object, stream data included
+    pub xref_entries: usize,                    // all revisions together
+    pub revisions: usize,
+    pub page_tree_nodes: usize,
+}
+//   Default, unlimited(), and a with_*() builder per field
 
 pub enum ValidationStatus { Compliant, NonCompliant, Indeterminate }
 
@@ -393,6 +400,7 @@ pub struct RuleSummary {
 
 pub enum Reason {
     LimitReached { resource: Resource },        // Work, DecodedBytes, RetainedBytes
+    StructureLimit { detail: String },          // one of the structure caps
     Unsupported { feature: String },
     Malformed { location: Location, detail: String },
     Unresolvable { object: ObjRef },
@@ -403,6 +411,11 @@ pub struct Location {
     pub decoded: Option<DecodedSpan>,           // stream + span in its decoded data
 }
 ```
+
+The structure caps map onto `StructureLimits` and `PageTreeLimits`; the
+parser's other caps (token, string and dictionary sizes, xref section
+sizes) stay at their defaults and are not exposed, nor is nesting depth,
+which a hard limit of 128 bounds anyway.
 
 `ValidationStatus`, `RuleOutcome`, `Reason`, `Location`, `Finding` and
 `ObjRef` implement `Display`. All public enums and structs with public
