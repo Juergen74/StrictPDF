@@ -297,7 +297,7 @@ settled interpretation source. Items with Part 3 effect:
 |---|---|---|---|---|
 | [R-6.11-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1780) | catalog Requirements is absent | `CosDocument`; interactive/revisions | partial | Checks the verified selected-revision Catalog, including direct dictionaries and generation-zero compressed Catalog members resolved by the existing first-revision object-stream path when linearization is not declared. |
 
-### Parse stops as facts (#49)
+### Parse stops as facts (#48)
 
 Jonny decided (2026-12-14) that a structural defect which stops the parse
 counts as the §6.1 violation it is. The parser still returns exactly one
@@ -325,7 +325,7 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
   resource dictionary that content discovery reaches, not only those a `Do` or
   `gs` invokes. That is a superset of veraPDF's objects; an unused resource can
   therefore fail a rule. No corpus file changed outcome because of it.
-- A page without `/Contents` (#49) is scanned as empty content: its
+- A page without `/Contents` (#48) is scanned as empty content: its
   transparency, overprint and inherited-resource facts are complete and
   empty. Before, R-6.2.2-2 and R-6.2.10-2 stayed undecided on such pages
   (veraPDF 6-1-13-t09-pass-a/b).
@@ -807,7 +807,7 @@ above it passes when nothing changed:
 - R-6.2.3-1 to -3 (#17) are not applicable when no output intent has a
   profile. A profile stream that is not a well-formed ICC profile (Isartor
   6-2-2-t02-fail-a) stays indeterminate, as in 0.8, when its 128-byte
-  header is there. Since #50 a profile whose data does not decode or is
+  header is there. Since #49 a profile whose data does not decode or is
   shorter than the header (`OutputProfile::Unreadable`) fails R-6.2.3-1,
   as veraPDF's `ICCProfile` then has no device class; it still counts as
   an indirect stream for R-6.2.3-2, and as a PDF/A intent with no colour
