@@ -6,6 +6,9 @@
 //! veraPDF PDF/A-3B profile (`docs/knowledge/PDFA_RULE_NOTES.md`).
 //!
 //! See `docs/ARCHITECTURE.md` section 4.6.
+//!
+//! Internal to StrictPDF: this crate makes no stability promise. Use the
+//! `strictpdf` crate, whose API is kept stable from 1.0.
 
 mod evaluate;
 mod profile;

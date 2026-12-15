@@ -12,7 +12,7 @@ use std::sync::Arc;
 use strictpdf_core::{BudgetKind, ByteSpan, IncompleteReason, ObjRef, WorkBudget};
 use strictpdf_document::{
     AttributeLookup, CategoryEntries, CategoryLookup, Deref, Discriminator, Document, Field,
-    Inheritable, ObjectOrigin, PageTreeLimits, ResolvedObject, ResourceCategory, Resources,
+    Inheritable, ObjectOrigin, ResolvedObject, ResourceCategory, Resources,
 };
 use strictpdf_parser::{Dictionary, Value};
 
@@ -154,7 +154,7 @@ impl<'d, 'a> Walker<'d, 'a> {
     /// Queues the pages, their contents and their annotation appearances.
     pub fn start(&mut self, budget: &mut WorkBudget) -> Result<(), IncompleteReason> {
         let document = self.document;
-        let tree = document.page_tree(PageTreeLimits::default(), budget);
+        let tree = document.page_tree(document.page_tree_limits(), budget);
         if let strictpdf_core::Completeness::Incomplete(reason) = &tree.completeness {
             self.gap(reason.clone())?;
         }

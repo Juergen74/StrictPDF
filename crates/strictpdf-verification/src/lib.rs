@@ -6,6 +6,9 @@
 //! Catalog's `/Metadata` is a stream". Profiles decide what those mean.
 //!
 //! See `docs/ARCHITECTURE.md` section 4.5.
+//!
+//! Internal to StrictPDF: this crate makes no stability promise. Use the
+//! `strictpdf` crate, whose API is kept stable from 1.0.
 
 mod colour;
 mod content;
