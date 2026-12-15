@@ -261,16 +261,6 @@ fn contains_font_file(font: &FontFact) -> Option<bool> {
     program(font).map_or(Some(false), FontProgram::parsed)
 }
 
-/// A subset font: BaseFont starts with six capitals and a plus sign.
-fn is_subset(font: &FontFact) -> bool {
-    match &font.base_font {
-        NameEntry::Name(name) => {
-            name.len() > 6 && name[..6].iter().all(u8::is_ascii_uppercase) && name[6] == b'+'
-        }
-        _ => false,
-    }
-}
-
 /// A simple TrueType font's program, when read and well formed (veraPDF's
 /// TrueTypeFontProgram objects).
 fn true_type_program(font: &FontFact) -> Option<&SfntFacts> {
@@ -596,11 +586,14 @@ fn cmap_system(encoding: &FontEncoding) -> CmapSystem<'_> {
 
 rule!(
     /// R-6.2.11.3.1-1: the CMap and the CIDFont use compatible character
-    /// collections.
+    /// collections. ISO 19005-3 §6.2.11.3.1 wants the CIDFont's
+    /// Supplement greater than or equal to the CMap's, so that the font
+    /// has a glyph for every CID the CMap can give; the veraPDF profile
+    /// tests the opposite (`CIDFontSupplement <= CMapSupplement`).
     Type0CharacterCollection,
     "R-6.2.11.3.1-1",
     "6.2.11.3.1",
-    "A Type 0 font's CMap is Identity-H or Identity-V, or has the CIDFont's Registry and Ordering and a Supplement at least the CIDFont's.",
+    "A Type 0 font's CMap is Identity-H or Identity-V, or has the CIDFont's Registry and Ordering and a Supplement no greater than the CIDFont's.",
     FONTS,
     |evidence| on_fonts(evidence, type0, |f| {
         let CmapSystem {
@@ -626,14 +619,14 @@ rule!(
             && font_ordering == ordering
             && font_registry.is_some()
             && font_registry == registry
-            && font_supplement <= supplement;
+            && font_supplement >= supplement;
         (!compatible).then(|| {
             format!(
-                "CMap {}-{}-{supplement} does not cover the CIDFont's {}-{}-{font_supplement}",
-                text(registry),
-                text(ordering),
+                "the CIDFont's {}-{}-{font_supplement} does not cover CMap {}-{}-{supplement}",
                 text(font_registry),
-                text(font_ordering)
+                text(font_ordering),
+                text(registry),
+                text(ordering)
             )
         })
     })
@@ -912,17 +905,19 @@ fn cid_font(font: &FontFact) -> bool {
 }
 
 rule!(
-    /// R-6.2.11.4.2-1: an embedded subset Type 1 font's CharSet lists
-    /// exactly the program's glyphs.
+    /// R-6.2.11.4.2-1: an embedded Type 1 font's CharSet lists exactly
+    /// the program's glyphs. ISO 19005-3 §6.2.11.4.2 applies to every
+    /// embedded Type 1 font with a CharSet; the veraPDF profile only to
+    /// subsets (BaseFont with an `ABCDEF+` tag).
     Type1CharSet,
     "R-6.2.11.4.2-1",
     "6.2.11.4.2",
-    "The CharSet of an embedded subset Type 1 font lists all glyphs of its program.",
+    "The CharSet of an embedded Type 1 font lists all glyphs of its program.",
     FONTS,
     |evidence| on_fonts(evidence, type1, |f| {
         let descriptor = f.descriptor.as_ref()?;
         let listed = descriptor.char_set.as_ref()?;
-        if contains_font_file(f) != Some(true) || !is_subset(f) {
+        if contains_font_file(f) != Some(true) {
             return None;
         }
         let program: &[Vec<u8>] = match &descriptor.program {
@@ -974,18 +969,18 @@ fn char_set_problem(listed: &[Vec<u8>], program: &[Vec<u8>]) -> Option<String> {
 }
 
 rule!(
-    /// R-6.2.11.4.2-2: an embedded subset CIDFont's CIDSet lists exactly
-    /// the program's CIDs.
+    /// R-6.2.11.4.2-2: an embedded CIDFont's CIDSet lists exactly the
+    /// program's CIDs. ISO 19005-3 §6.2.11.4.2 applies to every embedded
+    /// CIDFont with a CIDSet; the veraPDF profile only to subsets.
     CidFontCidSet,
     "R-6.2.11.4.2-2",
     "6.2.11.4.2",
-    "The CIDSet of an embedded subset CIDFont lists all glyphs of its program.",
+    "The CIDSet of an embedded CIDFont lists all glyphs of its program.",
     FONTS,
     |evidence| on_fonts(evidence, cid_font, |f| {
         let descriptor = f.descriptor.as_ref()?;
         if matches!(descriptor.cid_set, CidSet::Absent | CidSet::Unread)
             || contains_font_file(f) != Some(true)
-            || !is_subset(f)
         {
             return None;
         }
