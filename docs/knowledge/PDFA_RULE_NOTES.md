@@ -796,23 +796,36 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
 
 ## 5. Supplementary checks (not profile rules)
 
-0.8 also had four failure-only checks with ISO clause ids. They never count
-toward the 146 and can never produce a pass. The fourth, the inline-image
-Interpolate check, became part of R-6.2.8-3 in #47 (veraPDF's
-`PDInlineImage` is a `PDXImage`). The three below are not ported yet.
+0.8 had four failure-only checks with ISO clause ids. They never count
+toward the 146. The inline-image Interpolate check became part of
+R-6.2.8-3 in #47 (veraPDF's `PDInlineImage` is a `PDXImage`); the JPX
+ICC check is ported below. Two are not ported yet:
 
 | Id | What fails | Notes |
 |---|---|---|
-| `ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header` | Embedded JPX ICC profile with a device class or colour space prohibited by ISO 32000-1 Table 68 | Only one unambiguous METH 2/3 profile; no version cut-off |
 | `ISO-19005-3:2012/6.6.2.1/page-metadata-stream-dictionary` | Page `/Metadata` stream without the required `/Type /Metadata /Subtype /XML` | Not the Catalog profile rule |
 | `ISO-32000-1:2008/12.5.3/annotation-flags-reserved-bits` | Annotation `/F` ≥ 1024 | Values ≤ 1023 prove nothing; negative values unresolved |
 
-The rewrite adds one more (#13). Its evidence is complete, so unlike those
-above it passes when nothing changed:
+The rewrite's supplementary checks. Each is not applicable without its
+subject and passes when the subject is fine; incomplete evidence leaves
+it undecided unless a violation is already seen:
 
 | Id | What fails | Notes |
 |---|---|---|
-| `ISO-32000-1:2008/14.4/permanent-file-identifier` | The first `/ID` string of an update differs from the closest earlier revision that has a pair of strings | In 0.8 this was a trailer gate that stopped every later stage (DESIGN_RATIONALE §2.5); now a fact plus this check |
+| `ISO-32000-1:2008/14.4/permanent-file-identifier` | The first `/ID` string of an update differs from the closest earlier revision that has a pair of strings | #13. In 0.8 a trailer gate that stopped every later stage (DESIGN_RATIONALE §2.5); now a fact plus this check |
+| `ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header` | The ICC profile of the chosen `colr` box (METH 2 or 3) does not read, or has a device class or colour space ISO 32000-1 §8.6.5.5 Table 68 does not list | §7.3. No version cut-off: §8.6.5.5 lets writers embed later ICC versions |
+| `ISO-19005-3:2012/E.1/embedded-file-params-moddate` | An embedded file stream's `/Params` is not a dictionary, has no `/ModDate`, or its ModDate is not a string | §7.3. `/Params` itself is only a "should"; without it nothing applies |
+| `ISO-19005-3:2012/E.5/af-marked-content-point` | `DP` with tag `/AF` whose property list is a named `/Properties` resource that is an array (file specifications) | §7.3. Other uses of the tag (MP, inline dictionaries, non-array resources) are not associations and stay allowed, as E.5 says |
+| `ISO-19005-3:2012/B.1/revocation-signed-attribute` | The PKCS #7 SignedData has a `crls` field, or a SignerInfo's unsigned attributes hold adbe-revocationInfoArchival (1.2.840.113583.1.1.8) or CAdES revocation-values (1.2.840.113549.1.9.16.2.24) | §7.3. Unreadable data is R-6.4.3-2's finding. Whether the information was validated before signing is not visible in the file |
+| `ISO-19005-3:2012/6.2.11.4.1/font-embedding-permitted` | An embedded TrueType or OpenType program's `OS/2` fsType declares restricted licence embedding (bit 1 without bit 2 or 3) or bitmap embedding only (bit 9) | §7.3. Legal embeddability itself is not decidable from the file; this checks the program's own declaration. Type 1 and bare CFF programs declare nothing |
+| `ISO-19005-3:2012/6.2.11.6/truetype-standard-mapping` | A code a simple TrueType font shows outside rendering mode 3 maps to no glyph by ISO 32000-1 §9.6.6.4 alone | §7.3. `GlyphFact::standard_mapping`: (3,1) by Unicode, else (only without (3,1)) (1,0) by Mac OS Roman code, then `post`; symbolic or without Encoding (3,0), else (only without (3,0)) (1,0). Stricter than R-6.2.11.4.1-2, which follows veraPDF's lookup (also (1,0) beside (3,1); code 0 always present) |
+
+The §6.2.8.3 rule that JPEG 2000 data effectively in DeviceCMYK falls
+under §6.2.4.3 is not a separate check: an image without `/ColorSpace`
+whose chosen `colr` box is METH 1 with enumerated space 12 (CMYK) counts
+as DeviceCMYK use in the colour facts, so R-6.2.4.3-3 (and Default
+colour space substitution) applies. The other enumerated spaces
+(sRGB, greyscale, sYCC) are specified spaces, not device spaces.
 
 ## 6. Open questions carried over
 
@@ -935,15 +948,15 @@ with the clause text, or differ only where TN0010 settles the reading
 
 ### 7.3 Normative requirements no profile rule checks
 
-These are not among the 146 rules. Each could become a supplementary
-check (§5) if wanted:
+These are not among the 146 rules. Since the 7-checks PR each has a
+check of its own (§5):
 
-| Clause | Requirement | Note |
+| Clause | Requirement | Checked by |
 |---|---|---|
-| §6.2.8.3 | an ICC profile in JPEG 2000 data meets ISO 32000-1 §8.6.5.5 | the pending supplementary `jpx-embedded-icc-header` (§5) |
-| §6.2.8.3 | JPEG 2000 data that is effectively DeviceGray, RGB or CMYK falls under §6.2.4.3 | colour use does not yet record JPX images without `/ColorSpace` |
-| Annex E.1 | an embedded file's `/Params`, when present, has a ModDate | a "should" with a conditional "shall" |
-| Annex E.5 | the AF marked-content tag is not used with DP or MP, and its property list is a named resource | needs marked-content facts |
-| Annex B.1 | revocation information, when present, is a signed attribute | needs CMS attribute parsing |
-| §6.2.11.4.1 | only legally embeddable font programs | not decidable from the file alone |
-| §6.2.11.6 | TrueType codes map to glyphs without a reader-chosen mapping | partly covered by R-6.2.11.6-1..4 |
+| §6.2.8.3 | an ICC profile in JPEG 2000 data meets ISO 32000-1 §8.6.5.5 | `jpx-embedded-icc-header` |
+| §6.2.8.3 | JPEG 2000 data that is effectively DeviceGray, RGB or CMYK falls under §6.2.4.3 | colour facts: JPX CMYK data without `/ColorSpace` is DeviceCMYK use (R-6.2.4.3-3) |
+| Annex E.1 | an embedded file's `/Params`, when present, has a ModDate | `embedded-file-params-moddate` |
+| Annex E.5 | the AF marked-content tag is not used with DP or MP, and its property list is a named resource | `af-marked-content-point` |
+| Annex B.1 | revocation information, when present, is a signed attribute | `revocation-signed-attribute` |
+| §6.2.11.4.1 | only legally embeddable font programs | `font-embedding-permitted` (the program's fsType declaration; the licence itself is not decidable) |
+| §6.2.11.6 | TrueType codes map to glyphs without a reader-chosen mapping | `truetype-standard-mapping` |
