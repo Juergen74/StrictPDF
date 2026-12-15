@@ -406,7 +406,7 @@ pub(crate) fn parse_section(
     root_required: bool,
     limits: StructureLimits,
 ) -> Result<XrefSection, SyntaxError> {
-    let mut parser = Parser::new(input, limits.object)?;
+    let mut parser = Parser::over_file(input, limits.object);
     let Some(&first_byte) = input.get(offset) else {
         return Err(fail(
             Kind::InvalidOffset,

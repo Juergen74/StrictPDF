@@ -368,7 +368,9 @@ fn structural_limits_and_unmodified_input() {
     limits.generation = 6;
     assert_eq!(run(limits).unwrap_err().kind, Kind::ResourceLimit);
     limits.generation = 7;
-    limits.object.input_bytes = input.len() - 1;
-    assert_eq!(run(limits).unwrap_err().kind, Kind::ResourceLimit);
+    // The fragment limit is not a file-size limit: reading one object out
+    // of a longer input is bounded by `object_bytes` alone.
+    limits.object.input_bytes = 1;
+    assert!(matches!(run(limits).unwrap(), ObjectParse::Complete(_)));
     assert_eq!(input, saved);
 }
