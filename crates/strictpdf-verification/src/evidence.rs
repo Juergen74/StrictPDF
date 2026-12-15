@@ -5,15 +5,15 @@ use strictpdf_document::Document;
 use strictpdf_parser::SyntaxError;
 
 use crate::{
-    ActionFact, AdditionalActionsFact, AnnotationFact, CatalogFeaturesFact, CatalogMetadataFact,
-    CmykOverprintFact, ColourUseFact, ContentStreamFact, EmbeddedFileFact, EncryptionFact,
-    ExtGStateFact, FileEndFact, FileIdFact, FileSpecFact, FontFact, FormFieldFact, GlyphFact,
-    HeaderCommentFact, HeaderFact, InheritedResourceFact, InlineImageFact, InteractiveFormFact,
-    ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact, OutputIntentFact, PageBoxFact,
-    PageTransparencyFact, ParseStopFact, PermanentIdChange, PermissionsFact, PresentationStepsFact,
-    RenderingIntentFact, SignatureFact, SpotColourFact, StreamDeclarationFact, StreamFramingFact,
-    StructureNameFact, SyntaxNote, TextShowFact, UndefinedOperatorFact, XObjectFact, XmpPacketFact,
-    XrefKeywordFact,
+    ActionFact, AdditionalActionsFact, AnnotationFact, AssociatedFileMarkFact, CatalogFeaturesFact,
+    CatalogMetadataFact, CmykOverprintFact, ColourUseFact, ContentStreamFact, EmbeddedFileFact,
+    EncryptionFact, ExtGStateFact, FileEndFact, FileIdFact, FileSpecFact, FontFact, FormFieldFact,
+    GlyphFact, HeaderCommentFact, HeaderFact, InheritedResourceFact, InlineImageFact,
+    InteractiveFormFact, ObjectCountFact, ObjectFramingFact, OptionalContentConfigFact,
+    OutputIntentFact, PageBoxFact, PageTransparencyFact, ParseStopFact, PermanentIdChange,
+    PermissionsFact, PresentationStepsFact, RenderingIntentFact, SignatureFact, SpotColourFact,
+    StreamDeclarationFact, StreamFramingFact, StructureNameFact, SyntaxNote, TextShowFact,
+    UndefinedOperatorFact, XObjectFact, XmpPacketFact, XrefKeywordFact,
 };
 
 /// A family of facts that can be requested.
@@ -113,6 +113,9 @@ pub enum FactKind {
     InheritedResources,
     /// The glyphs text-showing operators use, per font and rendering mode.
     Glyphs,
+    /// `DP` and `MP` marked-content points tagged `/AF` in content that
+    /// is run (ISO 19005-3 Annex E.5).
+    AssociatedFileMarks,
     /// The structural defect ISO 19005 names that stopped the parse, if
     /// one did.
     ParseStop,
@@ -238,6 +241,7 @@ pub struct EvidenceSet {
     pub cmyk_overprint: Option<Facts<CmykOverprintFact>>,
     pub inherited_resources: Option<Facts<InheritedResourceFact>>,
     pub glyphs: Option<Facts<GlyphFact>>,
+    pub associated_file_marks: Option<Facts<AssociatedFileMarkFact>>,
     pub parse_stop: Option<Facts<ParseStopFact>>,
 }
 
@@ -434,6 +438,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
             FactKind::CmykOverprint,
             FactKind::InheritedResources,
             FactKind::Glyphs,
+            FactKind::AssociatedFileMarks,
         ]
         .into_iter()
         .any(|kind| request.contains(kind))
@@ -456,6 +461,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
                     cmyk_overprint: Facts::unknown(reason.clone()),
                     inherited_resources: Facts::unknown(reason.clone()),
                     glyphs: Facts::unknown(reason.clone()),
+                    associated_file_marks: Facts::unknown(reason.clone()),
                 },
             };
             if request.contains(FactKind::ObjectSyntax) {
@@ -477,6 +483,9 @@ impl<'d, 'a> Verifier<'d, 'a> {
             set.glyphs = request
                 .contains(FactKind::Glyphs)
                 .then(|| facts.glyphs.clone());
+            set.associated_file_marks = request
+                .contains(FactKind::AssociatedFileMarks)
+                .then(|| facts.associated_file_marks.clone());
             set.cmyk_overprint = request
                 .contains(FactKind::CmykOverprint)
                 .then(|| facts.cmyk_overprint.clone());

@@ -11,7 +11,7 @@ use common::{collect, collect_with};
 use strictpdf_core::{IncompleteReason, Limits, WorkBudget};
 use strictpdf_verification::{
     ContentContext, ContentStreamFact, EvidenceRequest, FactKind, Facts, InlineFilters, InlineFlag,
-    InlineImageFact, UndefinedOperatorFact,
+    InlineImageFact, MarkProperty, UndefinedOperatorFact,
 };
 use test_pdf::{E, Pdf, zero};
 
@@ -373,4 +373,48 @@ fn budget_exhaustion_is_incomplete() {
         found.completeness,
         strictpdf_core::Completeness::Incomplete(IncompleteReason::BudgetExhausted { .. })
     ));
+}
+
+#[test]
+fn af_marked_content_points_are_reported() {
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /Properties << /Files [5 0 R] /Other << >> >> >>",
+        &[
+            O::S(
+                "",
+                b"/AF /Files DP /AF /Other DP /AF /Missing DP /AF <<>> DP /AF MP /X /Files DP \
+                  /AF /Files BDC EMC",
+            ),
+            O::D("<< /Type /Filespec /F (a) /UF (a) /AFRelationship /Data >>"),
+        ],
+    );
+    let marks = facts(
+        &collect(&bytes, FactKind::AssociatedFileMarks)
+            .associated_file_marks
+            .unwrap(),
+    );
+    let summary: Vec<_> = marks
+        .iter()
+        .map(|m| {
+            (
+                String::from_utf8_lossy(&m.operator).into_owned(),
+                m.property.clone(),
+            )
+        })
+        .collect();
+    let named = |name: &str, array| MarkProperty::Named {
+        name: name.as_bytes().to_vec(),
+        array,
+    };
+    // Only DP and MP with the AF tag; BDC is the permitted form.
+    assert_eq!(
+        summary,
+        vec![
+            ("DP".to_owned(), named("Files", Some(true))),
+            ("DP".to_owned(), named("Other", Some(false))),
+            ("DP".to_owned(), named("Missing", None)),
+            ("DP".to_owned(), MarkProperty::Inline),
+            ("MP".to_owned(), MarkProperty::None),
+        ]
+    );
 }

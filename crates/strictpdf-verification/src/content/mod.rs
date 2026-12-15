@@ -86,6 +86,31 @@ pub struct UndefinedOperatorFact {
     pub in_compatibility_section: bool,
 }
 
+/// A marked-content point (`DP` or `MP`) with the tag `/AF`. ISO 19005-3
+/// Annex E.5: content is associated with files only by `BDC` … `EMC`
+/// whose property list is an array of file specifications; `DP` and `MP`
+/// must not be used for that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssociatedFileMarkFact {
+    /// `DP` or `MP`.
+    pub operator: Vec<u8>,
+    pub property: MarkProperty,
+}
+
+/// The property list operand of a marked-content point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MarkProperty {
+    /// `MP`: no property list.
+    None,
+    /// A dictionary written in the content stream.
+    Inline,
+    /// A name in the `/Properties` resources, and whether its value is an
+    /// array (the form Annex E.5 gives a list of file specifications).
+    /// `None` when the name is not in the resources.
+    Named { name: Vec<u8>, array: Option<bool> },
+}
+
 /// A value of an inline image header that should be a boolean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -133,6 +158,7 @@ pub(crate) struct ContentFacts {
     pub cmyk_overprint: Facts<overprint::CmykOverprintFact>,
     pub inherited_resources: Facts<inherited::InheritedResourceFact>,
     pub glyphs: Facts<glyphs::GlyphFact>,
+    pub associated_file_marks: Facts<AssociatedFileMarkFact>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> ContentFacts {
@@ -229,6 +255,7 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         })
     };
     out.undefined.retain(|o| run(&o.provenance));
+    out.af_marks.retain(|o| run(&o.provenance));
     out.colour.uses.retain(|o| run(&o.provenance));
     out.colour.spots.retain(|o| run(&o.provenance));
     let colour_completeness = match out.colour_gap.take() {
@@ -256,6 +283,13 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Conte
         undefined_operators: Facts {
             observations: out.undefined,
             completeness: completeness.clone(),
+        },
+        associated_file_marks: Facts {
+            observations: out.af_marks,
+            completeness: match out.af_gap {
+                Some(reason) if completeness.is_complete() => Completeness::Incomplete(reason),
+                _ => completeness.clone(),
+            },
         },
         inline_images: Facts {
             observations: out.inline_images,

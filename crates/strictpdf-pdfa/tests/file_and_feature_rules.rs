@@ -6,8 +6,8 @@
 use strictpdf_core::{ByteSpan, Completeness, ObjRef, Provenance};
 use strictpdf_pdfa::{Profile, Rule, RuleOutcome};
 use strictpdf_verification::{
-    CatalogFeaturesFact, ConfigPosition, EmbeddedFileFact, EvidenceSet, Facts, FileSpecFact,
-    NameEntry, Observation, OptionalContentConfigFact, PresentationStepsFact,
+    CatalogFeaturesFact, ConfigPosition, EmbeddedFileFact, EmbeddedFileParams, EvidenceSet, Facts,
+    FileSpecFact, NameEntry, Observation, OptionalContentConfigFact, PresentationStepsFact,
 };
 
 fn rule(id: &str) -> &'static dyn Rule {
@@ -96,6 +96,7 @@ fn embedded_file_subtype_rule() {
                 generation: 0,
             },
             subtype,
+            params: EmbeddedFileParams::ModDate,
         }]));
         rule("R-6.8-1").evaluate(&set)
     };

@@ -281,6 +281,54 @@ fn images_and_shadings_are_uses() {
     );
 }
 
+/// A JP2 file whose header has one `colr` box with an enumerated space.
+fn jp2(enum_cs: u32) -> Vec<u8> {
+    let boxed = |kind: &[u8; 4], contents: &[u8]| {
+        let length = u32::try_from(contents.len() + 8).unwrap();
+        [&length.to_be_bytes()[..], kind, contents].concat()
+    };
+    let mut colr = vec![1, 0, 0];
+    colr.extend_from_slice(&enum_cs.to_be_bytes());
+    let mut ihdr = vec![0; 8];
+    ihdr.extend_from_slice(&[0, 4, 7, 7, 0, 0]);
+    [
+        vec![
+            0, 0, 0, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
+        ],
+        boxed(
+            b"jp2h",
+            &[boxed(b"ihdr", &ihdr), boxed(b"colr", &colr)].concat(),
+        ),
+        boxed(b"jp2c", &[0xFF, 0x4F]),
+    ]
+    .concat()
+}
+
+#[test]
+fn jpeg2000_cmyk_data_without_a_colour_space_is_device_cmyk() {
+    let image = "/Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode";
+    let bytes = file(
+        "/Contents 4 0 R /Resources << /XObject << /K 5 0 R /S 6 0 R /O 7 0 R >> >>",
+        vec![
+            O::S("", b"/K Do /S Do /O Do".to_vec()),
+            // Enumerated CMYK (12): DeviceCMYK in effect (ISO 19005-3
+            // §6.2.8.3).
+            O::S(image, jp2(12)),
+            // sRGB (16) is calibrated: no device use.
+            O::S(image, jp2(16)),
+            // A /ColorSpace overrides the data's space.
+            O::S(&format!("{image} /ColorSpace /DeviceGray"), jp2(12)),
+        ],
+    );
+    assert_eq!(
+        uses(&bytes),
+        vec![
+            (device(DeviceFamily::Cmyk), ColourSource::Image),
+            (device(DeviceFamily::Gray), ColourSource::Image),
+        ]
+    );
+}
+
 #[test]
 fn unreadable_profiles_leave_colour_use_unknown() {
     let bytes = file(

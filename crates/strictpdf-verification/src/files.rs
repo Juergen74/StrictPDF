@@ -53,6 +53,26 @@ pub struct EmbeddedFileFact {
     pub stream: ObjRef,
     /// The stream's `/Subtype` (a MIME type).
     pub subtype: NameEntry,
+    /// The stream's `/Params`.
+    pub params: EmbeddedFileParams,
+}
+
+/// The `/Params` of an embedded file stream (ISO 32000-1 Table 45). ISO
+/// 19005-3 Annex E.1: when present, a dictionary with at least a
+/// `/ModDate`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum EmbeddedFileParams {
+    /// No `/Params`, or `null`.
+    Absent,
+    /// `/Params` is not a dictionary.
+    NotADictionary,
+    /// A dictionary without `/ModDate` (or with `null`).
+    NoModDate,
+    /// `/ModDate` is not a string.
+    ModDateNotAString,
+    /// `/ModDate` is a string.
+    ModDate,
 }
 
 #[derive(Debug)]
@@ -346,10 +366,32 @@ impl Collector<'_, '_> {
                 .map_or(NameEntry::Malformed, |n| NameEntry::Name(n.to_vec())),
             Err(()) => return Ok(()),
         };
+        let params = match self.read(dictionary, b"Params", stream.origin, budget)? {
+            Ok(None) => EmbeddedFileParams::Absent,
+            Ok(Some(value)) => match value.value().as_dictionary() {
+                None => EmbeddedFileParams::NotADictionary,
+                Some(params) => {
+                    let origin = value.object().map_or(stream.origin, |o| o.origin);
+                    match self.read(params, b"ModDate", origin, budget)? {
+                        Ok(None) => EmbeddedFileParams::NoModDate,
+                        Ok(Some(date)) => {
+                            if matches!(date.value().kind, ValueKind::String(_)) {
+                                EmbeddedFileParams::ModDate
+                            } else {
+                                EmbeddedFileParams::ModDateNotAString
+                            }
+                        }
+                        Err(()) => return Ok(()),
+                    }
+                }
+            },
+            Err(()) => return Ok(()),
+        };
         self.embedded.push(Observation {
             fact: EmbeddedFileFact {
                 stream: stream.origin.id,
                 subtype,
+                params,
             },
             provenance: stream.origin.provenance(),
         });

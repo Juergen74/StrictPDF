@@ -179,10 +179,34 @@ fn a_file_passing_every_rule_is_compliant() {
                 "ISO-32000-1:2008/14.4/permanent-file-identifier",
                 RuleOutcome::Passed
             ),
+            (
+                "ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header",
+                RuleOutcomeKind::NotApplicable
+            ),
+            (
+                "ISO-19005-3:2012/E.1/embedded-file-params-moddate",
+                RuleOutcomeKind::NotApplicable
+            ),
+            (
+                "ISO-19005-3:2012/E.5/af-marked-content-point",
+                RuleOutcomeKind::NotApplicable
+            ),
+            (
+                "ISO-19005-3:2012/B.1/revocation-signed-attribute",
+                RuleOutcomeKind::NotApplicable
+            ),
+            (
+                "ISO-19005-3:2012/6.2.11.4.1/font-embedding-permitted",
+                RuleOutcomeKind::NotApplicable
+            ),
+            (
+                "ISO-19005-3:2012/6.2.11.6/truetype-standard-mapping",
+                RuleOutcomeKind::NotApplicable
+            ),
         ]
     );
     // Every one of the 146 rules is implemented and none fails or is
-    // undecided. The supplementary check is not counted as a profile rule.
+    // undecided. The supplementary checks are not counted as a profile rule.
     assert_eq!(report.status, ValidationStatus::Compliant);
     assert!(report.findings.is_empty());
     assert_eq!(report.coverage.implemented, 146);

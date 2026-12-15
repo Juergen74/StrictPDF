@@ -44,11 +44,11 @@ pub use content::spot::{ObjectShape, SpotColourFact, SpotSpace};
 pub use content::text::TextShowFact;
 pub use content::transparency::PageTransparencyFact;
 pub use content::{
-    ContentContext, ContentStreamFact, InlineFilters, InlineFlag, InlineImageFact,
-    UndefinedOperatorFact,
+    AssociatedFileMarkFact, ContentContext, ContentStreamFact, InlineFilters, InlineFlag,
+    InlineImageFact, MarkProperty, UndefinedOperatorFact,
 };
 pub use evidence::{EvidenceRequest, EvidenceSet, FactKind, Facts, Observation, Verifier};
-pub use files::{EmbeddedFileFact, FileSpecFact};
+pub use files::{EmbeddedFileFact, EmbeddedFileParams, FileSpecFact};
 pub use interactive::{
     AcroFormEntries, ActionFact, ActionSource, AdditionalActionsFact, AdditionalActionsHolder,
     AnnotationFact, AnnotationFlags, Appearance, FormFieldFact, InteractiveFormFact, NameEntry,
