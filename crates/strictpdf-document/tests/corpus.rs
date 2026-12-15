@@ -117,7 +117,7 @@ fn run(root: &Path) -> Summary {
     for file in &files {
         let bytes = std::fs::read(file).unwrap();
         let started = std::time::Instant::now();
-        let Ok(inventory) = build_inventory(&bytes, limits) else {
+        let Ok(inventory) = build_inventory(&bytes, limits, &mut WorkBudget::unlimited()) else {
             *summary
                 .outcomes
                 .entry("no inventory (parser)".into())

@@ -38,7 +38,7 @@ fn check_object_streams(
             else {
                 return None;
             };
-            match parse_object_stream(bytes, &object, limits) {
+            match parse_object_stream(bytes, &object, limits, &mut WorkBudget::unlimited()) {
                 Ok(parsed) => {
                     for member in &parsed.members {
                         assert!(member.span.end <= parsed.data.len());
@@ -108,7 +108,12 @@ fn corpus_structure_smoke() {
                     && error.detail.contains("not a classic xref") =>
             {
                 let footer = parse_footer(&bytes, limits.footer_bytes).unwrap();
-                match parse_xref_stream(&bytes, footer.xref_offset, limits) {
+                match parse_xref_stream(
+                    &bytes,
+                    footer.xref_offset,
+                    limits,
+                    &mut WorkBudget::unlimited(),
+                ) {
                     Err(error) => {
                         assert!(error.offset <= bytes.len(), "{}: {error:?}", file.display());
                         format!("xref stream error {:?}: {}", error.kind, error.detail)
@@ -154,7 +159,12 @@ fn corpus_structure_smoke() {
                     }
                 }
                 if let Some(offset) = section.xref_stm.and_then(|o| usize::try_from(o).ok()) {
-                    let outcome = match parse_companion_xref_stream(&bytes, offset, limits) {
+                    let outcome = match parse_companion_xref_stream(
+                        &bytes,
+                        offset,
+                        limits,
+                        &mut WorkBudget::unlimited(),
+                    ) {
                         Ok(xref) => {
                             let (m, ok, bad) = check_object_streams(&bytes, &xref, limits);
                             members += m;
@@ -203,7 +213,7 @@ fn corpus_inventory_smoke() {
     let (mut objects, mut compressed, mut revisions) = (0usize, 0usize, 0usize);
     for file in &files {
         let bytes = std::fs::read(file).unwrap();
-        let outcome = match build_inventory(&bytes, limits) {
+        let outcome = match build_inventory(&bytes, limits, &mut WorkBudget::unlimited()) {
             Ok(inventory) => {
                 let mut end = 0;
                 for region in &inventory.regions {

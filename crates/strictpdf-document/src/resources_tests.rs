@@ -43,7 +43,12 @@ const CATALOG: &str = "<< /Type /Catalog /Pages 2 0 R >>";
 const PAGES: &str = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
 
 fn inventory(pdf: &Pdf) -> Inventory {
-    build_inventory(&pdf.bytes, StructureLimits::default()).unwrap()
+    build_inventory(
+        &pdf.bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap()
 }
 
 fn open<'a>(pdf: &'a Pdf, inventory: &'a Inventory) -> Document<'a> {

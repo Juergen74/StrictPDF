@@ -14,7 +14,11 @@ pub fn collect_with(
     request: EvidenceRequest,
     budget: &mut WorkBudget,
 ) -> EvidenceSet {
-    match build_inventory(bytes, StructureLimits::default()) {
+    match build_inventory(
+        bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    ) {
         Ok(inventory) => {
             let document = Document::open(
                 bytes,

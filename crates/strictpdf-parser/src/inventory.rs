@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use strictpdf_core::{ByteSpan, ObjRef};
+use strictpdf_core::{ByteSpan, ObjRef, WorkBudget};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 use crate::lexer::{TokenKind, is_whitespace};
@@ -249,15 +249,16 @@ fn read_part(
     main: bool,
     limits: StructureLimits,
     entries: &mut usize,
+    budget: &mut WorkBudget,
 ) -> Result<Part, SyntaxError> {
     let mut section_limits = limits;
     section_limits.xref_entries = limits.xref_entries.saturating_sub(*entries);
     let is_stream = input.get(offset).is_some_and(u8::is_ascii_digit);
     let (section, footer, companion, prev) = if is_stream {
         let stream = if main {
-            parse_main_xref_stream(input, offset, section_limits)?
+            parse_main_xref_stream(input, offset, section_limits, budget)?
         } else {
-            parse_xref_stream(input, offset, section_limits)?
+            parse_xref_stream(input, offset, section_limits, budget)?
         };
         let footer = stream_footer(input, &stream, ending, limits)?;
         let prev = stream.prev;
@@ -265,6 +266,7 @@ fn read_part(
         (Section::Stream(stream), footer, None, prev)
     } else {
         let section = parse_section(input, offset, ending, !main, section_limits)?;
+        SyntaxError::charge(budget, section.span.len(), offset)?;
         let prev = classic_prev(&section)?;
         *entries += section.entries().count();
         let companion = match section.xref_stm {
@@ -278,7 +280,7 @@ fn read_part(
                 })?;
                 let mut companion_limits = limits;
                 companion_limits.xref_entries = limits.xref_entries.saturating_sub(*entries);
-                let companion = parse_companion_xref_stream(input, at, companion_limits)?;
+                let companion = parse_companion_xref_stream(input, at, companion_limits, budget)?;
                 *entries += companion.entries.len();
                 Some(companion)
             }
@@ -338,25 +340,29 @@ fn read_linearized(
     first_page: Option<usize>,
     limits: StructureLimits,
     entries: &mut usize,
+    budget: &mut WorkBudget,
 ) -> Result<Option<(Part, MainSection)>, SyntaxError> {
     if first_page != Some(offset) {
         return Ok(None);
     }
     let mut counted = *entries;
-    let Ok(first) = read_part(
+    let first = match read_part(
         input,
         offset,
         Ending::FirstPage,
         false,
         limits,
         &mut counted,
-    ) else {
-        return Ok(None);
+        budget,
+    ) {
+        Ok(first) => first,
+        Err(error) if error.kind == Kind::BudgetExhausted => return Err(error),
+        Err(_) => return Ok(None),
     };
     let Some(main_at) = first.prev.filter(|prev| *prev > offset) else {
         return Ok(None);
     };
-    let main = read_part(input, main_at, ending, true, limits, &mut counted)?;
+    let main = read_part(input, main_at, ending, true, limits, &mut counted, budget)?;
     if main.prev.is_some() {
         return Err(fail(
             Kind::InvalidRevisionLink,
@@ -389,6 +395,7 @@ fn read_linearized(
 pub fn parse_revisions(
     input: &[u8],
     limits: StructureLimits,
+    budget: &mut WorkBudget,
 ) -> Result<Vec<Revision>, SyntaxError> {
     let final_footer = parse_footer(input, limits.footer_bytes)?;
     let first_page = linearization_dictionary(input, limits).map(|o| skip_gap(input, o.span.end));
@@ -400,14 +407,21 @@ pub fn parse_revisions(
         if newest_first.len() >= limits.revisions {
             return Err(fail(Kind::ResourceLimit, offset, "revision limit exceeded"));
         }
-        let (part, main) =
-            match read_linearized(input, offset, ending, first_page, limits, &mut entries)? {
-                Some((part, main)) => (part, Some(Box::new(main))),
-                None => (
-                    read_part(input, offset, ending, false, limits, &mut entries)?,
-                    None,
-                ),
-            };
+        let (part, main) = match read_linearized(
+            input,
+            offset,
+            ending,
+            first_page,
+            limits,
+            &mut entries,
+            budget,
+        )? {
+            Some((part, main)) => (part, Some(Box::new(main))),
+            None => (
+                read_part(input, offset, ending, false, limits, &mut entries, budget)?,
+                None,
+            ),
+        };
         let prev = part.prev;
         newest_first.push((part, main));
         let Some(prev) = prev else { break };
@@ -584,8 +598,17 @@ impl Inventory {
         limits: StructureLimits,
     ) -> Result<IndirectObject, SyntaxError> {
         let at = object.span.start;
+        // The caller charges a re-parse from the inventory's spans.
+        let mut length_work = 0;
         let parsed = parse_indirect_object_with_length(input, at, limits, |target| {
-            resolve_length(input, &self.index, object.revision, target, limits)
+            resolve_length(
+                input,
+                &self.index,
+                object.revision,
+                target,
+                limits,
+                &mut length_work,
+            )
         })?;
         let ObjectParse::Complete(parsed) = parsed else {
             return Err(fail(
@@ -695,6 +718,7 @@ fn resolve_length(
     revision: usize,
     target: ObjRef,
     limits: StructureLimits,
+    work: &mut usize,
 ) -> Option<(u64, ByteSpan)> {
     let (_, entry) = lookup(index, revision, target.num)?;
     let EntryKind::InUse { offset } = entry.kind else {
@@ -706,9 +730,12 @@ fn resolve_length(
     let mut small = limits;
     // A length object is a few bytes; never parse a large object for it.
     small.object_bytes = small.object_bytes.min(4096);
+    // At most `small.object_bytes`: charged as read whatever the outcome.
+    *work = work.saturating_add(small.object_bytes);
     let ObjectParse::Complete(object) = parse_indirect_object(input, offset, small).ok()? else {
         return None;
     };
+    *work = work.saturating_sub(small.object_bytes) + object.parsed_bytes();
     if object.id != target || object.stream.is_some() {
         return None;
     }
@@ -727,9 +754,17 @@ fn resolve_length(
 /// disagree with the object found at their offset, `/Size` values that do
 /// not match the highest object number, and compressed entries whose object
 /// stream does not hold that object at that index.
-pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventory, SyntaxError> {
+///
+/// Charges `budget` the work: bytes of every section, object and gap read,
+/// and every stream decoded. Running out is
+/// [`SyntaxErrorKind::BudgetExhausted`](crate::SyntaxErrorKind::BudgetExhausted).
+pub fn build_inventory(
+    input: &[u8],
+    limits: StructureLimits,
+    budget: &mut WorkBudget,
+) -> Result<Inventory, SyntaxError> {
     let header = parse_header(input)?;
-    let revisions = parse_revisions(input, limits)?;
+    let revisions = parse_revisions(input, limits, budget)?;
     let mut index: Vec<BTreeMap<u32, XrefEntry>> = Vec::new();
     let mut regions = Vec::new();
     let mut objects: Vec<PhysicalObject> = Vec::new();
@@ -847,9 +882,11 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                     "object starts inside another object",
                 ));
             }
+            let mut length_work = 0;
             let parsed = parse_indirect_object_with_length(input, offset, limits, |target| {
-                resolve_length(input, &index, r, target, limits)
+                resolve_length(input, &index, r, target, limits, &mut length_work)
             })?;
+            SyntaxError::charge(budget, length_work, offset)?;
             let object = match parsed {
                 ObjectParse::Complete(object) => object,
                 ObjectParse::NeedsLength { length_span, .. } => {
@@ -874,6 +911,7 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                     "generation differs from xref entry",
                 ));
             }
+            SyntaxError::charge(budget, object.parsed_bytes(), offset)?;
             previous_end = object.span.end;
             owned.push(Owned {
                 span: object.span,
@@ -906,6 +944,7 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                     "structure extends past its revision",
                 ));
             }
+            SyntaxError::charge(budget, item.span.start - cursor, cursor)?;
             gap(input, cursor, item.span.start, r, &mut regions)?;
             regions.push(Region {
                 span: item.span,
@@ -918,6 +957,7 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                 objects.push(object);
             }
         }
+        SyntaxError::charge(budget, revision.span.end.saturating_sub(cursor), cursor)?;
         gap(input, cursor, revision.span.end, r, &mut regions)?;
 
         // Compressed entries: the container must be an object stream known
@@ -963,10 +1003,13 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
             if let std::collections::hash_map::Entry::Vacant(slot) =
                 containers.entry(container_offset)
             {
+                let mut length_work = 0;
                 let parsed =
                     parse_indirect_object_with_length(input, container_offset, limits, |target| {
-                        resolve_length(input, &index, container.revision, target, limits)
+                        let revision = container.revision;
+                        resolve_length(input, &index, revision, target, limits, &mut length_work)
                     })?;
+                SyntaxError::charge(budget, length_work, container_offset)?;
                 let ObjectParse::Complete(object) = parsed else {
                     return Err(fail(
                         Kind::UnsupportedSyntax,
@@ -974,7 +1017,8 @@ pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventor
                         "indirect stream length could not be resolved",
                     ));
                 };
-                let members = parse_object_stream(input, &object, limits)?.members;
+                SyntaxError::charge(budget, object.parsed_bytes(), container_offset)?;
+                let members = parse_object_stream(input, &object, limits, budget)?.members;
                 slot.insert(members);
             }
             let member = containers
