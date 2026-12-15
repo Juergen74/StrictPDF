@@ -158,5 +158,5 @@ from a temporary copy of the reference (`tests/baseline/README.md`), and the
 public API does not keep exact 0.8 compatibility (API_DESIGN §8).
 
 Remaining M6 candidates: hint-table decoding (no PDF/A-3b rule reads it),
-filters other than Flate, the three 0.8 supplementary checks not yet ported
+filters other than Flate, the two 0.8 supplementary checks not yet ported
 (PDFA_RULE_NOTES §5), and further profiles such as PDF/A-2b or PDF/A-3u.
