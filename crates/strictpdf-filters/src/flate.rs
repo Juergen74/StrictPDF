@@ -116,42 +116,95 @@ pub fn inflate_prefix(encoded: &[u8], limit: usize) -> Result<(Vec<u8>, usize), 
 /// Inflates into `output`, which keeps what was inflated when this fails.
 /// Returns the number of input bytes the zlib stream occupies.
 fn inflate_into(encoded: &[u8], limit: usize, output: &mut Vec<u8>) -> Result<usize, DecodeError> {
+    let mut sink = |chunk: &[u8]| {
+        output
+            .try_reserve(chunk.len())
+            .map_err(|_| DecodeError::ResourceLimit("Flate output allocation failed"))?;
+        output.extend_from_slice(chunk);
+        Ok(())
+    };
+    run_inflate(encoded, limit, usize::MAX, &mut sink).0
+}
+
+/// Finds where the zlib stream at the start of `encoded` ends, as
+/// [`inflate_prefix`], without keeping the inflated output. For inline
+/// image data, whose end only the compressed stream marks.
+///
+/// Returns the input bytes the stream occupies, and the work done: input
+/// read plus bytes inflated, also when it fails. Stops with
+/// [`DecodeError::ResourceLimit`] once the output passes `output_limit` or
+/// the work passes `work_limit`; the reported work then exceeds
+/// `work_limit` by at most one step ([`CHUNK_BYTES`] in, [`CHUNK_BYTES`]
+/// out).
+pub fn prefix_extent(
+    encoded: &[u8],
+    output_limit: usize,
+    work_limit: usize,
+) -> (Result<usize, DecodeError>, usize) {
+    run_inflate(encoded, output_limit, work_limit, &mut |_| Ok(()))
+}
+
+/// The inflate loop. `sink` receives the output a chunk at a time. Input is
+/// fed at most [`CHUNK_BYTES`] at a time so each step's work is bounded.
+fn run_inflate(
+    encoded: &[u8],
+    limit: usize,
+    work_limit: usize,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), DecodeError>,
+) -> (Result<usize, DecodeError>, usize) {
     let mut decoder = Decompress::new(true);
     let mut chunk = [0u8; CHUNK_BYTES];
+    let mut produced = 0usize;
+    let work = |decoder: &Decompress| {
+        usize::try_from(decoder.total_in().saturating_add(decoder.total_out()))
+            .unwrap_or(usize::MAX)
+    };
     loop {
+        if work(&decoder) > work_limit {
+            let error = DecodeError::ResourceLimit("Flate work limit reached");
+            return (Err(error), work(&decoder));
+        }
         let before_in = decoder.total_in();
         let before_out = decoder.total_out();
-        let consumed = usize::try_from(before_in)
-            .map_err(|_| DecodeError::ResourceLimit("Flate input count exceeds platform"))?;
-        let remaining_input = encoded
-            .get(consumed..)
-            .ok_or(DecodeError::InvalidFlate("decoder consumed past input"))?;
+        let Some(remaining_input) = usize::try_from(before_in)
+            .ok()
+            .and_then(|consumed| encoded.get(consumed..))
+        else {
+            let error = DecodeError::InvalidFlate("decoder consumed past input");
+            return (Err(error), work(&decoder));
+        };
+        let step_input = remaining_input
+            .get(..CHUNK_BYTES)
+            .unwrap_or(remaining_input);
         // One byte of headroom so that exceeding the limit is detected.
         let room = limit
-            .saturating_sub(output.len())
+            .saturating_sub(produced)
             .saturating_add(1)
             .min(chunk.len());
-        let status = decoder
-            .decompress(remaining_input, &mut chunk[..room], FlushDecompress::None)
-            .map_err(|_| DecodeError::InvalidFlate("malformed zlib stream or checksum"))?;
-        let written = usize::try_from(decoder.total_out() - before_out)
-            .map_err(|_| DecodeError::ResourceLimit("Flate output count exceeds platform"))?;
-        if written > limit.saturating_sub(output.len()) {
-            return Err(DecodeError::ResourceLimit(
-                "Flate decoded output limit exceeded",
-            ));
+        let status = match decoder.decompress(step_input, &mut chunk[..room], FlushDecompress::None)
+        {
+            Ok(status) => status,
+            Err(_) => {
+                let error = DecodeError::InvalidFlate("malformed zlib stream or checksum");
+                return (Err(error), work(&decoder));
+            }
+        };
+        let written = usize::try_from(decoder.total_out() - before_out).unwrap_or(usize::MAX);
+        if written > limit.saturating_sub(produced) {
+            let error = DecodeError::ResourceLimit("Flate decoded output limit exceeded");
+            return (Err(error), work(&decoder));
         }
-        output
-            .try_reserve(written)
-            .map_err(|_| DecodeError::ResourceLimit("Flate output allocation failed"))?;
-        output.extend_from_slice(chunk.get(..written).unwrap_or_default());
+        if let Err(error) = sink(chunk.get(..written).unwrap_or_default()) {
+            return (Err(error), work(&decoder));
+        }
+        produced += written;
         if status == Status::StreamEnd {
-            let consumed = usize::try_from(decoder.total_in())
-                .map_err(|_| DecodeError::ResourceLimit("Flate input count exceeds platform"))?;
-            return Ok(consumed);
+            let consumed = usize::try_from(decoder.total_in()).unwrap_or(usize::MAX);
+            return (Ok(consumed), work(&decoder));
         }
         if decoder.total_in() == before_in && decoder.total_out() == before_out {
-            return Err(DecodeError::InvalidFlate("truncated zlib stream"));
+            let error = DecodeError::InvalidFlate("truncated zlib stream");
+            return (Err(error), work(&decoder));
         }
     }
 }
@@ -236,6 +289,29 @@ mod tests {
         let (output, work) = decode_counted(&data[..data.len() - 1], none, 1000);
         assert!(output.is_err());
         assert_eq!(work, data.len() - 1 + 100);
+    }
+
+    #[test]
+    fn prefix_extent_counts_work_and_stops_at_its_limit() {
+        let data = zip(&[0u8; 100_000]);
+        let mut followed = data.clone();
+        followed.extend_from_slice(b"\nEI");
+        let (end, work) = prefix_extent(&followed, 1 << 20, usize::MAX);
+        assert_eq!(end, Ok(data.len()));
+        assert_eq!(work, data.len() + 100_000);
+        let (end, exact) = prefix_extent(&followed, 1 << 20, work);
+        assert_eq!(exact, work);
+        assert_eq!(end, Ok(data.len()));
+        let (end, work) = prefix_extent(&followed, 1 << 20, 20_000);
+        assert!(end.unwrap_err().is_resource_limit());
+        assert!(work > 20_000 && work <= 20_000 + 2 * CHUNK_BYTES);
+        let (end, _) = prefix_extent(&followed, 99_999, usize::MAX);
+        assert!(end.unwrap_err().is_resource_limit());
+        assert!(
+            prefix_extent(&data[..data.len() - 1], 1 << 20, usize::MAX)
+                .0
+                .is_err()
+        );
     }
 
     #[test]

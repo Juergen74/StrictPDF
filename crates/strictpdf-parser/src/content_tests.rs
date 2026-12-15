@@ -1,6 +1,8 @@
 //! Content tokenizer tests. Cases ported from the 0.8 reference's
 //! `content_tests`, plus inline images read past their data.
 
+use strictpdf_core::{BudgetKind, Limits, WorkBudget};
+
 use crate::content::{
     ContentItem, ContentLimits, ContentParser, InlineDataError, InlineImageHeader, Operation,
     inline_data_length,
@@ -13,8 +15,14 @@ fn items(source: &[u8]) -> Result<Vec<ContentItem>, crate::SyntaxError> {
     while let Some(item) = parser.next_item()? {
         if let ContentItem::InlineImage(header) = &item {
             let data = &source[header.data_start..];
-            let length = inline_data_length(header, data, &|_| None, 1 << 20)
-                .map_err(|_| crate::SyntaxError::new(Kind::UnsupportedSyntax, 0, "test"))?;
+            let length = inline_data_length(
+                header,
+                data,
+                &|_| None,
+                1 << 20,
+                &mut WorkBudget::unlimited(),
+            )
+            .map_err(|_| crate::SyntaxError::new(Kind::UnsupportedSyntax, 0, "test"))?;
             parser.end_inline_image(header.data_start + length)?;
         }
         items.push(item);
@@ -132,7 +140,13 @@ fn header(source: &[u8]) -> InlineImageHeader {
 
 fn length(source: &[u8], lookup: &dyn Fn(&[u8]) -> Option<u32>) -> Result<usize, InlineDataError> {
     let header = header(source);
-    inline_data_length(&header, &source[header.data_start..], lookup, 1 << 20)
+    inline_data_length(
+        &header,
+        &source[header.data_start..],
+        lookup,
+        1 << 20,
+        &mut WorkBudget::unlimited(),
+    )
 }
 
 #[test]
@@ -195,6 +209,44 @@ fn filtered_lengths_end_at_the_filter_end() {
         length(b"BI /W 1 /H 1 /F /AHx ID 0a EI", &none),
         Err(InlineDataError::Invalid(_))
     ));
+}
+
+/// A highly compressible inline image: 4 MiB of zeros in a few KiB. Finding
+/// its end inflates all of it, so that work is charged to the budget and
+/// capped by it, not `length / 64` after the fact.
+#[test]
+fn inline_flate_is_charged_and_capped_by_the_work_budget() {
+    let mut source = b"BI /W 2048 /H 2048 /CS /G /BPC 8 /F /Fl ID ".to_vec();
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    std::io::Write::write_all(&mut encoder, &vec![0u8; 4 << 20]).unwrap();
+    let zipped = encoder.finish().unwrap();
+    source.extend_from_slice(&zipped);
+    source.extend_from_slice(b"\nEI");
+    let header = header(&source);
+    let data = &source[header.data_start..];
+    let none = |_: &[u8]| None;
+    let needed = u64::try_from(zipped.len() + (4 << 20)).unwrap();
+
+    let mut exact = WorkBudget::new(Limits::unlimited().with_work(needed));
+    assert_eq!(
+        inline_data_length(&header, data, &none, 8 << 20, &mut exact),
+        Ok(zipped.len())
+    );
+    assert_eq!(exact.remaining(BudgetKind::Work), 0);
+
+    let mut short = WorkBudget::new(Limits::unlimited().with_work(needed - 1));
+    assert_eq!(
+        inline_data_length(&header, data, &none, 8 << 20, &mut short),
+        Err(InlineDataError::BudgetExhausted)
+    );
+    // It stops at the budget instead of inflating the rest, and the work it
+    // did spends what was left.
+    let mut small = WorkBudget::new(Limits::unlimited().with_work(100_000));
+    assert_eq!(
+        inline_data_length(&header, data, &none, 8 << 20, &mut small),
+        Err(InlineDataError::BudgetExhausted)
+    );
+    assert_eq!(small.remaining(BudgetKind::Work), 0);
 }
 
 #[test]
