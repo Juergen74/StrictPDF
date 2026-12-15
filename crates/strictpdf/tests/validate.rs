@@ -269,6 +269,13 @@ fn exhausted_budget_is_indeterminate_never_a_pass() {
     let metadata = report.rules.iter().find(|r| r.rule_id == "R-6.6.2.1-1");
     assert_eq!(metadata.unwrap().outcome, RuleOutcomeKind::Indeterminate);
     assert_eq!(report.status, ValidationStatus::Indeterminate);
+    // Two units do not cover reading the cross-reference section: the
+    // budget bounds inventory construction too.
+    let reason = metadata.unwrap().reason.as_deref().unwrap_or_default();
+    assert!(
+        reason.contains("BudgetExhausted { resource: Work }"),
+        "{reason}"
+    );
 }
 
 #[test]

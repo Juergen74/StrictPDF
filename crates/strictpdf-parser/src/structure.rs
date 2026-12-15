@@ -81,6 +81,14 @@ pub struct IndirectObject {
     pub stream: Option<Stream>,
 }
 
+impl IndirectObject {
+    /// The bytes parsing it read: the whole object except stream data,
+    /// which is skipped by its `/Length`, not read.
+    pub fn parsed_bytes(&self) -> usize {
+        self.span.len() - self.stream.as_ref().map_or(0, |s| s.data.len())
+    }
+}
+
 /// Physical facts about a stream. The data is not decoded here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stream {

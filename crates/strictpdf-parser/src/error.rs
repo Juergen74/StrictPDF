@@ -1,6 +1,6 @@
 use std::fmt;
 
-use strictpdf_core::{ByteSpan, DecodedSpan, ObjRef};
+use strictpdf_core::{BudgetKind, ByteSpan, DecodedSpan, ObjRef, WorkBudget};
 
 /// What kind of syntax problem was found.
 ///
@@ -24,6 +24,8 @@ pub enum SyntaxErrorKind {
     NestingLimit,
     /// A configured size or count limit, or an allocation failure.
     ResourceLimit,
+    /// The shared work budget ran out while parsing file structure.
+    BudgetExhausted,
     /// Valid PDF that this parser stage does not accept (for example a
     /// structural keyword inside a plain object, or a number out of range).
     UnsupportedSyntax,
@@ -133,6 +135,33 @@ impl SyntaxError {
         }
     }
 
+    /// Charges `amount` of work. When the budget cannot cover it, spends
+    /// what is left (the work was done) and fails with
+    /// [`SyntaxErrorKind::BudgetExhausted`] at `offset`.
+    pub(crate) fn charge(
+        budget: &mut WorkBudget,
+        amount: usize,
+        offset: usize,
+    ) -> Result<(), Self> {
+        let amount = u64::try_from(amount).unwrap_or(u64::MAX);
+        if budget.charge(BudgetKind::Work, amount).is_ok() {
+            return Ok(());
+        }
+        Err(Self::exhausted(budget, offset))
+    }
+
+    /// Spends what is left of the work budget and returns
+    /// [`SyntaxErrorKind::BudgetExhausted`] at `offset`.
+    pub(crate) fn exhausted(budget: &mut WorkBudget, offset: usize) -> Self {
+        let left = budget.remaining(BudgetKind::Work);
+        let _ = budget.charge(BudgetKind::Work, left);
+        Self::new(
+            SyntaxErrorKind::BudgetExhausted,
+            offset,
+            "work budget exhausted while parsing file structure",
+        )
+    }
+
     pub(crate) fn allocation(offset: usize, detail: &'static str) -> Self {
         Self {
             allocation_failure: true,
@@ -147,6 +176,7 @@ impl SyntaxError {
         matches!(
             self.kind,
             SyntaxErrorKind::ResourceLimit
+                | SyntaxErrorKind::BudgetExhausted
                 | SyntaxErrorKind::NestingLimit
                 | SyntaxErrorKind::UnsupportedSyntax
                 | SyntaxErrorKind::UnownedBytes
