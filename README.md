@@ -12,8 +12,26 @@ profile and ISO 19005-3 disagree, the rules follow the standard
 cover ISO requirements no profile rule tests (§5 there). A file is
 `Compliant` only when parsing is complete and every rule passed or does not
 apply; a `NonCompliant` result is always backed by a confirmed violation.
-Version 0.1.0, not published; whether the inner crates go to crates.io is
-still open.
+Version 1.0.0. The crates are not published on crates.io; use the
+repository as a git dependency (see below).
+
+## Project status and support
+
+StrictPDF is a personal project, shared as-is under the MIT License, without
+warranty and without any promise of support, maintenance or fitness for a
+particular purpose. Issues and pull requests are welcome, but may not get an
+answer. A `Compliant` verdict is the result of the checks described here; it
+is not a certification.
+
+## Using it
+
+```toml
+[dependencies]
+strictpdf = { git = "https://github.com/Juergen74/StrictPDF", tag = "v1.0.0" }
+```
+
+Only the `strictpdf` facade has a stability promise; the inner crates may
+change in any release.
 
 ## Layout
 
