@@ -178,9 +178,9 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.8-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L573) | image OPI is absent | `PDXImage`; image/JPX | full | 44 / 1 / 0 | Since #21, from `XObjects`. See "Graphics facts". |
 | [R-6.2.8-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L583) | image Interpolate is false | `PDXImage`; image/JPX | full | 51 / 2 / 10 | Since #21, from `InlineImages`, `XObjects`. See "Graphics facts". #47: inline images (`/I`) count as images. |
 | [R-6.2.8.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L621) | JPEG 2000 has one, three or four colour channels | `JPEG2000`; image/JPX | full | 6 / 1 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
-| [R-6.2.8.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L633) | JPEG 2000 has an overriding colour space or satisfies the profile's colour-specification count alternatives | `JPEG2000`; image/JPX | full | 6 / 1 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
-| [R-6.2.8.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L645) | JPEG 2000 has an overriding colour space or method 1, 2 or 3 | `JPEG2000`; image/JPX | full | 5 / 2 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
-| [R-6.2.8.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L657) | JPEG 2000 has an overriding colour space, no enum colour space, or enum value other than 19 | `JPEG2000`; image/JPX | full | 6 / 1 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
+| [R-6.2.8.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L633) | more than one colour specification means exactly one with APPROX 1; the profile exempts images with their own colour space, the rewrite does not | `JPEG2000`; image/JPX | full | 6 / 1 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) ISO review: no `/ColorSpace` exemption (see §7). |
+| [R-6.2.8.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L645) | colour specification method 1, 2 or 3; the profile exempts images with their own colour space, the rewrite does not | `JPEG2000`; image/JPX | full | 5 / 2 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) ISO review: no `/ColorSpace` exemption (see §7). |
+| [R-6.2.8.3-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L657) | no enumerated colour space 19; the profile exempts images with their own colour space, the rewrite does not | `JPEG2000`; image/JPX | full | 6 / 1 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) ISO review: no `/ColorSpace` exemption (see §7). |
 | [R-6.2.8.3-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L667) | JPEG 2000 has no bpcc box and bit depth is 1 through 38 | `JPEG2000`; image/JPX | full | 6 / 1 / 0 | JP2 header of images with `/JPXDecode` as veraPDF's `JPEG2000.fromStream` (#35) |
 | [R-6.2.8-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L593) | image is a mask, has no bit depth, or has depth 1, 2, 4, 8 or 16 | `PDXImage`; image/JPX | full | 45 / 0 / 0 | Since #21, from `XObjects`. See "Graphics facts". |
 | [R-6.2.8-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L607) | mask bit depth is absent or 1 | `PDMaskImage`; image/JPX | full | 0 / 0 / 0 | Since #21, from `XObjects`. See "Graphics facts". |
@@ -196,15 +196,15 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.2.11.2-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L799) | simple font is standard or LastChar is present | `PDSimpleFont`; font program+glyph use | full | 98 / 0 / 0 | Since #25, from `Fonts`. See "Font dictionaries". |
 | [R-6.2.11.2-6](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L812) | simple font is standard or Widths count equals LastChar minus FirstChar plus one | `PDSimpleFont`; font program+glyph use | full | 98 / 0 / 0 | Since #25, from `Fonts`. See "Font dictionaries". |
 | [R-6.2.11.2-7](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L828) | font-file subtype is absent or Type1C, CIDFontType0C or OpenType | `PDFont`; font program+glyph use | full | 127 / 0 / 0 | Since #25, from `Fonts`. See "Font dictionaries". |
-| [R-6.2.11.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L844) | Type0 CMap is Identity-H/V or its registry, ordering and supplement agree as specified | `PDType0Font`; font program+glyph use | full | 27 / 4 / 0 | Since #26, from `Fonts`. |
+| [R-6.2.11.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L844) | Type0 CMap is Identity-H/V, or registry and ordering agree and the CIDFont supplement is at least the CMap supplement (the profile tests it reversed) | `PDType0Font`; font program+glyph use | full | 27 / 4 / 0 | Since #26, from `Fonts`. ISO review: Supplement comparison reversed to the clause text; 2 corpus files explained (see §7). |
 | [R-6.2.11.3.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L861) | CIDFontType2 has CIDToGIDMap unless no font file is present | `PDCIDFont`; font program+glyph use | full | 6 / 3 / 0 | CIDToGIDMap fact and TrueType program parse (#28) |
 | [R-6.2.11.3.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L873) | CMap name is on the predefined list or the model finds an embedded file | `PDCMap`; font program+glyph use | full | 30 / 1 / 0 | Since #25, from `Fonts`. See "Font dictionaries". |
 | [R-6.2.11.3.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L887) | CMap WMode matches its dictionary WMode | `CMapFile`; font program+glyph use | full | 11 / 2 / 0 | Since #27, from `Fonts`. |
 | [R-6.2.11.3.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L900) | referenced CMap name is on the predefined list | `PDReferencedCMap`; font program+glyph use | full | 11 / 2 / 0 | Since #27, from `Fonts`. |
 | [R-6.2.11.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L914) | font is Type3 or Type0, uses rendering mode 3, or has a font file | `PDFont`; font program+glyph use | full | 90 / 6 / 10 | text shows (Tf/Tr/gs, per content stream) and program parse (#30) |
 | [R-6.2.11.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L926) | glyph uses rendering mode 3, or presence is unknown or true | `Glyph`; font program+glyph use | partial | 87 / 5 / 14 | `content::glyphs` GlyphFact.present outside rendering mode 3 (#42); Type 1/CFF programs (#43); Type 0 fonts (#44); predefined CMaps other than Identity (not bundled, decided 2026-12-15) and embedded CMaps with `usecmap` stay Indeterminate |
-| [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded or non-subset Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate | `PDType1Font`; font program+glyph use | full | 10 / 1 / 0 | Type 1 and CFF program charsets (#29) |
-| [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded or non-subset CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate | `PDCIDFont`; font program+glyph use | full | 30 / 1 / 0 | CFF and TrueType program CIDs, CIDSet bits (#29) |
+| [R-6.2.11.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L938) | unembedded Type1 font, missing CharSet, or listed glyphs satisfy the CharSet predicate (the profile skips non-subset fonts, the rewrite does not) | `PDType1Font`; font program+glyph use | full | 10 / 1 / 0 | Type 1 and CFF program charsets (#29) ISO review: non-subset fonts checked too (see §7). |
+| [R-6.2.11.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L948) | unembedded CID font, missing CIDSet, or listed glyphs satisfy the CIDSet predicate (the profile skips non-subset fonts, the rewrite does not) | `PDCIDFont`; font program+glyph use | full | 30 / 1 / 0 | CFF and TrueType program CIDs, CIDSet bits (#29) ISO review: non-subset fonts checked too (see §7). |
 | [R-6.2.11.5-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L958) | glyph is invisible, either width is unknown, or widths differ by at most 1 | `Glyph`; font program+glyph use | partial | 80 / 12 / 14 | `content::glyphs` dictionary vs program width, tolerance 1 (#42); Type 1/CFF programs (#43); Type 0 fonts (#44); predefined CMaps other than Identity (not bundled, decided 2026-12-15) and embedded CMaps with `usecmap` stay Indeterminate |
 | [R-6.2.11.6-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L971) | symbolic font or nonsymbolic cmap count satisfies the model's cmap30-dependent test | `TrueTypeFontProgram`; font program+glyph use | full | 72 / 0 / 0 | sfnt cmap records (#28) |
 | [R-6.2.11.6-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L981) | symbolic font or allowed encoding and Unicode-compliant Differences | `PDTrueTypeFont`; font program+glyph use | full | 69 / 4 / 0 | non-symbolic simple TrueType fonts: Encoding name or BaseEncoding MacRoman/WinAnsi; with `/Differences`, an embedded program must parse, have a (3,1) cmap and every name must be in the Adobe Glyph List (`content::glyph_list`, #41) |
@@ -229,10 +229,10 @@ settled interpretation source. Items with Part 3 effect:
 | Rule | Profile condition | Evidence the check needs | Status | Corpus P / F / I | Notes |
 |---|---|---|---|---:|---|
 | [R-6.4.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1117) | widget has neither A nor AA | `PDWidgetAnnot`; interactive/revisions | full | 14 / 6 / 0 | Since #19, from `Annotations`. |
-| [R-6.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1129) | form field has no AA | `PDFormField`; interactive/revisions | full | 17 / 2 / 0 | Since #19, from `FormFields`. |
+| [R-6.4.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1129) | form field has no A and no AA (the profile tests only AA) | `PDFormField`; interactive/revisions | full | 17 / 2 / 0 | Since #19, from `FormFields`. ISO review: `/A` fails too (see §7). |
 | [R-6.4.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1139) | NeedAppearances is absent or false | `PDAcroForm`; interactive/revisions | full | 35 / 1 / 0 | Since #19, from `InteractiveForm`. |
 | [R-6.4.2-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1149) | AcroForm XFA is absent | `PDAcroForm`; interactive/revisions | full | 34 / 2 / 0 | Since #19, from `InteractiveForm`. |
-| [R-6.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1159) | document NeedsRendering is false | `CosDocument`; interactive/revisions | full | 1007 / 1 / 0 | Since #19, from `InteractiveForm`. |
+| [R-6.4.2-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1159) | Catalog has no NeedsRendering entry (the profile tests only the value true) | `CosDocument`; interactive/revisions | full | 1007 / 1 / 0 | Since #19, from `InteractiveForm`. ISO review: any non-null value fails (see §7). |
 | [R-6.4.3-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1169) | signature ByteRange covers the entire document according to the model | `PDSignature`; interactive/revisions | full | 4 / 0 / 0 | ByteRange against the `/Contents` string position and the signed revision's `%%EOF`, as veraPDF's SignatureParser (#33) |
 | [R-6.4.3-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1182) | signing certificate is present in PKCS data | `PKCSDataObject`; interactive/revisions | full | 4 / 0 / 0 | at least one well-formed X.509 certificate in the SignedData, as veraPDF (#33) |
 | [R-6.4.3-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1195) | PKCS data contains exactly one SignerInfo | `PKCSDataObject`; interactive/revisions | full | 4 / 0 / 0 | exactly one SignerInfo; unreadable data counts 0 (#33) |
@@ -253,7 +253,7 @@ settled interpretation source. Items with Part 3 effect:
 | [R-6.6.2.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1258) | document metadata is present | `PDDocument`; XMP/RDF | full | 1007 / 1 / 0 | Since #9, from `CatalogMetadata`. |
 | [R-6.6.2.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1270) | XMP packet bytes attribute is absent | `XMPPackage`; XMP/RDF | full | 1005 / 1 / 1 | Since #22, from `XmpPackets`. See "XMP packets". |
 | [R-6.6.2.1-3](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1280) | XMP packet encoding attribute is absent | `XMPPackage`; XMP/RDF | full | 1005 / 1 / 1 | Since #22, from `XmpPackets`. See "XMP packets". |
-| [R-6.6.2.1-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1290) | XMP serialization is valid according to the model | `XMPPackage`; XMP/RDF | full | 1006 / 0 / 1 | Since #22, from `XmpPackets`. See "XMP packets". |
+| [R-6.6.2.1-4](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1290) | XMP serialization is valid according to the model | `XMPPackage`; XMP/RDF | full | 1006 / 0 / 1 | Since #22, from `XmpPackets`. See "XMP packets". ISO review: a packet that reads only after the lenient repair fails (see §7). |
 | [R-6.6.2.1-5](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1304) | XMP actual encoding is UTF-8 | `XMPPackage`; XMP/RDF | full | 1006 / 0 / 1 | Since #22, from `XmpPackets`. See "XMP packets". |
 | [R-6.6.2.3.1-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1318) | property is predefined or defined in the main or current package | `XMPProperty`; XMP/RDF | full | 998 / 8 / 1 | Since #24, from `XmpPackets`. See "6.6.2.3.1 XMP properties". |
 | [R-6.6.2.3.1-2](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1328) | property value type is correct according to the model | `XMPProperty`; XMP/RDF | full | 722 / 284 / 1 | Since #24, from `XmpPackets`. See "6.6.2.3.1 XMP properties". |
@@ -313,7 +313,7 @@ settled interpretation source. Items with Part 3 effect:
 
 | Rule | Profile condition | Evidence the check needs | Status | Corpus P / F / I | Notes |
 |---|---|---|---|---:|---|
-| [R-6.11-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1780) | catalog Requirements is absent | `CosDocument`; interactive/revisions | full | 1008 / 0 / 0 | Since #20, from `CatalogFeatures`. |
+| [R-6.11-1](https://github.com/veraPDF/veraPDF-validation-profiles/blob/fc5a92f2f8019232cc8890598a0f3a635588283f/PDF_A/PDFA-3B.xml#L1780) | catalog has no Requirements entry (the profile reads only an array or dictionary) | `CosDocument`; interactive/revisions | full | 1008 / 0 / 0 | Since #20, from `CatalogFeatures`. ISO review: any non-null value fails (see §7). |
 
 ### Parse stops as facts (#48)
 
@@ -490,8 +490,9 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
 - Only data whose single filter is `/JPXDecode` is read. Other filters
   before it, an encrypted document or external data leave the rules
   Indeterminate.
-- R-6.2.8.3-2..4 pass when the image has a non-null `/ColorSpace`
-  (`hasColorSpace`); -1 and -5 always apply.
+- R-6.2.8.3-1..5 all apply whether or not the image has a `/ColorSpace`.
+  Until the ISO review, -2..4 passed with one (veraPDF's `hasColorSpace`);
+  ISO 19005-3 §6.2.8.3 restricts the JPEG 2000 data itself (see §7).
 - Corpus: no file in the 312-file set has JPEG 2000 images.
 
 ### Limits in the rewrite (#34)
@@ -645,7 +646,9 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
   `/CIDSystemInfo` (a dictionary, or an array whose first item is one).
   The CIDFont side is the descendant's `/CIDSystemInfo`. Registry and
   Ordering must be present and equal, a missing Supplement counts as 0,
-  and the CIDFont's Supplement must not exceed the CMap's.
+  and the CIDFont's Supplement must be at least the CMap's (ISO 19005-3
+  §6.2.11.3.1 and its note). Until the ISO review the rewrite followed the
+  profile, which has the comparison reversed (see §7).
 - R-6.2.11.3.3-2/-3 (#27) apply to Type 0 fonts with an embedded CMap
   stream. The program is tokenized with the PDF lexer (not executed): the
   last `/WMode <integer> def` gives the program's WMode (0 if none, as
@@ -682,12 +685,13 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
   read; OpenType CFF programs are found by their `CFF ` table. A
   CIDFontType2 whose CIDToGIDMap stream cannot be decoded has no program,
   as in veraPDF.
-- R-6.2.11.4.2-1 (#29), PDF/A-2/3 semantics: for an embedded subset
-  (`ABCDEF+`) Type 1 font with a `/CharSet` string, the CharSet names (read
+- R-6.2.11.4.2-1 (#29), PDF/A-2/3 semantics: for an embedded Type 1
+  font with a `/CharSet` string (subset or not since the ISO review; the
+  profile checks only `ABCDEF+` subsets), the CharSet names (read
   with the PDF lexer) number the program's glyphs or one fewer, and the
   two sets agree apart from `.notdef`.
-- R-6.2.11.4.2-2 (#29): for an embedded subset CIDFont with a CIDSet
-  stream, every non-zero CID of the program is in the CIDSet (first 16384
+- R-6.2.11.4.2-2 (#29): for an embedded CIDFont with a CIDSet stream
+  (subset or not since the ISO review), every non-zero CID of the program is in the CIDSet (first 16384
   bytes, high bit first) and every CIDSet bit from 1 names a glyph the
   program has. Program CIDs: the CFF charset; for TrueType, CIDs whose
   CIDToGIDMap stream GID is below numGlyphs, or with Identity (also by
@@ -861,8 +865,8 @@ above it passes when nothing changed:
   `/EF` dictionary against veraPDF's `type/subtype` pattern
   (`[-\w+.]`, ASCII). R-6.9-x read `/D` and `/Configs` and are not
   applicable without them; `/Order` matches groups by `/Name`. R-6.10-1,
-  -2 and R-6.11-1 always apply; `/Requirements` fails only as an array or
-  dictionary, as veraPDF reads it.
+  -2 and R-6.11-1 always apply; since the ISO review `/Requirements` fails
+  with any value but null (veraPDF reads only an array or dictionary).
 
 - Whether the catalog `/Version` lower than the header downgrades the version
   (§7.5.2 vs Table 28).
@@ -875,3 +879,71 @@ above it passes when nothing changed:
   rule's applicability.
 - Signature owner discovery (`/Perms`, unreachable signatures, `/Reference`):
   see the reference's runtime assessment §"Normative Signature Scope".
+
+## 7. ISO 19005-3 review (2026-12-15)
+
+All 146 rules were read against ISO 19005-3:2012 clause by clause (§6.1
+to §6.11 and the normative Annexes A, B and E), with ISO 32000-1:2008 and
+TN0010 where the clause points to them. The standard is licensed and stays
+out of the repository; only clause numbers are cited here. veraPDF's
+profile was the comparison, not the authority: where its test and the
+clause text differ, the rewrite now follows the clause, and every
+resulting change of corpus verdict is explained in
+`tools/conformance/expected.txt` (960 expected, 38 explained, none open).
+
+### 7.1 Rules changed to the clause text
+
+| Rule | Clause says | Profile tests | Corpus effect |
+|---|---|---|---|
+| R-6.2.11.3.1-1 | the CIDFont's Supplement is greater than or equal to the CMap's (its note: so the font has glyphs for every CID the CMap can give) | `CIDFontSupplement <= CMapSupplement`, the reverse | 6-2-11-3-1-t01-fail-c now passes, -pass-d now fails; both explained |
+| R-6.2.11.4.2-1 | any embedded Type 1 font whose descriptor has a CharSet | only subset fonts (`ABCDEF+` names) | none |
+| R-6.2.11.4.2-2 | any embedded CIDFont whose descriptor has a CIDSet | only subset fonts | none |
+| R-6.2.8.3-2, -3, -4 | the APPROX, METH and CIEJab restrictions apply to the JPEG 2000 data | exempts images with their own `/ColorSpace` | none (no corpus JPX image) |
+| R-6.4.1-2 | a field dictionary has neither A nor AA | AA only | none |
+| R-6.4.2-2 | the Catalog has no NeedsRendering key | the value true only | none |
+| R-6.6.2.1-4 | packets are well-formed XML 1.0 | accepts packets veraPDF repairs (stray bytes, control characters) | none |
+| R-6.11-1 | the Catalog has no Requirements key | an array or dictionary only | none |
+
+A `null` value still counts as an absent key (ISO 32000-1 §7.3.9) in the
+key-presence rules above.
+
+### 7.2 Checked and consistent
+
+§6.1.2 to §6.1.13, §6.2.2 to §6.2.6, §6.2.8.1, §6.2.9, §6.2.10 with
+Annex A, the remaining §6.2.11 rules, §6.3, §6.4.1 (widgets), §6.4.2
+(XFA), §6.5, §6.6.2 to §6.6.4, §6.8 with Annex E, §6.9 and §6.10 agree
+with the clause text, or differ only where TN0010 settles the reading
+(§3). Points worth knowing:
+
+- R-6.1.10-1 excludes JBIG2Decode and JPXDecode, which §6.1.10 alone
+  would allow; ISO 32000-1 §8.9.7 forbids them in inline images, and
+  §5.1 applies it.
+- R-6.2.5-6 counts only Cyan, Magenta, Yellow and Black as primary
+  colorants, as the profile does. ISO 32000-1 §10.4 also knows Red,
+  Green, Blue and Gray as standard primaries for other devices, and wants
+  a transfer function in a type 5 halftone's Default entry when there are
+  nonprimary colorants. Neither is decidable without the output device;
+  left as the profile has it.
+- R-6.4.3-2 accepts any certificate in the PKCS #7 data; Annex B asks for
+  the signer's own certificate. A signature that is not PKCS #7 (for
+  example PKCS #1) fails R-6.4.3-2 and -3, as Annex B requires PKCS #7.
+- R-6.8-1 uses the profile's MIME pattern, which is narrower than the
+  RFC 6838 name characters (`!#$&^` are not accepted).
+- R-6.9-1 also fails an empty Name; §6.9 only asks for a unique Name.
+- §6.6.6 `xmpMM:History` fields: TN0010 A021 makes them application
+  requirements, so no rule checks them.
+
+### 7.3 Normative requirements no profile rule checks
+
+These are not among the 146 rules. Each could become a supplementary
+check (§5) if wanted:
+
+| Clause | Requirement | Note |
+|---|---|---|
+| §6.2.8.3 | an ICC profile in JPEG 2000 data meets ISO 32000-1 §8.6.5.5 | the pending supplementary `jpx-embedded-icc-header` (§5) |
+| §6.2.8.3 | JPEG 2000 data that is effectively DeviceGray, RGB or CMYK falls under §6.2.4.3 | colour use does not yet record JPX images without `/ColorSpace` |
+| Annex E.1 | an embedded file's `/Params`, when present, has a ModDate | a "should" with a conditional "shall" |
+| Annex E.5 | the AF marked-content tag is not used with DP or MP, and its property list is a named resource | needs marked-content facts |
+| Annex B.1 | revocation information, when present, is a signed attribute | needs CMS attribute parsing |
+| §6.2.11.4.1 | only legally embeddable font programs | not decidable from the file alone |
+| §6.2.11.6 | TrueType codes map to glyphs without a reader-chosen mapping | partly covered by R-6.2.11.6-1..4 |

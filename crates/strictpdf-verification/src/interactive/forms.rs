@@ -29,7 +29,8 @@ pub struct AcroFormEntries {
 pub struct InteractiveFormFact {
     /// `None` when the Catalog has no `/AcroForm` dictionary.
     pub acro_form: Option<AcroFormEntries>,
-    /// The Catalog's `/NeedsRendering` is the boolean `true`.
+    /// The Catalog has a `/NeedsRendering` entry (any value but `null`;
+    /// ISO 19005-3 §6.4.2 forbids the key, not only the value `true`).
     pub needs_rendering: bool,
 }
 
@@ -40,6 +41,8 @@ pub struct InteractiveFormFact {
 pub struct FormFieldFact {
     /// The field object; `None` for a direct dictionary.
     pub object: Option<ObjRef>,
+    /// The dictionary has an `/A` key.
+    pub has_action: bool,
     /// The dictionary has an `/AA` key.
     pub has_additional_actions: bool,
 }
@@ -62,13 +65,31 @@ impl Collector<'_, '_> {
         )
     }
 
+    /// `key` is present with a value other than `null` (ISO 32000-1
+    /// §7.3.9: a `null` entry is the same as an absent one). An
+    /// unreadable value is a gap, recorded by `read`.
+    fn is_present(
+        &mut self,
+        dictionary: &Dictionary,
+        key: &[u8],
+        origin: ObjectOrigin,
+        budget: &mut WorkBudget,
+    ) -> Result<bool, Stop> {
+        Ok(
+            match self.read(Family::Form, dictionary, key, origin, budget)? {
+                Read::Value(value) => !matches!(value.value().kind, ValueKind::Null),
+                Read::None | Read::Unknown => false,
+            },
+        )
+    }
+
     pub(super) fn form(
         &mut self,
         catalog: &Dictionary,
         origin: ObjectOrigin,
         budget: &mut WorkBudget,
     ) -> Result<(), Stop> {
-        let needs_rendering = self.is_true(catalog, b"NeedsRendering", origin, budget)?;
+        let needs_rendering = self.is_present(catalog, b"NeedsRendering", origin, budget)?;
         let form = match self.read(Family::Form, catalog, b"AcroForm", origin, budget)? {
             Read::Value(value) => value,
             Read::None => {
@@ -173,6 +194,7 @@ impl Collector<'_, '_> {
         self.fields.push(Observation {
             fact: FormFieldFact {
                 object: field.object().map(|o| o.origin.id),
+                has_action: has_key(dictionary, b"A"),
                 has_additional_actions: has_key(dictionary, b"AA"),
             },
             provenance: provenance(&field, container),
