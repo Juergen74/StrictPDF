@@ -278,3 +278,87 @@ fn garbage_and_empty_input_do_not_panic() {
         assert!(!report.is_compliant());
     }
 }
+
+/// The shape of the 3.9 MB, 40k-object `isartor-6-1-12-t01-fail-a.pdf`
+/// (too large to commit): many small objects and more than a handful of
+/// Flate streams. Each stream decode used to reserve its worst case (twice
+/// the 16 MiB stream limit) from the default work budget, so the eighth
+/// stream ran it out and rules went Indeterminate. DESIGN_RATIONALE §2.3.
+#[test]
+fn a_large_file_with_many_flate_streams_fits_the_default_limits() {
+    use std::io::Write;
+    use test_pdf::{E, Pdf, zero};
+
+    const PAGES: u32 = 40;
+    const FILLER: u32 = 40_000;
+    let mut pdf = Pdf::new();
+    let mut entries = vec![zero()];
+    let kids: Vec<String> = (0..PAGES).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
+    entries.push((
+        1,
+        E::Used(pdf.obj(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 3 0 R >>")),
+    ));
+    entries.push((
+        2,
+        E::Used(pdf.obj(
+            2,
+            &format!(
+                "<< /Type /Pages /Kids [{}] /Count {PAGES} >>",
+                kids.join(" ")
+            ),
+        )),
+    ));
+    let xmp = XMP.strip_prefix("stream:").unwrap();
+    entries.push((
+        3,
+        E::Used(pdf.stream_obj(3, "/Type /Metadata /Subtype /XML", xmp.as_bytes())),
+    ));
+    for i in 0..PAGES {
+        let page = 4 + 2 * i;
+        entries.push((
+            page,
+            E::Used(pdf.obj(
+                page,
+                &format!(
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents {} 0 R >>",
+                    page + 1
+                ),
+            )),
+        ));
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(b"q 1 0 0 1 0 0 cm Q\n").unwrap();
+        let content = encoder.finish().unwrap();
+        entries.push((
+            page + 1,
+            E::Used(pdf.stream_obj(page + 1, "/Filter /FlateDecode", &content)),
+        ));
+    }
+    let first_filler = 4 + 2 * PAGES;
+    for number in first_filler..first_filler + FILLER {
+        entries.push((
+            number,
+            E::Used(pdf.obj(number, &format!("[{number} (unreferenced filler)]"))),
+        ));
+    }
+    let size = entries.len();
+    pdf.classic(
+        &entries,
+        &format!("/Size {size} /Root 1 0 R /ID [<01> <02>]"),
+    );
+
+    let report = validate_pdfa3b(&pdf.bytes);
+    let undecided: Vec<_> = report
+        .rules
+        .iter()
+        .filter(|r| r.outcome == RuleOutcomeKind::Indeterminate)
+        .map(|r| (r.rule_id.as_str(), r.reason.as_deref()))
+        .collect();
+    assert_eq!(undecided, []);
+    assert_eq!(
+        report.status,
+        ValidationStatus::Compliant,
+        "{:?}",
+        report.findings
+    );
+}

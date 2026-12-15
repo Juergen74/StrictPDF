@@ -114,6 +114,16 @@ extras, and make every limit result name the budget that ran out.
 40k objects hit the limit (`isartor-6-1-12-t01-fail-a.pdf`). Estimates must
 be close to linear in the real work.
 
+The rewrite repeated the mistake twice before it was fixed: the parser's
+`verify_entries` checked the same product against its own limit, and each
+Flate decode reserved its worst case (input plus twice the 16 MiB stream
+limit, about 32 MiB) from the shared work budget, so the eighth Flate stream
+of any file ran the default 256 Mi budget out. Now `verify_entries` charges
+the shared `WorkBudget` the bytes each object parse read, and a decode is
+capped by the remaining budget and charged the bytes it actually touched
+(`flate::decode_counted`). Charge what was done; use a worst case only as a
+cap.
+
 ### 2.4 Test hooks in production code
 
 Thread-local failure probes in `flate`, `resolver` and `whole_file` existed
