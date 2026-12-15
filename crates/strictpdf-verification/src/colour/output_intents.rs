@@ -5,7 +5,7 @@ use std::sync::Arc;
 use strictpdf_core::{BudgetKind, Completeness, IncompleteReason, ObjRef, Provenance, WorkBudget};
 use strictpdf_document::{CatalogError, Deref, Document, Field, ResolvedObject, ValueRef};
 
-use super::icc::{IccHeader, profile_header};
+use super::icc::{IccHeader, ProfileRead, read_profile};
 use crate::{Facts, Observation};
 
 /// The `/S` of an output intent.
@@ -27,6 +27,12 @@ pub enum OutputProfile {
     Stream {
         reference: ObjRef,
         header: IccHeader,
+    },
+    /// An indirect stream whose data cannot be decoded or is shorter
+    /// than an ICC header, so no header field can be read.
+    Unreadable {
+        reference: ObjRef,
+        detail: &'static str,
     },
     /// A direct value, a reference to a non-stream, or the key twice.
     NotIndirectStream,
@@ -149,10 +155,14 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> Facts
             Field::Absent | Field::Present(_, Deref::Null(_)) => None,
             Field::Present(entry, Deref::Value(value)) if entry.value.as_reference().is_some() => {
                 match stream_of(&value) {
-                    Some(stream) => match profile_header(document, stream, budget) {
-                        Ok(header) => Some(OutputProfile::Stream {
+                    Some(stream) => match read_profile(document, stream, budget) {
+                        Ok(ProfileRead::Header(header)) => Some(OutputProfile::Stream {
                             reference: stream.origin.id,
                             header,
+                        }),
+                        Ok(ProfileRead::Unreadable(detail)) => Some(OutputProfile::Unreadable {
+                            reference: stream.origin.id,
+                            detail,
                         }),
                         Err(reason) => {
                             gap(reason, &mut completeness);

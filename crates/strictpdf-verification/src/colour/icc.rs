@@ -86,13 +86,22 @@ pub fn read_header(bytes: &[u8]) -> Result<IccHeader, &'static str> {
     })
 }
 
-/// The ICC header of a profile stream. A profile that cannot be decoded
-/// or whose header is malformed is unknown.
-pub(crate) fn profile_header(
+/// What reading a profile stream gave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProfileRead {
+    Header(IccHeader),
+    /// The data cannot be decoded, or is shorter than an ICC header: no
+    /// header field can be read (veraPDF's `ICCProfile` then has none).
+    Unreadable(&'static str),
+}
+
+/// Reads a profile stream. A filter StrictPDF does not decode, or a
+/// header that is present but malformed, is unknown.
+pub(crate) fn read_profile(
     document: &Document<'_>,
     stream: &Arc<ResolvedObject>,
     budget: &mut WorkBudget,
-) -> Result<IccHeader, IncompleteReason> {
+) -> Result<ProfileRead, IncompleteReason> {
     let access = document
         .stream(stream, budget)
         .ok_or(IncompleteReason::Unsupported {
@@ -101,17 +110,40 @@ pub(crate) fn profile_header(
     let data = match document.decode(&access, budget) {
         Decoded::Data(data) => data,
         Decoded::Incomplete(reason) => return Err(reason),
-        Decoded::Invalid { detail, at } => return Err(IncompleteReason::Malformed { at, detail }),
+        Decoded::Invalid { detail, .. } => return Ok(ProfileRead::Unreadable(detail)),
         _ => {
             return Err(IncompleteReason::Unsupported {
                 feature: "ICC profile filter StrictPDF does not decode",
             });
         }
     };
-    read_header(&data.bytes).map_err(|detail| IncompleteReason::Malformed {
-        at: stream.origin.provenance(),
-        detail,
-    })
+    if data.bytes.len() < HEADER {
+        return Ok(ProfileRead::Unreadable(
+            "ICC profile is shorter than its 128-byte header",
+        ));
+    }
+    read_header(&data.bytes)
+        .map(ProfileRead::Header)
+        .map_err(|detail| IncompleteReason::Malformed {
+            at: stream.origin.provenance(),
+            detail,
+        })
+}
+
+/// The ICC header of a profile stream. A profile that cannot be decoded
+/// or whose header is malformed is unknown.
+pub(crate) fn profile_header(
+    document: &Document<'_>,
+    stream: &Arc<ResolvedObject>,
+    budget: &mut WorkBudget,
+) -> Result<IccHeader, IncompleteReason> {
+    match read_profile(document, stream, budget)? {
+        ProfileRead::Header(header) => Ok(header),
+        ProfileRead::Unreadable(detail) => Err(IncompleteReason::Malformed {
+            at: stream.origin.provenance(),
+            detail,
+        }),
+    }
 }
 
 #[cfg(test)]
