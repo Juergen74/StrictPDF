@@ -173,6 +173,12 @@ static PDFA3B_RULES: &[&dyn Rule] = &[
     &features::NoPresentationSteps,
     &features::NoRequirements,
     &supplementary::PermanentFileIdentifier,
+    &supplementary::JpxIccProfile,
+    &supplementary::EmbeddedFileModDate,
+    &supplementary::AssociatedFileMarkedPoints,
+    &supplementary::RevocationSignedAttribute,
+    &supplementary::EmbeddableFontProgram,
+    &supplementary::TrueTypeStandardMapping,
 ];
 
 static PDFA3B: Profile = Profile {

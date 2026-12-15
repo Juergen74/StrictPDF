@@ -165,7 +165,8 @@ fn signature_fields_give_their_signatures() {
         fact.contents,
         Some(PkcsData::Parsed {
             signer_infos: 1,
-            certificates: 1
+            certificates: 1,
+            unsigned_revocation: false,
         })
     );
     assert_eq!(fact.references.len(), 2);

@@ -204,6 +204,12 @@ fn profile_lists_every_rule_and_is_complete() {
             "R-6.10-2",
             "R-6.11-1",
             "ISO-32000-1:2008/14.4/permanent-file-identifier",
+            "ISO-19005-3:2012/6.2.8.3/jpx-embedded-icc-header",
+            "ISO-19005-3:2012/E.1/embedded-file-params-moddate",
+            "ISO-19005-3:2012/E.5/af-marked-content-point",
+            "ISO-19005-3:2012/B.1/revocation-signed-attribute",
+            "ISO-19005-3:2012/6.2.11.4.1/font-embedding-permitted",
+            "ISO-19005-3:2012/6.2.11.6/truetype-standard-mapping",
         ]
     );
     // Supplementary checks are evaluated but not counted.
