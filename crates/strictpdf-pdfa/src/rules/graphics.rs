@@ -435,8 +435,7 @@ rule!(
     "The METH of a JPEG 2000 colour specification is 1, 2 or 3.",
     XOBJECTS,
     |evidence| on_jpx(evidence, |h| {
-        (!(1..=3).contains(&h.colr_method))
-            .then(|| format!("has colour method {}", h.colr_method))
+        (!(1..=3).contains(&h.colr_method)).then(|| format!("has colour method {}", h.colr_method))
     })
 );
 
