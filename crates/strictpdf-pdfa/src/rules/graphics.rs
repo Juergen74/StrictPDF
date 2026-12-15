@@ -363,27 +363,23 @@ rule!(
     }
 );
 
-/// `check` on the JPEG 2000 header of every image with `/JPXDecode` data,
-/// given whether the image has its own `/ColorSpace`; not applicable
-/// without one. Data that was not read leaves the rule undecided.
-fn on_jpx(
-    evidence: &EvidenceSet,
-    check: impl Fn(&JpxHeader, bool) -> Option<String>,
-) -> RuleOutcome {
+/// `check` on the JPEG 2000 header of every image with `/JPXDecode` data;
+/// not applicable without one. Data that was not read leaves the rule
+/// undecided. ISO 19005-3 §6.2.8.3 restricts the JPEG 2000 data itself,
+/// so an image `/ColorSpace` exempts none of the checks (the veraPDF
+/// profile exempts such images from R-6.2.8.3-2, -3 and -4).
+fn on_jpx(evidence: &EvidenceSet, check: impl Fn(&JpxHeader) -> Option<String>) -> RuleOutcome {
     let facts = evidence.xobjects.as_ref();
-    let jpx = |x: &XObjectFact| {
-        x.image
-            .as_ref()
-            .and_then(|i| i.jpx.clone().map(|j| (j, i.has_colour_space)))
-    };
+    let jpx = |x: &XObjectFact| x.image.as_ref().and_then(|i| i.jpx.clone());
     let unread = facts.is_some_and(|f| {
         f.observations
             .iter()
-            .any(|o| matches!(jpx(&o.fact), Some((JpxData::Unread, _))))
+            .any(|o| matches!(jpx(&o.fact), Some(JpxData::Unread)))
     });
     let outcome = each(facts, |x| match jpx(x)? {
-        (JpxData::Read(header), has_colour_space) => check(&header, has_colour_space)
-            .map(|problem| format!("{}: JPEG 2000 data {problem}", xobject(x))),
+        JpxData::Read(header) => {
+            check(&header).map(|problem| format!("{}: JPEG 2000 data {problem}", xobject(x)))
+        }
         _ => None,
     });
     let outcome = match outcome {
@@ -404,7 +400,7 @@ rule!(
     "6.2.8.3",
     "JPEG 2000 data has 1, 3 or 4 colour channels.",
     XOBJECTS,
-    |evidence| on_jpx(evidence, |h, _| {
+    |evidence| on_jpx(evidence, |h| {
         (![1, 3, 4].contains(&h.colour_channels))
             .then(|| format!("has {} colour channels", h.colour_channels))
     })
@@ -412,14 +408,16 @@ rule!(
 
 rule!(
     /// R-6.2.8.3-2: with several colour specifications, exactly one has
-    /// APPROX 1 (unless the image has its own colour space).
+    /// APPROX 1. ISO 19005-3 §6.2.8.3 sets this on the JPEG 2000 data
+    /// whatever the image dictionary says; the veraPDF profile exempts
+    /// images with a `/ColorSpace`.
     JpxColourSpecifications,
     "R-6.2.8.3-2",
     "6.2.8.3",
-    "JPEG 2000 data with more than one colour specification has exactly one with APPROX 1, unless the image has a ColorSpace.",
+    "JPEG 2000 data with more than one colour specification has exactly one with APPROX 1.",
     XOBJECTS,
-    |evidence| on_jpx(evidence, |h, has_cs| {
-        (!(has_cs || h.colour_space_specs == 1 || h.approximate_specs == 1)).then(|| {
+    |evidence| on_jpx(evidence, |h| {
+        (!(h.colour_space_specs == 1 || h.approximate_specs == 1)).then(|| {
             format!(
                 "has {} colour specifications, {} with APPROX 1",
                 h.colour_space_specs, h.approximate_specs
@@ -429,29 +427,29 @@ rule!(
 );
 
 rule!(
-    /// R-6.2.8.3-3: the colour specification's METH is 1, 2 or 3 (unless
-    /// the image has its own colour space).
+    /// R-6.2.8.3-3: the colour specification's METH is 1, 2 or 3, with
+    /// or without an image `/ColorSpace` (the profile exempts those).
     JpxColourMethod,
     "R-6.2.8.3-3",
     "6.2.8.3",
-    "The METH of a JPEG 2000 colour specification is 1, 2 or 3, unless the image has a ColorSpace.",
+    "The METH of a JPEG 2000 colour specification is 1, 2 or 3.",
     XOBJECTS,
-    |evidence| on_jpx(evidence, |h, has_cs| {
-        (!(has_cs || (1..=3).contains(&h.colr_method)))
+    |evidence| on_jpx(evidence, |h| {
+        (!(1..=3).contains(&h.colr_method))
             .then(|| format!("has colour method {}", h.colr_method))
     })
 );
 
 rule!(
-    /// R-6.2.8.3-4: enumerated colour space 19 (CIEJab) is not used
-    /// (unless the image has its own colour space).
+    /// R-6.2.8.3-4: enumerated colour space 19 (CIEJab) is not used,
+    /// with or without an image `/ColorSpace` (the profile exempts those).
     JpxNoCieJab,
     "R-6.2.8.3-4",
     "6.2.8.3",
-    "JPEG 2000 data does not use enumerated colour space 19 (CIEJab), unless the image has a ColorSpace.",
+    "JPEG 2000 data does not use enumerated colour space 19 (CIEJab).",
     XOBJECTS,
-    |evidence| on_jpx(evidence, |h, has_cs| {
-        (!has_cs && h.colr_enum_cs == Some(19)).then(|| "uses CIEJab (19)".to_owned())
+    |evidence| on_jpx(evidence, |h| {
+        (h.colr_enum_cs == Some(19)).then(|| "uses CIEJab (19)".to_owned())
     })
 );
 
@@ -462,7 +460,7 @@ rule!(
     "6.2.8.3",
     "JPEG 2000 data has one bit depth of 1 to 38 for all colour channels (no bpcc box).",
     XOBJECTS,
-    |evidence| on_jpx(evidence, |h, _| {
+    |evidence| on_jpx(evidence, |h| {
         if h.bpcc_box {
             Some("has a bpcc box (channels of different bit depths)".to_owned())
         } else {
