@@ -8,10 +8,12 @@ evaluated, and linearized files are read. On the veraPDF PDF_A-2b and
 PDF_A-3b test files (998 files), 960 get the expected verdict and the other
 38 are explained deviations (`tools/conformance/expected.txt`). Where the
 profile and ISO 19005-3 disagree, the rules follow the standard
-(`docs/knowledge/PDFA_RULE_NOTES.md` §7). A file is
+(`docs/knowledge/PDFA_RULE_NOTES.md` §7), and seven supplementary checks
+cover ISO requirements no profile rule tests (§5 there). A file is
 `Compliant` only when parsing is complete and every rule passed or does not
 apply; a `NonCompliant` result is always backed by a confirmed violation.
-Version 0.1.0, not published.
+Version 0.1.0, not published; whether the inner crates go to crates.io is
+still open.
 
 ## Layout
 
@@ -23,14 +25,23 @@ Version 0.1.0, not published.
 | `strictpdf-document` | Resolved, revision-bound document model |
 | `strictpdf-verification` | Profile-neutral evidence engine |
 | `strictpdf-pdfa` | ISO 19005 rule evaluation |
-| `strictpdf` | Public facade |
+| `strictpdf` | Public facade: the only API with a stability promise |
 
 Each crate may depend only on crates above it in this table. This is checked
-by `cargo run -p layer-check` and by `cargo deny check`.
+by `cargo run -p layer-check` and by `cargo deny check`. The facade owns
+every type it exposes (report, `Limits`, `Reason`, locations), so the inner
+crates can change freely ([API design §8](docs/API_DESIGN.md)).
 
 ```rust
 let report = strictpdf::validate_pdfa3b(&std::fs::read("file.pdf")?);
-println!("{:?}", report.status); // Compliant, NonCompliant or Indeterminate
+println!("{}", report.status); // Compliant, NonCompliant or Indeterminate
+for finding in &report.findings {
+    println!("{finding}");
+}
+
+// Tighter limits for untrusted input:
+let validator = strictpdf::Validator::pdfa3b()
+    .with_limits(strictpdf::Limits::default().with_work(64 << 20));
 ```
 
 ## Tools

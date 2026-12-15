@@ -22,9 +22,9 @@ those of MIGRATION_PLAN §6.
 | State | Rows |
 |---|---:|
 | ported | 3 |
-| rewritten | 70 |
+| rewritten | 71 |
 | in progress | 0 |
-| pending | 6 |
+| pending | 5 |
 | dropped | 10 |
 
 ## 1. Core, budgets, filters
@@ -78,7 +78,7 @@ those of MIGRATION_PLAN §6.
 | Inherited page attributes | `inherited_attributes` | document | rewritten | #11 | `page_attribute`: nearest holder first, `null` = absent, holder and `inherited` flag reported (TN0010 A002/A003) |
 | Page attributes and boxes | `page_attributes`, `page_boxes` | document | rewritten | #11 | `page_box`: declared value kept, effective value clipped to MediaBox, defaults per §14.11.2. The size-limit rule (R-6.1.13-11) belongs to verification/pdfa |
 | Resource entries and resource model | `resource_entries`, `resource_model` | document | rewritten | #12 | `resources`/`resource_category`/`resource_entries`: categories, container types, entry types, duplicate names, Pattern/ShadingType vs stream-or-dictionary. Indirect discriminators and ProcSet elements followed (0.8: unsupported); null and dangling entries count as absent |
-| Stream access and decoding | `stream_evidence` (access part) | document | rewritten | #10 | `Document::stream`/`raw`/`decode`/`stream_objects`; whole-chain or nothing; Flate only (others Unsupported, raw bytes kept); dimension keys without a predictor no longer block decoding |
+| Stream access and decoding | `stream_evidence` (access part) | document | rewritten | #10 | `Document::stream`/`raw`/`decode`/`stream_objects`; whole-chain or nothing; since #68 any chain of the five general filters (image filters Unsupported, raw bytes kept); dimension keys without a predictor no longer block decoding |
 
 ## 4. Verification facts (M4, by family)
 
@@ -127,7 +127,7 @@ those of MIGRATION_PLAN §6.
 | Font rule evaluators | `native_font_validation` | pdfa | rewritten | #25 … #30, #41 … #44 | `rules::fonts`: R-6.2.11.2-1..7, R-6.2.11.3.3-1, R-6.2.11.6-3; #26: R-6.2.11.3.1-1; #27: R-6.2.11.3.3-2, -3 #28 … #30, #41 … #44: the remaining font and glyph rules (R-6.2.11.x) |
 | Supplementary ISO checks | spread across modules | pdfa | rewritten | #13, #47, #67 | Seven supplementary checks: `ISO-32000-1:2008/14.4/permanent-file-identifier` (#13) and the six for the ISO review's unchecked requirements (JPX ICC header, E.1 Params ModDate, E.5 AF marked-content points, B.1 revocation as signed attribute, font fsType embedding permission, strict §9.6.6.4 TrueType mapping); JPX CMYK data without `/ColorSpace` counts as DeviceCMYK. Of the four from 0.8, inline `/Interpolate` became part of R-6.2.8-3 (#47) and JPX ICC is ported; page metadata stream dictionary and annotation `/F` reserved bits are not ported yet. See PDFA_RULE_NOTES §5 |
 | Compliance status aggregation | `src/validator.rs::status` | pdfa / facade | ported | #9 | `strictpdf_pdfa::status`, with the 0.8 test |
-| Report types | `src/report.rs` | facade | rewritten | #9 | Typed `Location` (with decoded span), per-rule `RuleSummary`, `Coverage` |
+| Report types | `src/report.rs` | facade | rewritten | #9, #64, #65 | Typed `Location` (with decoded span), per-rule `RuleSummary`, `Coverage`. #64: the facade owns every public type (nothing re-exported from inner crates), a typed `Reason` replaces strings, `Severity` is gone; #65: the structure caps are part of `Limits` (API_DESIGN §8) |
 | Public `validate_pdfa3b` | `src/validator.rs` | facade | rewritten | #9 | Runs parser → document → verification → pdfa. `Compliant` needs complete parsing and every rule passed or not applicable, which is possible since the profile is complete (#42) |
 | PDF/A-3b profile coverage: 146 rules | 3 impl / 89 partial / 54 none | pdfa | rewritten | #42, #45 … #50 | All 146 evaluated since #42. #45: correctness measured against the veraPDF PDF_A-2b/3b test files by `tools/conformance` (916 of 998 as expected; deviations in `tools/conformance/expected.txt`). #46: undefined operators and colour use only in content that is run (A010); transparency group `/CS` as colour use: 917 of 998 as expected, 13 deviations explained, 68 open. #47: initial DeviceGray when painting before any colour is set; inline `/I` in R-6.2.8-3; conformance ignores R-6.6.4-2 for 2b files only for part 2: 921 expected, 13 explained, 64 open (no Missed left). #48: the 18 wrong-clause files explained; xref streams need not list themselves: 947 expected, 31 explained, 20 open (all Undecided). Also #48: a parse stop at a defect §6.1.4/§6.1.7.1 names fails that rule (`ParseStopFact`); a page without `/Contents` is scanned as empty; 954 expected, 36 explained, 8 open (all Undecided; the 4 strict-parser stops explained). #49: an output profile that does not decode or is shorter than its header fails R-6.2.3-1: 955 expected, 36 explained, 7 open (all linearized, M6). #50: linearized files, and object 0 in an xref stream whose generation field is one byte wide takes 65535: 962 expected, 36 explained, none open. ISO review: ten rules follow ISO 19005-3 where the profile differs (R-6.2.8.3-2..4, R-6.2.11.3.1-1, R-6.2.11.4.2-1/-2, R-6.4.1-2, R-6.4.2-2, R-6.6.2.1-4, R-6.11-1): 960 expected, 38 explained, none open. Per-rule notes in PDFA_RULE_NOTES §4, review in §7 |
 

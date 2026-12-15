@@ -157,6 +157,12 @@ in the private `Juergen74/StrictPDF` repository, baseline B was exported
 from a temporary copy of the reference (`tests/baseline/README.md`), and the
 public API does not keep exact 0.8 compatibility (API_DESIGN §8).
 
+Since then: the facade API reviewed for 1.0 (#64, #65), the general
+filters and inline-image data ends (#66, #68; only inline `CCITTFaxDecode`
+stays Unsupported), and six supplementary checks for the ISO requirements
+no profile rule tests (#67).
+
 Remaining M6 candidates: hint-table decoding (no PDF/A-3b rule reads it),
-filters other than Flate, the two 0.8 supplementary checks not yet ported
-(PDFA_RULE_NOTES §5), and further profiles such as PDF/A-2b or PDF/A-3u.
+inline `CCITTFaxDecode` data ends, the two 0.8 supplementary checks not yet
+ported (PDFA_RULE_NOTES §5), further profiles such as PDF/A-2b or
+PDF/A-3u, and whether to publish the inner crates.

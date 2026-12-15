@@ -52,11 +52,9 @@ impl WorkBudget {
 ## 3. strictpdf-filters
 
 ```rust
-// Planned when a second filter is needed (not built yet):
-// pub enum Filter { Flate, AsciiHex, Ascii85, Lzw, RunLength /* … */ }
-// pub struct DecodeParams { pub predictor: Predictor, /* EarlyChange, … */ }
-
-// Implemented (M1, PR 1); Flate is the only filter so far:
+// One module per filter, no shared Filter enum: the document layer
+// (Document::decode) walks a /Filter chain and calls each stage.
+// Flate (M1, PR 1):
 pub mod flate {
     pub fn decode(encoded: &[u8], predictor: Predictor, limit: usize) -> Result<Vec<u8>, DecodeError>;
     // As decode, plus the work actually done (input read, bytes inflated,
@@ -74,12 +72,22 @@ pub mod flate {
     pub fn output_limit_for_work(encoded_len: usize, predictor: Predictor, work: usize)
         -> Option<usize>;
 }
+// The same shape for the other general filters (#66, #68):
+pub mod lzw { pub fn decode_counted(encoded: &[u8], params: LzwParams, limit: usize)
+                  -> (Result<Vec<u8>, DecodeError>, usize);
+              pub fn prefix_extent(/* … */); }      // inline image data end
+pub mod ascii_hex { pub fn decode_counted(..); pub fn data_end(data: &[u8]) -> Result<usize, DecodeError>; }
+pub mod ascii85   { pub fn decode_counted(..); pub fn data_end(..); }
+pub mod run_length { pub fn decode_counted(..); pub fn prefix_extent(..); }
+// Image filters are not decoded; only where inline JPEG data ends:
+pub mod dct { pub fn data_end(data: &[u8]) -> (Result<usize, DecodeError>, usize); }
+
 pub fn reverse_predictor(data: Vec<u8>, predictor: Predictor, limit: usize)
     -> Result<Vec<u8>, DecodeError>;
 ```
 
 `DecodeError` distinguishes corrupt data, unsupported parameters and budget
-exhaustion. Building the parameters (today a `Predictor`) from a PDF
+exhaustion. Building the parameters (`Predictor`, `LzwParams`) from a PDF
 dictionary is the parser's job, so this crate never sees PDF objects.
 
 ## 4. strictpdf-parser
