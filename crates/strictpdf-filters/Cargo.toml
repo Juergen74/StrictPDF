@@ -1,6 +1,6 @@
 [package]
 name = "strictpdf-filters"
-description = "Bounded PDF stream decoders (Flate, predictors, ...) for StrictPDF."
+description = "Bounded PDF stream decoders (Flate, LZW, ASCIIHex, ASCII85, RunLength, predictors) for StrictPDF."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -18,7 +18,7 @@ Version 0.1.0, not published.
 | Crate | Responsibility |
 |---|---|
 | `strictpdf-core` | Shared primitives: object refs, spans, revisions, budgets |
-| `strictpdf-filters` | Bounded stream decoders (Flate with predictors) |
+| `strictpdf-filters` | Bounded stream decoders (Flate and LZW with predictors, ASCIIHex, ASCII85, RunLength) |
 | `strictpdf-parser` | Bytes to syntax and physical file structure, incremental and linearized |
 | `strictpdf-document` | Resolved, revision-bound document model |
 | `strictpdf-verification` | Profile-neutral evidence engine |
