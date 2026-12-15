@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use strictpdf_core::ObjRef;
+use strictpdf_core::{ObjRef, WorkBudget};
 
 use crate::{
     EntryKind, ObjectParse, ObjectStream, StructureLimits, SyntaxError, SyntaxErrorKind as Kind,
@@ -77,7 +77,12 @@ fn replace(pdf: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
 }
 
 fn xref(pdf: &[u8]) -> Result<XrefStream, SyntaxError> {
-    parse_xref_stream(pdf, XREF_OFFSET, StructureLimits::default())
+    parse_xref_stream(
+        pdf,
+        XREF_OFFSET,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
 }
 
 fn xref_error(pdf: &[u8], kind: Kind, detail: &str) {
@@ -321,13 +326,23 @@ fn unsupported_features_never_parse() {
 fn companion_streams_may_omit_root() {
     let pdf = replace(&standard(""), b"/Root 1 0 R", b"           ");
     xref_error(&pdf, Kind::InvalidRoot, "missing");
-    let parsed =
-        parse_companion_xref_stream(&pdf, XREF_OFFSET, StructureLimits::default()).unwrap();
+    let parsed = parse_companion_xref_stream(
+        &pdf,
+        XREF_OFFSET,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap();
     assert_eq!(parsed.root, None);
     assert_eq!(parsed.entries.len(), 3);
     let pdf = replace(&standard(""), b"/Root 1 0 R", b"/Root 1    ");
-    let error =
-        parse_companion_xref_stream(&pdf, XREF_OFFSET, StructureLimits::default()).unwrap_err();
+    let error = parse_companion_xref_stream(
+        &pdf,
+        XREF_OFFSET,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap_err();
     assert_eq!(error.kind, Kind::InvalidRoot);
 }
 
@@ -546,28 +561,40 @@ fn limits_are_resource_limits() {
         xref_entries: 2,
         ..StructureLimits::default()
     };
-    let error = parse_xref_stream(&pdf, XREF_OFFSET, limits).unwrap_err();
+    let error =
+        parse_xref_stream(&pdf, XREF_OFFSET, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
     let limits = StructureLimits {
         xref_section_bytes: 20,
         ..StructureLimits::default()
     };
-    let error = parse_xref_stream(&pdf, XREF_OFFSET, limits).unwrap_err();
+    let error =
+        parse_xref_stream(&pdf, XREF_OFFSET, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
     let limits = StructureLimits {
         object_number: 1,
         ..StructureLimits::default()
     };
-    let error = parse_xref_stream(&pdf, XREF_OFFSET, limits).unwrap_err();
+    let error =
+        parse_xref_stream(&pdf, XREF_OFFSET, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
     let limits = StructureLimits {
         xref_subsections: 1,
         ..StructureLimits::default()
     };
     let changed = replace(&pdf, b"/W [1 4 2]", b"/W [1 4 2] /Index [0 1 1 2]");
-    let error = parse_xref_stream(&changed, XREF_OFFSET, limits).unwrap_err();
+    let error =
+        parse_xref_stream(&changed, XREF_OFFSET, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
-    assert!(parse_xref_stream(&changed, XREF_OFFSET, StructureLimits::default()).is_ok());
+    assert!(
+        parse_xref_stream(
+            &changed,
+            XREF_OFFSET,
+            StructureLimits::default(),
+            &mut WorkBudget::unlimited()
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -586,7 +613,13 @@ fn stream_boundaries_never_fall_back() {
         "excess",
     );
     let not_stream = b"%PDF-1.7\n1 0 obj\n<< /Type /XRef >>\nendobj\n";
-    let error = parse_xref_stream(not_stream, 9, StructureLimits::default()).unwrap_err();
+    let error = parse_xref_stream(
+        not_stream,
+        9,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap_err();
     assert_eq!(error.kind, Kind::InvalidXrefStream);
 }
 
@@ -654,7 +687,7 @@ fn read_objstm(pdf: &[u8]) -> Result<ObjectStream, SyntaxError> {
     let ObjectParse::Complete(object) = parse_indirect_object(pdf, OBJSTM_OFFSET, limits)? else {
         panic!("fixture has a direct length");
     };
-    parse_object_stream(pdf, &object, limits)
+    parse_object_stream(pdf, &object, limits, &mut WorkBudget::unlimited())
 }
 
 fn objstm_error(pdf: &[u8], kind: Kind, detail: &str) -> SyntaxError {
@@ -915,11 +948,13 @@ fn unsupported_features_and_limits() {
     else {
         panic!("direct length");
     };
-    let error = parse_object_stream(&pdf, &object, limits).unwrap_err();
+    let error =
+        parse_object_stream(&pdf, &object, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
     limits.object_number = 4;
     limits.stream_bytes = 7;
-    let error = parse_object_stream(&pdf, &object, limits).unwrap_err();
+    let error =
+        parse_object_stream(&pdf, &object, limits, &mut WorkBudget::unlimited()).unwrap_err();
     assert_eq!(error.kind, Kind::ResourceLimit);
 }
 

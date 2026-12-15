@@ -1,8 +1,10 @@
 //! The validation pipeline: parser, document, verification, PDF/A rules.
 
-use strictpdf_core::{ByteSpan, Completeness, IncompleteReason, Limits, Provenance, WorkBudget};
+use strictpdf_core::{
+    BudgetKind, ByteSpan, Completeness, IncompleteReason, Limits, Provenance, WorkBudget,
+};
 use strictpdf_document::{Document, OpenOptions, RevisionPolicy};
-use strictpdf_parser::{StructureLimits, build_inventory};
+use strictpdf_parser::{StructureLimits, SyntaxErrorKind, build_inventory};
 use strictpdf_pdfa::{ConformanceStatus, Profile, RuleOutcome, evaluate};
 use strictpdf_verification::Verifier;
 
@@ -41,13 +43,18 @@ impl Validator {
 
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport {
         let mut budget = WorkBudget::new(self.limits);
-        let inventory = build_inventory(bytes, self.structure);
+        // The budget bounds the whole run, inventory construction included.
+        let inventory = build_inventory(bytes, self.structure, &mut budget);
         let mut stop = None;
         let (parsing, inventory) = match inventory {
             Ok(inventory) => (Completeness::Complete, Ok(inventory)),
             Err(error) => {
                 stop = Some(error.clone());
-                let reason = if error.is_inconclusive() {
+                let reason = if error.kind == SyntaxErrorKind::BudgetExhausted {
+                    IncompleteReason::BudgetExhausted {
+                        resource: BudgetKind::Work,
+                    }
+                } else if error.is_inconclusive() {
                     IncompleteReason::Unsupported {
                         feature: error.detail,
                     }

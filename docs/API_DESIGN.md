@@ -88,8 +88,12 @@ accounts for every byte or stops at the first structural problem.
 
 ```rust
 /// Every byte of the file assigned to a region; Err at the first problem.
-pub fn build_inventory(input: &[u8], limits: StructureLimits) -> Result<Inventory, SyntaxError>;
-pub fn parse_revisions(input: &[u8], limits: StructureLimits) -> Result<Vec<Revision>, SyntaxError>;
+/// Charges the run's WorkBudget for every section, object and gap read and
+/// every stream decoded; running out is SyntaxErrorKind::BudgetExhausted.
+pub fn build_inventory(input: &[u8], limits: StructureLimits, budget: &mut WorkBudget)
+    -> Result<Inventory, SyntaxError>;
+pub fn parse_revisions(input: &[u8], limits: StructureLimits, budget: &mut WorkBudget)
+    -> Result<Vec<Revision>, SyntaxError>;
 
 pub struct Inventory {
     pub header: Header,

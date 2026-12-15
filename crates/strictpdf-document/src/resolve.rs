@@ -344,8 +344,9 @@ impl Document<'_> {
             return Ok(found);
         }
         let physical = self.physical(offset, container)?;
+        let data = physical.stream_data.map_or(0, |data| data.len());
         budget
-            .charge(BudgetKind::Work, len_u64(physical.span.len()))
+            .charge(BudgetKind::Work, len_u64(physical.span.len() - data))
             .map_err(exhausted)?;
         let object = self
             .inventory
@@ -356,8 +357,13 @@ impl Document<'_> {
         limits.stream_bytes = limits
             .stream_bytes
             .min(usize::try_from(remaining).unwrap_or(usize::MAX));
-        let stream = parse_object_stream(self.input, &object, limits).map_err(|e| {
-            if e.kind == strictpdf_parser::SyntaxErrorKind::ResourceLimit
+        // Charges the decode it does.
+        let stream = parse_object_stream(self.input, &object, limits, budget).map_err(|e| {
+            if e.kind == strictpdf_parser::SyntaxErrorKind::BudgetExhausted {
+                IncompleteReason::BudgetExhausted {
+                    resource: BudgetKind::Work,
+                }
+            } else if e.kind == strictpdf_parser::SyntaxErrorKind::ResourceLimit
                 && limits.stream_bytes < self.limits.stream_bytes
             {
                 IncompleteReason::BudgetExhausted {

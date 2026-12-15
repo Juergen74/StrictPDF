@@ -14,7 +14,12 @@ use crate::{
 use test_pdf::{E, Pdf, zero};
 
 fn inventory(pdf: &Pdf) -> Inventory {
-    build_inventory(&pdf.bytes, StructureLimits::default()).unwrap()
+    build_inventory(
+        &pdf.bytes,
+        StructureLimits::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap()
 }
 
 fn open<'a>(pdf: &'a Pdf, inventory: &'a Inventory, policy: RevisionPolicy) -> Document<'a> {
@@ -594,7 +599,12 @@ fn at_revision_opens_the_same_file_at_another_revision() {
         &[(3, test_pdf::E::Used(at))],
         &format!("/Size 4 /Root 1 0 R /Prev {prev}"),
     );
-    let inventory = strictpdf_parser::build_inventory(&pdf.bytes, Default::default()).unwrap();
+    let inventory = strictpdf_parser::build_inventory(
+        &pdf.bytes,
+        Default::default(),
+        &mut WorkBudget::unlimited(),
+    )
+    .unwrap();
     let latest = Document::open(
         &pdf.bytes,
         &inventory,
