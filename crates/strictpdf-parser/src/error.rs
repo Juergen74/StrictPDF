@@ -26,6 +26,8 @@ pub enum SyntaxErrorKind {
     ResourceLimit,
     /// The shared work budget ran out while parsing file structure.
     BudgetExhausted,
+    /// The retained-bytes budget could not hold the file's inventory.
+    RetainedBudgetExhausted,
     /// Valid PDF that this parser stage does not accept (for example a
     /// structural keyword inside a plain object, or a number out of range).
     UnsupportedSyntax,
@@ -177,6 +179,7 @@ impl SyntaxError {
             self.kind,
             SyntaxErrorKind::ResourceLimit
                 | SyntaxErrorKind::BudgetExhausted
+                | SyntaxErrorKind::RetainedBudgetExhausted
                 | SyntaxErrorKind::NestingLimit
                 | SyntaxErrorKind::UnsupportedSyntax
                 | SyntaxErrorKind::UnownedBytes
