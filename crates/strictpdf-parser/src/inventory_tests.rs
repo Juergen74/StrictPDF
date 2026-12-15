@@ -773,3 +773,35 @@ fn inventory_work_is_charged_to_the_budget() {
     let error = build_inventory(&pdf.bytes, limits, &mut small).unwrap_err();
     assert_eq!(error.kind, Kind::BudgetExhausted);
 }
+
+/// Every white-space or comment run is a region of its own, so short
+/// comment lines cost 16 bytes of inventory per input byte. The region,
+/// object and compressed-member lists are held against the retained-bytes
+/// budget while the inventory lives.
+#[test]
+fn inventory_memory_is_held_against_the_retained_budget() {
+    let mut pdf = Pdf::new();
+    pdf.raw(&b"%\n".repeat(512 * 1024));
+    let catalog = pdf.obj(1, "<< /Type /Catalog >>");
+    pdf.classic(&[zero(), (1, E::Used(catalog))], "/Size 2 /Root 1 0 R");
+    let limits = StructureLimits::default();
+
+    let mut budget = WorkBudget::unlimited();
+    let inventory = build_inventory(&pdf.bytes, limits, &mut budget).unwrap();
+    assert!(inventory.regions.len() > 1_000_000);
+    let held = inventory.retained_bytes();
+    let regions = inventory.regions.len() * std::mem::size_of::<crate::Region>();
+    assert!(
+        held >= regions && held <= 2 * regions + 4096,
+        "{held} for {regions}"
+    );
+    assert_eq!(budget.retained().used(), held);
+    drop(inventory);
+    assert_eq!(budget.retained().used(), 0);
+
+    let mut small = WorkBudget::new(Limits::unlimited().with_retained_bytes(held / 2));
+    let error = build_inventory(&pdf.bytes, limits, &mut small).unwrap_err();
+    assert_eq!(error.kind, Kind::RetainedBudgetExhausted);
+    assert!(error.is_inconclusive());
+    assert_eq!(small.retained().used(), 0);
+}

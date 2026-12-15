@@ -9,8 +9,9 @@
 //! structure is reached through an offset the file itself declares.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
-use strictpdf_core::{ByteSpan, ObjRef, WorkBudget};
+use strictpdf_core::{ByteSpan, ObjRef, RetainedCharge, WorkBudget};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 use crate::lexer::{TokenKind, is_whitespace};
@@ -548,6 +549,8 @@ pub struct Inventory {
     pub linearization: Option<Linearization>,
     /// Per revision, its entries by object number (classic before companion).
     index: Vec<BTreeMap<u32, XrefEntry>>,
+    /// Retained bytes reserved for `regions`, `objects` and `compressed`.
+    retained: Retained,
 }
 
 /// The linearization parameter dictionary (ISO 32000-1 Annex F.2), the
@@ -565,6 +568,12 @@ pub struct Linearization {
 }
 
 impl Inventory {
+    /// Retained bytes reserved for the inventory's region, object and
+    /// compressed-member lists, held until it is dropped.
+    pub fn retained_bytes(&self) -> usize {
+        self.retained.0.bytes()
+    }
+
     /// The newest entry for `object` in revision `revision` or earlier: the
     /// cross-reference view as of that revision.
     pub fn entry_as_of(&self, revision: usize, object: u32) -> Option<(usize, &XrefEntry)> {
@@ -662,6 +671,7 @@ fn gap(
     end: usize,
     revision: usize,
     regions: &mut Vec<Region>,
+    retained: &mut Retaining,
 ) -> Result<(), SyntaxError> {
     let at = |i: usize| input.get(i).copied().unwrap_or(0);
     let mut pos = start;
@@ -691,17 +701,60 @@ fn gap(
                 "bytes between structures are not white space, a comment or an indexed object",
             ));
         };
-        regions.push(Region {
+        let region = Region {
             span: ByteSpan {
                 start: begin,
                 end: pos,
             },
             kind,
             revision,
-        });
+        };
+        retained.push(regions, region, begin)?;
     }
     Ok(())
 }
+
+/// Reserves retained bytes for the inventory's growing vectors as their
+/// capacity grows. White space and comment runs make a region each, so a
+/// file of short comment lines needs about 16 bytes of inventory per input
+/// byte; that memory is held against the run's `RetainedBytes` limit.
+struct Retaining {
+    charge: RetainedCharge,
+}
+
+impl Retaining {
+    fn push<T>(&mut self, items: &mut Vec<T>, item: T, offset: usize) -> Result<(), SyntaxError> {
+        if items.len() == items.capacity() {
+            let extra = items.capacity().max(16);
+            let bytes = extra.saturating_mul(std::mem::size_of::<T>());
+            if !self.charge.grow(bytes) {
+                return Err(fail(
+                    Kind::RetainedBudgetExhausted,
+                    offset,
+                    "retained-bytes budget cannot hold the file's inventory",
+                ));
+            }
+            items
+                .try_reserve_exact(extra)
+                .map_err(|_| SyntaxError::allocation(offset, "inventory allocation failed"))?;
+        }
+        items.push(item);
+        Ok(())
+    }
+}
+
+/// The retained-bytes reservation an [`Inventory`] holds while it lives.
+/// Clones share it; it takes no part in comparisons.
+#[derive(Debug, Clone)]
+struct Retained(Arc<RetainedCharge>);
+
+impl PartialEq for Retained {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Retained {}
 
 /// A structure a revision owns, before gaps are filled in.
 struct Owned {
@@ -765,6 +818,15 @@ pub fn build_inventory(
 ) -> Result<Inventory, SyntaxError> {
     let header = parse_header(input)?;
     let revisions = parse_revisions(input, limits, budget)?;
+    let mut retained = Retaining {
+        charge: budget.retain(0).map_err(|_| {
+            fail(
+                Kind::RetainedBudgetExhausted,
+                0,
+                "retained-bytes budget cannot hold the file's inventory",
+            )
+        })?,
+    };
     let mut index: Vec<BTreeMap<u32, XrefEntry>> = Vec::new();
     let mut regions = Vec::new();
     let mut objects: Vec<PhysicalObject> = Vec::new();
@@ -945,20 +1007,35 @@ pub fn build_inventory(
                 ));
             }
             SyntaxError::charge(budget, item.span.start - cursor, cursor)?;
-            gap(input, cursor, item.span.start, r, &mut regions)?;
-            regions.push(Region {
+            gap(
+                input,
+                cursor,
+                item.span.start,
+                r,
+                &mut regions,
+                &mut retained,
+            )?;
+            let region = Region {
                 span: item.span,
                 kind: item.kind,
                 revision: r,
-            });
+            };
+            retained.push(&mut regions, region, item.span.start)?;
             cursor = item.span.end;
             if let Some(object) = item.object {
                 located.insert(object.span.start, object);
-                objects.push(object);
+                retained.push(&mut objects, object, object.span.start)?;
             }
         }
         SyntaxError::charge(budget, revision.span.end.saturating_sub(cursor), cursor)?;
-        gap(input, cursor, revision.span.end, r, &mut regions)?;
+        gap(
+            input,
+            cursor,
+            revision.span.end,
+            r,
+            &mut regions,
+            &mut retained,
+        )?;
 
         // Compressed entries: the container must be an object stream known
         // as of this revision, holding this object at this index.
@@ -1037,13 +1114,18 @@ pub fn build_inventory(
                         "object stream does not hold this object at this index",
                     )
                 })?;
-            compressed.push(CompressedMember {
-                id: entry.id(),
-                revision: r,
-                container: container.id,
-                index: member_index,
-                member,
-            });
+            let at = entry.span.start;
+            retained.push(
+                &mut compressed,
+                CompressedMember {
+                    id: entry.id(),
+                    revision: r,
+                    container: container.id,
+                    index: member_index,
+                    member,
+                },
+                at,
+            )?;
         }
     }
 
@@ -1083,6 +1165,7 @@ pub fn build_inventory(
         compressed,
         linearization,
         index,
+        retained: Retained(Arc::new(retained.charge)),
     })
 }
 

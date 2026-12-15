@@ -198,7 +198,10 @@ except what the report needs.
 down. Each layer charges against it, the parser's inventory construction
 included (section, object and gap bytes read, xref and object stream
 decodes), so the public `Limits` bound the whole run. Charges are the work
-done; a worst case is used only to cap an operation before it starts. Exhaustion yields
+done; a worst case is used only to cap an operation before it starts. The
+inventory's region, object and compressed-member lists are held against the
+retained-bytes budget for as long as the inventory lives: one region per
+white-space or comment run can outgrow the input many times over. Exhaustion yields
 `Completeness::Incomplete(BudgetExhausted { .. })` at the point it happened.
 Caches (for example SFNT parsing) live in the layer that owns the work, not in
 the document context.
