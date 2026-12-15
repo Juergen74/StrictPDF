@@ -754,11 +754,11 @@ fn inventory_work_is_charged_to_the_budget() {
     let used = u64::MAX - unlimited.remaining(BudgetKind::Work);
     let decoded = u64::from(STREAMS) * 50_000;
     let file = u64::try_from(pdf.bytes.len()).unwrap();
-    // Every decode is charged (input, inflated and output bytes), and the
-    // charge stays linear in the file and the decoded data.
-    assert!(used >= 2 * decoded, "{used}");
+    // Every decode is charged (input and inflated bytes), and the charge
+    // stays linear in the file and the decoded data.
+    assert!(used >= decoded, "{used}");
     assert!(
-        used <= 2 * file + 2 * decoded + 2 * u64::from(STREAMS) * 64,
+        used <= 2 * file + decoded + u64::from(STREAMS) * 64,
         "{used}"
     );
 

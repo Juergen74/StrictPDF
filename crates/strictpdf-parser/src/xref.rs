@@ -7,7 +7,7 @@ use strictpdf_core::{BudgetKind, ByteSpan, ObjRef, WorkBudget};
 
 use crate::error::{SyntaxError, SyntaxErrorKind as Kind};
 use crate::lexer::{TokenKind, is_whitespace};
-use crate::structure::{ObjectParse, parse_indirect_object};
+use crate::structure::{ObjectParse, parse_indirect_object_reading};
 use crate::{Parser, StructureLimits, Value, ValueKind};
 
 /// The `startxref` / offset / `%%EOF` lines that end a file or revision.
@@ -783,7 +783,8 @@ pub fn verify_entries(
 }
 
 /// Parses one in-use entry's object. Returns the check and the bytes the
-/// parse read: up to the error, or the whole object without stream data.
+/// parse read: as far as it scanned, or the whole object without stream
+/// data.
 fn check_entry(
     input: &[u8],
     entry: &XrefEntry,
@@ -791,21 +792,14 @@ fn check_entry(
     limits: StructureLimits,
     ranges: &mut BTreeMap<usize, ByteSpan>,
 ) -> (EntryCheck, usize) {
-    let parsed = match parse_indirect_object(input, offset, limits) {
-        Err(error) => {
-            let read = error.offset.saturating_sub(offset).saturating_add(1);
-            return (EntryCheck::Failed(error), read);
-        }
+    let (parsed, read) = parse_indirect_object_reading(input, offset, limits);
+    let parsed = match parsed {
+        Err(error) => return (EntryCheck::Failed(error), read),
         Ok(parsed) => parsed,
     };
-    let (id, object_span, read) = match &parsed {
-        ObjectParse::Complete(o) => {
-            let data = o.stream.as_ref().map_or(0, |s| s.data.len());
-            (o.id, Some(o.span), o.span.len() - data)
-        }
-        ObjectParse::NeedsLength { id, data_start, .. } => {
-            (*id, None, data_start.saturating_sub(offset))
-        }
+    let (id, object_span) = match &parsed {
+        ObjectParse::Complete(o) => (o.id, Some(o.span)),
+        ObjectParse::NeedsLength { id, .. } => (*id, None),
     };
     let check = if id.num != entry.object {
         EntryCheck::Failed(fail(

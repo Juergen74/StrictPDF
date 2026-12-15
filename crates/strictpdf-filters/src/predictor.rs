@@ -59,14 +59,42 @@ pub fn reverse_predictor(
     predictor: Predictor,
     limit: usize,
 ) -> Result<Vec<u8>, DecodeError> {
+    reverse_predictor_counted(data, predictor, limit).0
+}
+
+/// As [`reverse_predictor`], and the bytes it wrote, also on failure.
+/// Without a predictor the data is passed through and nothing is written.
+pub(crate) fn reverse_predictor_counted(
+    data: Vec<u8>,
+    predictor: Predictor,
+    limit: usize,
+) -> (Result<Vec<u8>, DecodeError>, usize) {
     if predictor.mode == 1 {
         if data.len() > limit {
-            return Err(DecodeError::ResourceLimit(
-                "predictor decoded output limit exceeded",
-            ));
+            let error = DecodeError::ResourceLimit("predictor decoded output limit exceeded");
+            return (Err(error), 0);
         }
-        return Ok(data);
+        return (Ok(data), 0);
     }
+    let mut output = Vec::new();
+    match unpredict(&data, predictor, limit, &mut output) {
+        Ok(()) => {
+            let written = output.len();
+            (Ok(output), written)
+        }
+        Err(error) => {
+            let written = output.len();
+            (Err(error), written)
+        }
+    }
+}
+
+fn unpredict(
+    data: &[u8],
+    predictor: Predictor,
+    limit: usize,
+    output: &mut Vec<u8>,
+) -> Result<(), DecodeError> {
     let pixel_bits = predictor
         .colors
         .checked_mul(predictor.bits)
@@ -97,7 +125,22 @@ pub fn reverse_predictor(
         .ok_or(DecodeError::ResourceLimit(
             "predictor decoded output limit exceeded",
         ))?;
-    let mut output: Vec<u8> = Vec::with_capacity(size);
+    output
+        .try_reserve_exact(size)
+        .map_err(|_| DecodeError::ResourceLimit("predictor output allocation failed"))?;
+    unpredict_rows(data, png, row, bpp, stride, output)
+}
+
+/// Writes the rows of `data` into `output`, which keeps the rows written
+/// before a failure.
+fn unpredict_rows(
+    data: &[u8],
+    png: bool,
+    row: usize,
+    bpp: usize,
+    stride: usize,
+    output: &mut Vec<u8>,
+) -> Result<(), DecodeError> {
     for encoded_row in data.chunks_exact(stride) {
         let (tag, bytes) = match (png, encoded_row.split_first()) {
             (true, Some((tag, rest))) => (*tag, rest),
@@ -130,7 +173,7 @@ pub fn reverse_predictor(
             output.push(value.wrapping_add(prediction));
         }
     }
-    Ok(output)
+    Ok(())
 }
 
 #[cfg(test)]
