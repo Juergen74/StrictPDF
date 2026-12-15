@@ -1,8 +1,20 @@
 # Curated real-PDF corpus
 
-These 33 PDFs come unchanged from the veraPDF corpus. They let CI run real
-files without a download. The full corpus (312 files) stays local and
-git-ignored, and the opt-in tests read it from `STRICTPDF_CORPUS`.
+The default `cargo test` run reads 33 real PDFs from `tests/corpus`. That
+folder is git-ignored: `tools/fetch-test-corpus.sh` fills it and checks every
+file against `SHA256SUMS` in this folder.
+
+- 31 files come unchanged from the veraPDF corpus at the pinned commit. The
+  script copies them from the sparse checkout that
+  `tools/conformance/fetch-corpus.sh` keeps (default
+  `~/corpus/veraPDF-corpus`).
+- The 2 files in `linearize/` stay in the repository, here, because one is
+  a local derivative that upstream does not have, and the parser tests
+  embed both with `include_bytes!`. The script copies them to
+  `tests/corpus/linearize`.
+
+The full corpus (312 files) is used the same way, outside the repository:
+the opt-in tests read it from `STRICTPDF_CORPUS`.
 
 ## Source and licence
 
@@ -30,7 +42,8 @@ The upstream `pass`/`fail` in a name only applies to the one rule the name
 points to, often in PDF/A-1 or PDF/A-2. Isartor files are PDF/A-1b. The
 "Expect" column says what StrictPDF should find, based on the 0.8 parser
 classification and `docs/knowledge/PDF_EDGE_CASES.md`. It is not taken from
-the file name. The full SHA-256 hashes are in `SHA256SUMS`.
+the file name. The full SHA-256 hashes are in `SHA256SUMS`; paths are relative to
+`tests/corpus`.
 
 | File | Bytes | Expect | SHA-256 |
 |---|---:|---|---|
@@ -69,4 +82,4 @@ the file name. The full SHA-256 hashes are in `SHA256SUMS`.
 | `linearize/veraPDF test suite 6-5-1-t02-pass-a.pdf` | 10,227 | Plain, non-linearized | `68359ba672f95de5…` |
 
 The 3.9 MB `isartor-6-1-12-t01-fail-a.pdf` (about 40k objects) is a useful
-performance check. It is too large to commit, so it stays in the opt-in run.
+performance check. It stays in the opt-in run to keep the default tests fast.

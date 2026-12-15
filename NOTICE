@@ -3,12 +3,13 @@ Copyright (c) 2026 StrictPDF contributors. Licensed under the MIT License (see L
 
 This repository contains third-party test data:
 
-tests/corpus/
+tests/curated/linearize/ (and tests/corpus/, which tools/fetch-test-corpus.sh
+fills locally and which is not part of the repository)
   PDF files from the veraPDF Corpus, https://github.com/veraPDF/veraPDF-corpus
   (commit bb75f4f0073d9350dfd058c0162a367e6fadf25e), by the veraPDF Corpus
   contributors, licensed under Creative Commons Attribution 4.0 International
   (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
-  Provenance and changes: tests/corpus/README.md.
+  Provenance and changes: tests/curated/README.md.
   These files are not covered by the MIT License.
 
 crates/strictpdf-verification/src/content/glyph_list_names.rs

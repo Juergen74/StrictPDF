@@ -34,7 +34,7 @@ jobs:
           root="$RUNNER_TEMP/corpus-diff"
           rm -rf "$root" && mkdir -p "$root"
           for d in "$dir"/*/; do ln -s "$d" "$root/$(basename "$d")"; done
-          ln -s "$GITHUB_WORKSPACE/tests/corpus/linearize" "$root/linearize"
+          ln -s "$GITHUB_WORKSPACE/tests/curated/linearize" "$root/linearize"
           echo "STRICTPDF_CORPUS=$root" >> "$GITHUB_ENV"
       - name: Build
         run: cargo build --release --locked -p conformance -p corpus-diff
