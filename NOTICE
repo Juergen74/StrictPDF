@@ -1,19 +1,74 @@
 StrictPDF
-Copyright (c) 2026 StrictPDF contributors. Licensed under the MIT License (see LICENSE).
+Copyright (c) 2026 StrictPDF contributors
 
-This repository contains third-party test data:
+StrictPDF is licensed under the MIT License (see LICENSE). The parts listed
+below come from third parties and keep their own licences; they are not
+covered by the MIT License.
 
-tests/curated/linearize/ (and tests/corpus/, which tools/fetch-test-corpus.sh
-fills locally and which is not part of the repository)
-  PDF files from the veraPDF Corpus, https://github.com/veraPDF/veraPDF-corpus
-  (commit bb75f4f0073d9350dfd058c0162a367e6fadf25e), by the veraPDF Corpus
-  contributors, licensed under Creative Commons Attribution 4.0 International
-  (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
-  Provenance and changes: tests/curated/README.md.
-  These files are not covered by the MIT License.
 
-crates/strictpdf-verification/src/content/glyph_list_names.rs
-  The glyph names of the Adobe Glyph List 2.0, generated from glyphlist.txt
-  of https://github.com/adobe-type-tools/agl-aglfn, Copyright 2002-2019 Adobe,
-  under the BSD 3-Clause licence reproduced in that file's header.
-  This file is not covered by the MIT License.
+1. Adobe Glyph List 2.0 (compiled into strictpdf-verification)
+--------------------------------------------------------------
+
+crates/strictpdf-verification/src/content/glyph_list_names.rs holds the glyph
+names and Unicode values of the Adobe Glyph List 2.0, generated from
+glyphlist.txt of https://github.com/adobe-type-tools/agl-aglfn. It is compiled
+into the strictpdf-verification crate and so into every build of strictpdf.
+Anyone who distributes StrictPDF in binary form must pass on this notice.
+
+Copyright 2002-2019 Adobe (http://www.adobe.com/).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+Neither the name of Adobe nor the names of its contributors may be used to
+endorse or promote products derived from this software without specific
+prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+2. veraPDF Corpus test files (tests only, not compiled into any library)
+-----------------------------------------------------------------------
+
+tests/curated/linearize/ holds two PDF files used by the parser tests:
+
+- "veraPDF test suite 6-5-1-t02-pass-a.pdf", an unchanged copy of
+  PDF_A-2b/6.5 Action/6.5.1 General/veraPDF test suite 6-5-1-t02-pass-a.pdf
+  from the veraPDF Corpus, https://github.com/veraPDF/veraPDF-corpus,
+  commit bb75f4f0073d9350dfd058c0162a367e6fadf25e;
+- "veraPDF test suite 6-5-1-t02-pass-a-linearized.pdf", a derivative of that
+  file, changed only by linearizing it. The derivative is shared under the
+  same licence.
+
+"veraPDF Corpus" by the veraPDF Corpus contributors is licensed under
+Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/. Details: tests/curated/README.md.
+
+tests/corpus/ is not part of the repository: tools/fetch-test-corpus.sh fills
+it locally from the same corpus, under the same licence.
+
+
+3. veraPDF validation profile (identifiers only)
+------------------------------------------------
+
+The PDF/A-3b rule identifiers (such as R-6.1.2-1) are those of PDFA-3B.xml in
+veraPDF-validation-profiles, https://github.com/veraPDF/veraPDF-validation-profiles,
+commit fc5a92f2f8019232cc8890598a0f3a635588283f, licensed under CC BY 4.0. They
+are used as cross-references; the profile itself is not included, and the
+rule descriptions in StrictPDF are its own wording.

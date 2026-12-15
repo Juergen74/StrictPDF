@@ -100,5 +100,15 @@ Minimum supported Rust version: 1.95.
 
 ## License
 
-MIT. The veraPDF corpus PDFs (`tests/curated/linearize`, and `tests/corpus`
-once fetched) are CC BY 4.0; see `NOTICE`.
+StrictPDF is MIT-licensed (`LICENSE`). Two third-party parts keep their own
+licences; `NOTICE` lists them with their full terms:
+
+- `strictpdf-verification` compiles in the Adobe Glyph List 2.0
+  (BSD 3-Clause), so its licence is `MIT AND BSD-3-Clause`. A binary
+  distribution of StrictPDF must pass on that notice.
+- The two test PDFs in `tests/curated/linearize` (and `tests/corpus` once
+  fetched) come from the veraPDF Corpus, CC BY 4.0. They are test data only.
+
+Rule identifiers such as `R-6.1.2-1` refer to the veraPDF PDF/A-3B validation
+profile (CC BY 4.0). The ISO standards are cited by clause number only; their
+text is not part of this repository.
