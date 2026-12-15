@@ -35,6 +35,14 @@ ISO 19005-3 disagree, the notes say so.
   `partial` = evaluator existed but only for a documented subset of
   documents (it never produced a pass outside that subset); `none` = no
   evaluator. Totals: 3 impl, 89 partial, 54 none.
+
+  The rewrite evaluates all 146 rules since #42. Where a row has been
+  reviewed for the rewrite, this column says `full` and the last column
+  names the PR (31 rows so far). The other rows still show the 0.8 value and
+  0.8's limits: they are not re-classified yet, so read them as history,
+  not as the rewrite's coverage. The rewrite's measured correctness is the
+  conformance run (`tools/conformance`: 962 of 998 veraPDF test files as
+  expected, 36 explained deviations).
 - **Known limits in 0.8**: first sentences of the 0.8 scope note. They tell
   the rewrite which sub-cases were *not* covered and so have no regression
   evidence yet.
@@ -777,7 +785,7 @@ Five veraPDF PDF_A-2b fail files are decided this way (6-1-4-t01-fail-a,
 0.8 also had four failure-only checks with ISO clause ids. They never count
 toward the 146 and can never produce a pass. The fourth, the inline-image
 Interpolate check, became part of R-6.2.8-3 in #47 (veraPDF's
-`PDInlineImage` is a `PDXImage`).
+`PDInlineImage` is a `PDXImage`). The three below are not ported yet.
 
 | Id | What fails | Notes |
 |---|---|---|

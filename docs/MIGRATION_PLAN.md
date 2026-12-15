@@ -1,6 +1,7 @@
 # StrictPDF migration plan
 
-**Status:** draft, 2026-12-14. Based on a survey of `StrictPDF-reference`
+**Status:** written 2026-12-14, reviewed 2026-12-15. M0 to M5 are done
+and M6 has begun (linearized files, #50); see §6. Based on a survey of `StrictPDF-reference`
 (package `strictpdf` 0.8.192, commit `881f475`). The reference stays read-only;
 nothing here edits it.
 
@@ -178,27 +179,28 @@ PDF_A-2b PDF_A-3b`.
 
 ## 6. Milestones
 
-| # | Milestone | Done when |
-|---|---|---|
-| M0 | Workspace skeleton | Empty crates, `deny.toml`, layer check, CI green |
-| M1 | Parser crate | Lexer, objects, classic + stream xref, object streams, incremental revisions, inventory; reference parser tests ported and passing |
-| M2 | **Vertical slice** | `validate_pdfa3b` runs core → filters → parser → document → verification → pdfa → facade for 2–3 simple rules (file header §6.1.2, trailer ID §6.1.3, metadata presence §6.6.2.1); corpus harness runs end to end |
-| M3 | Document crate complete | Resolver, revisions, catalog, pages, resources, stream access |
-| M4 | Verification, by fact family | One family at a time (metadata, output intents, fonts, colour, content, annotations, …), each paired with its PDF/A rules so every step yields real rule results |
-| M5 | Parity | Harness shows no regressions against baseline B across all 146 profile ids |
-| M6 | Beyond parity | Remaining profile rules, linearization, then additional profiles |
+| # | Milestone | Done when | State |
+|---|---|---|---|
+| M0 | Workspace skeleton | Empty crates, `deny.toml`, layer check, CI green | done |
+| M1 | Parser crate | Lexer, objects, classic + stream xref, object streams, incremental revisions, inventory; reference parser tests ported and passing | done (#1–#4, #7) |
+| M2 | **Vertical slice** | `validate_pdfa3b` runs core → filters → parser → document → verification → pdfa → facade for 2–3 simple rules (file header §6.1.2, trailer ID §6.1.3, metadata presence §6.6.2.1); corpus harness runs end to end | done (#8, #9) |
+| M3 | Document crate complete | Resolver, revisions, catalog, pages, resources, stream access | done (#8, #10–#12) |
+| M4 | Verification, by fact family | One family at a time (metadata, output intents, fonts, colour, content, annotations, …), each paired with its PDF/A rules so every step yields real rule results | done (#13–#44) |
+| M5 | Parity | Harness shows no regressions against baseline B across all 146 profile ids | done (#42); rule correctness against oracle A #45–#49 |
+| M6 | Beyond parity | Remaining profile rules, linearization, then additional profiles | in progress: linearization done (#50) |
 
-M1 status: delivered in PRs #1–#5. `build_inventory` accounts for every byte
+M1 status: delivered in PRs #1–#4 and #7. `build_inventory` accounts for every byte
 of 291 of the 312 corpus files. The rest are genuinely malformed files, or
 linearized and external-stream files, which are reported as inconclusive
-(`SyntaxError::is_inconclusive`) until linearization lands in M6.
+(`SyntaxError::is_inconclusive`) until linearization lands in M6 (since #50: 300 of 310, see M6 status).
 
 M2 status: the document layer the slice needs landed in PR #8 (open,
 effective xref, resolution, trailer, Catalog). The slice itself is PR #9:
 R-6.1.2-1, R-6.1.3-1 and R-6.6.2.1-1 run end to end, and `tools/corpus-diff`
 compares every implemented rule with the 0.8 baseline (no regressions on
 310 corpus files; R-6.6.2.1-1 is newly decided on 172 files, R-6.1.3-1 on 2).
-The rest of the document crate (M3) follows.
+The rest of the document crate (M3) followed in #10 to #12, and the
+verification fact families with their rules (M4) in #13 to #44.
 
 M5 status: all 146 rules are evaluated since #42, and `tools/corpus-diff`
 reports no regressions against baseline B on 308 corpus files. The pdfa
@@ -226,11 +228,13 @@ Hint tables are not decoded: no rule reads them.
 M2 deliberately comes right after a *minimal* M1: the slice may start before
 object streams and linearization are ported, to test the interfaces early.
 
-## 7. Decisions needed from Jonny before code
+## 7. Decisions taken before code
 
-1. Go ahead with M0 (create the workspace skeleton, Cargo files, `deny.toml`, CI)?
-2. `git init` the new folder and push to a new GitHub repository?
-3. Corpus oracle B: OK to make a temporary copy of the reference to export the
-   old native results?
-4. Old public API compatibility (API_DESIGN §8): recommendation is not to keep
-   it exactly.
+All four were settled before M0: the workspace was created, the code lives
+in the private `Juergen74/StrictPDF` repository, baseline B was exported
+from a temporary copy of the reference (`tests/baseline/README.md`), and the
+public API does not keep exact 0.8 compatibility (API_DESIGN §8).
+
+Remaining M6 candidates: hint-table decoding (no PDF/A-3b rule reads it),
+filters other than Flate, the three 0.8 supplementary checks not yet ported
+(PDFA_RULE_NOTES §5), and further profiles such as PDF/A-2b or PDF/A-3u.

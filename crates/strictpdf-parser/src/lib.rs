@@ -3,12 +3,14 @@
 //!
 //! Knows nothing about document semantics or PDF/A. See `docs/ARCHITECTURE.md` section 4.3.
 //!
-//! Implemented so far: the [`lexer`], the object [`Parser`], the file header,
+//! Contents: the [`lexer`], the object [`Parser`], the file header,
 //! indirect objects and streams ([`parse_indirect_object`]), classic
 //! cross-reference sections with trailer and footer ([`parse_xref_section`]),
 //! cross-reference streams ([`parse_xref_stream`]), object streams
-//! ([`parse_object_stream`]), incremental revisions ([`parse_revisions`]) and
-//! the physical inventory of the whole file ([`build_inventory`]).
+//! ([`parse_object_stream`]), incremental revisions ([`parse_revisions`]),
+//! linearized files ([`MainSection`], [`Linearization`]), the physical
+//! inventory of the whole file ([`build_inventory`]) and the content-stream
+//! tokenizer ([`content`]).
 
 pub mod content;
 mod decode;

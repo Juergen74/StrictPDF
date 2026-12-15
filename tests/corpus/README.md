@@ -42,7 +42,7 @@ the file name. The full SHA-256 hashes are in `SHA256SUMS`.
 | `Isartor test files/PDFA-1b/6.1 File structure/6.1.10 Filters/isartor-6-1-10-t01-fail-b.pdf` | 9,137 | Same | `fc0a1efc1a75d08e…` |
 | `Isartor test files/PDFA-1b/6.1 File structure/6.1.2 File header/isartor-6-1-2-t01-fail-a.pdf` | 2,536 | Header not at byte 0 | `dc1584f04f81d1d6…` |
 | `Isartor test files/PDFA-1b/6.1 File structure/6.1.3 File trailer/isartor-6-1-3-t03-fail-a.pdf` | 2,522 | Missing final `%%EOF`: ending not established | `d0210a7cb261768c…` |
-| `Isartor test files/PDFA-1b/6.1 File structure/6.1.3 File trailer/isartor-6-1-3-t04-fail-a.pdf` | 3,261 | Linearized; trailer does not lead to the final `startxref` | `e6b6589ac871e9a1…` |
+| `Isartor test files/PDFA-1b/6.1 File structure/6.1.3 File trailer/isartor-6-1-3-t04-fail-a.pdf` | 3,261 | Linearized: the file-final `startxref` names the first-page section, which links forward to the main one; parsed as one revision since #50 | `e6b6589ac871e9a1…` |
 | `Isartor test files/PDFA-1b/6.1 File structure/6.1.4 Cross reference trailer/isartor-6-1-4-t01-fail-a.pdf` | 2,541 | Malformed xref subsection header (two spaces) | `9e246e8d7fc54a1d…` |
 | `Isartor test files/PDFA-1b/6.1 File structure/6.1.4 Cross reference trailer/isartor-6-1-4-t02-fail-a.pdf` | 2,545 | Malformed xref subsection header | `b055e96a48a9d9f9…` |
 | `Isartor test files/PDFA-1b/6.1 File structure/6.1.7 Stream objects/isartor-6-1-7-t01-fail-a.pdf` | 2,521 | Invalid: space after `stream` instead of EOL | `37d278f274afcf61…` |

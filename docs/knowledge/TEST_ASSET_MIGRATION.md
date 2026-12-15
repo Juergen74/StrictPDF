@@ -1,6 +1,12 @@
 # Test assets worth migrating
 
-**Status:** inventory only, 2026-12-14. Nothing has been moved yet. Source:
+**Status:** inventory written 2026-12-14; reviewed 2026-12-15. Moved so
+far: the curated set of §1.3 (33 files in `tests/corpus`, #6), the 0.8
+baseline (`tests/baseline`), and the scenarios of the parser, document,
+verification and rule tests, rewritten against the new APIs, mostly with
+`tools/test-pdf` fixtures rather than ported file by file. Not ported: the
+download script (§1.2); `tools/conformance` documents a sparse clone of the
+veraPDF corpus instead (MIGRATION_PLAN §5). Source:
 `StrictPDF-reference` 0.8.192 (commit `881f475`) and the local corpus on
 Jonny's Mac (`StrictPDF-reference/test-data/verapdf-corpus`, git-ignored).
 
@@ -52,7 +58,7 @@ not from the file name.
 | `ISO 32000-1/veraPDF test suite 6-8-2-2-t01-fail-d.pdf` | Physical, trailer, page tree verified; one classic xref | 0.8's positive real-file baseline (3,381 bytes) |
 | `Isartor…/6.1.2 File header/isartor-6-1-2-t01-fail-a.pdf` | Header not at byte 0 | Header placement |
 | `Isartor…/6.1.3 File trailer/isartor-6-1-3-t03-fail-a.pdf` | Ending not established (missing `%%EOF`) | Footer |
-| `Isartor…/6.1.3 File trailer/isartor-6-1-3-t04-fail-a.pdf` | Linearized; trailer does not lead to final `startxref` | Linearization exception (EDGE_CASES §8) |
+| `Isartor…/6.1.3 File trailer/isartor-6-1-3-t04-fail-a.pdf` | Linearized; trailer does not lead to final `startxref` | Linearization exception (EDGE_CASES §8); parsed since #50 |
 | `Isartor…/6.1.4 Cross reference trailer/isartor-6-1-4-t01-fail-a.pdf` | Malformed subsection header (two spaces) | Classic xref |
 | `Isartor…/6.1.4 Cross reference trailer/isartor-6-1-4-t02-fail-a.pdf` | Malformed subsection header | Classic xref |
 | `Isartor…/6.2.3.3 Uncalibrated colour spaces/isartor-6-2-3-3-t03-fail-a.pdf` | Bad 20-byte entry separators | Classic xref rows |

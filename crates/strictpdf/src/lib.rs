@@ -8,9 +8,10 @@
 //! assert!(!report.is_compliant());
 //! ```
 //!
-//! **Status:** the PDF/A-3b profile is only partly implemented, so no file
-//! is reported `Compliant` yet. A `NonCompliant` result is always backed by a
-//! confirmed violation. See `docs/MIGRATION_PLAN.md` for the milestones.
+//! **Status:** all 146 rules of the PDF/A-3b profile are evaluated. A file
+//! is `Compliant` only when parsing is complete and every rule passed or does
+//! not apply. A `NonCompliant` result is always backed by a confirmed
+//! violation. See `docs/MIGRATION_PLAN.md` for the milestones.
 
 mod report;
 mod validator;

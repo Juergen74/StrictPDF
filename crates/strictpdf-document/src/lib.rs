@@ -1,5 +1,7 @@
 //! Syntax to a resolved, revision-bound document: effective cross-reference
-//! view and trailer, object resolution with provenance, and the Catalog.
+//! view and trailer, object resolution with provenance, the Catalog, stream
+//! access, the page tree with inherited attributes and boxes, resources,
+//! and the effective version with extensions.
 //!
 //! Knows nothing about PDF/A. It answers "what does this reference point to
 //! in the selected revision, and where did it come from?", and says

@@ -183,8 +183,8 @@ static PDFA3B: Profile = Profile {
 };
 
 impl Profile {
-    /// ISO 19005-3 conformance level B. Partially implemented; see
-    /// [`Profile::is_complete`].
+    /// ISO 19005-3 conformance level B, all 146 rules of the pinned profile
+    /// (see [`Profile::is_complete`]).
     pub fn pdfa3b() -> &'static Self {
         &PDFA3B
     }
