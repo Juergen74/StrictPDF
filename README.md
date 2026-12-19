@@ -27,7 +27,7 @@ is not a certification.
 
 ```toml
 [dependencies]
-strictpdf = { git = "https://github.com/Juergen74/StrictPDF", tag = "v1.0.0" }
+strictpdf = { git = "https://github.com/Juergen74/StrictPDF", tag = "v1.1.0" }
 ```
 
 Only the `strictpdf` facade has a stability promise; the inner crates may
@@ -60,6 +60,19 @@ for finding in &report.findings {
 // Tighter limits for untrusted input:
 let validator = strictpdf::Validator::pdfa3b()
     .with_limits(strictpdf::Limits::default().with_work(64 << 20));
+
+// The embedded Factur-X / ZUGFeRD XML, read in the same run:
+let report = strictpdf::Validator::pdfa3b()
+    .with_associated_files(true)
+    .validate(&bytes);
+if let Some(xml) = report
+    .associated_files
+    .as_ref()
+    .and_then(|files| files.factur_x_xml())
+    .and_then(|file| file.data())
+{
+    // hand `xml` to an XML validator
+}
 ```
 
 ## Tools

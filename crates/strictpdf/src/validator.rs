@@ -24,6 +24,7 @@ pub fn validate_pdfa3b(bytes: &[u8]) -> ValidationReport {
 pub struct Validator {
     profile: &'static Profile,
     limits: Limits,
+    associated_files: bool,
 }
 
 impl Validator {
@@ -31,12 +32,32 @@ impl Validator {
         Self {
             profile: Profile::pdfa3b(),
             limits: Limits::default(),
+            associated_files: false,
         }
     }
 
     /// The limits for each run; see [`Limits`].
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// Also return the document's embedded files, with their decoded data,
+    /// and its Factur-X metadata, in [`ValidationReport::associated_files`].
+    /// Off by default. The validation result does not change.
+    ///
+    /// The files are read in the same run, within the same [`Limits`]; the
+    /// data returned is capped by [`Limits::associated_file_bytes`].
+    ///
+    /// ```
+    /// let validator = strictpdf::Validator::pdfa3b().with_associated_files(true);
+    /// let report = validator.validate(b"not a pdf");
+    /// let files = report.associated_files.unwrap_or_default();
+    /// assert!(files.files.is_empty());
+    /// assert!(files.incomplete.is_some());
+    /// ```
+    pub fn with_associated_files(mut self, enabled: bool) -> Self {
+        self.associated_files = enabled;
         self
     }
 
@@ -101,11 +122,21 @@ impl Validator {
             verifier = verifier.stopped_by(stop);
         }
         let report = evaluate(self.profile, &mut verifier, &parsing, &mut budget);
-        to_report(&report, &parsing)
+        let mut report = to_report(&report, &parsing);
+        if self.associated_files {
+            // After the rules, so that reading the files cannot take budget
+            // the rules needed.
+            report.associated_files = Some(crate::associated::collect(
+                &mut verifier,
+                self.limits.associated_file_bytes,
+                &mut budget,
+            ));
+        }
+        report
     }
 }
 
-fn obj(r: strictpdf_core::ObjRef) -> ObjRef {
+pub(crate) fn obj(r: strictpdf_core::ObjRef) -> ObjRef {
     ObjRef::new(r.num, r.generation)
 }
 
@@ -128,7 +159,7 @@ fn location(provenance: &Provenance) -> Option<Location> {
     (location != Location::default()).then_some(location)
 }
 
-fn reason(reason: &IncompleteReason) -> Reason {
+pub(crate) fn reason(reason: &IncompleteReason) -> Reason {
     match reason {
         IncompleteReason::BudgetExhausted { resource } => Reason::LimitReached {
             resource: match resource {
@@ -221,5 +252,6 @@ fn to_report(
         findings,
         rules,
         coverage,
+        associated_files: None,
     }
 }

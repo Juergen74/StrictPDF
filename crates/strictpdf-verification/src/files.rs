@@ -10,7 +10,7 @@
 //! elements, pages, annotations, XObjects and marked content, which is
 //! nearly every place `/AF` can be, so every `/AF` array counts here.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use strictpdf_core::{
     BudgetKind, ByteSpan, Completeness, IncompleteReason, ObjRef, Provenance, WorkBudget,
@@ -79,6 +79,52 @@ pub enum EmbeddedFileParams {
 pub(crate) struct FileFacts {
     pub specs: Facts<FileSpecFact>,
     pub embedded: Facts<EmbeddedFileFact>,
+    /// One per observation of `specs`, in the same order; empty unless
+    /// collected with details.
+    pub spec_details: Vec<SpecDetail>,
+    /// The `/Params` entries of each embedded file stream; empty unless
+    /// collected with details.
+    pub params_details: HashMap<ObjRef, ParamsDetail>,
+    /// The file specifications the Catalog's own `/AF` refers to.
+    pub catalog_associated: HashSet<ObjRef>,
+}
+
+/// What a file specification names and holds, beyond its facts. Read only
+/// for [`crate::Verifier::embedded_file_contents`], never for validation,
+/// so that reading it cannot change any rule's evidence.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct SpecDetail {
+    /// `/F`, as stored.
+    pub file_name: Option<Vec<u8>>,
+    /// `/UF`, as stored.
+    pub unicode_file_name: Option<Vec<u8>>,
+    /// `/Desc`, as stored.
+    pub description: Option<Vec<u8>>,
+    /// The embedded file streams of `/EF`, each once, in key order.
+    pub streams: Vec<ObjRef>,
+}
+
+/// Entries of an embedded file stream's `/Params` dictionary (ISO 32000-1
+/// Table 46), as stored.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct ParamsDetail {
+    pub size: Option<u64>,
+    pub creation_date: Option<Vec<u8>>,
+    pub mod_date: Option<Vec<u8>>,
+    pub checksum: Option<Vec<u8>>,
+}
+
+impl FileFacts {
+    /// Facts for a file without a document.
+    pub(crate) fn unknown(reason: &IncompleteReason) -> Self {
+        Self {
+            specs: Facts::unknown(reason.clone()),
+            embedded: Facts::unknown(reason.clone()),
+            spec_details: Vec::new(),
+            params_details: HashMap::new(),
+            catalog_associated: HashSet::new(),
+        }
+    }
 }
 
 struct Stop;
@@ -94,9 +140,24 @@ struct Collector<'d, 'a> {
     embedded: Vec<Observation<EmbeddedFileFact>>,
     streams: HashSet<ObjRef>,
     gap: Option<IncompleteReason>,
+    /// Read [`SpecDetail`] and [`ParamsDetail`] as well.
+    detailed: bool,
+    spec_details: Vec<SpecDetail>,
+    params_details: HashMap<ObjRef, ParamsDetail>,
+    catalog_associated: HashSet<ObjRef>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> FileFacts {
+    collect_with(document, false, budget)
+}
+
+/// [`collect`], with the details of every file specification and
+/// embedded file stream.
+pub(crate) fn collect_detailed(document: &Document<'_>, budget: &mut WorkBudget) -> FileFacts {
+    collect_with(document, true, budget)
+}
+
+fn collect_with(document: &Document<'_>, detailed: bool, budget: &mut WorkBudget) -> FileFacts {
     let mut collector = Collector {
         document,
         queue: VecDeque::new(),
@@ -108,6 +169,10 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> FileF
         embedded: Vec::new(),
         streams: HashSet::new(),
         gap: None,
+        detailed,
+        spec_details: Vec::new(),
+        params_details: HashMap::new(),
+        catalog_associated: HashSet::new(),
     };
     let _ = collector.walk(budget);
     let mut specs = collector.specs;
@@ -129,6 +194,9 @@ pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> FileF
             observations: collector.embedded,
             completeness,
         },
+        spec_details: collector.spec_details,
+        params_details: collector.params_details,
+        catalog_associated: collector.catalog_associated,
     }
 }
 
@@ -151,6 +219,9 @@ impl Collector<'_, '_> {
         let document = self.document;
         match document.catalog(budget) {
             Ok(catalog) => {
+                if self.detailed {
+                    self.catalog_af(catalog.dictionary(), budget);
+                }
                 self.embedded_files_tree(catalog.dictionary(), catalog.object.origin, budget)?;
             }
             Err(CatalogError::Incomplete(reason)) => return self.gap(reason),
@@ -249,9 +320,12 @@ impl Collector<'_, '_> {
         if !typed && !in_tree {
             return Ok(());
         }
-        let Some(fact) = self.file_spec(dictionary, origin, budget)? else {
+        let Some((fact, detail)) = self.file_spec(dictionary, origin, budget)? else {
             return Ok(());
         };
+        if self.detailed {
+            self.spec_details.push(detail);
+        }
         self.specs.push(Observation {
             fact: FileSpecFact {
                 object: top.then_some(origin.id),
@@ -304,7 +378,7 @@ impl Collector<'_, '_> {
         dictionary: &Dictionary,
         origin: ObjectOrigin,
         budget: &mut WorkBudget,
-    ) -> Result<Option<FileSpecFact>, Stop> {
+    ) -> Result<Option<(FileSpecFact, SpecDetail)>, Stop> {
         let string = |value: &Option<ValueRef<'_>>| {
             value
                 .as_ref()
@@ -325,38 +399,120 @@ impl Collector<'_, '_> {
             Err(()) => return Ok(None),
         };
         let has_embedded_file = !matches!(dictionary.get(b"EF"), Lookup::Missing);
+        let mut detail = SpecDetail::default();
         if let Ok(Some(ef)) = self.read(dictionary, b"EF", origin, budget)?
             && let Some(files) = ef.value().as_dictionary()
         {
             for entry in files.iter() {
-                self.embedded_file(&entry.value, budget)?;
+                if let Some(stream) = self.embedded_file(&entry.value, budget)?
+                    && !detail.streams.contains(&stream)
+                {
+                    detail.streams.push(stream);
+                }
             }
         }
-        Ok(Some(FileSpecFact {
-            object: None,
-            in_embedded_files: false,
-            has_embedded_file,
-            has_file_name: string(&f),
-            has_unicode_file_name: string(&uf),
-            relationship,
-            associated: false,
-        }))
+        if self.detailed {
+            let text =
+                |value: &Option<ValueRef<'_>>| value.as_ref().and_then(|v| string_bytes(v.value()));
+            detail.file_name = text(&f);
+            detail.unicode_file_name = text(&uf);
+            detail.description = self.peek_string(dictionary, b"Desc", budget);
+        }
+        Ok(Some((
+            FileSpecFact {
+                object: None,
+                in_embedded_files: false,
+                has_embedded_file,
+                has_file_name: string(&f),
+                has_unicode_file_name: string(&uf),
+                relationship,
+                associated: false,
+            },
+            detail,
+        )))
     }
 
-    fn embedded_file(&mut self, value: &Value, budget: &mut WorkBudget) -> Result<(), Stop> {
+    /// Reads `key` for details only: a problem is no gap, just no value.
+    fn peek<'v>(
+        &self,
+        dictionary: &'v Dictionary,
+        key: &[u8],
+        budget: &mut WorkBudget,
+    ) -> Option<ValueRef<'v>> {
+        match self.document.field(dictionary, key, budget) {
+            Field::Present(_, Deref::Value(value)) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn peek_string(
+        &self,
+        dictionary: &Dictionary,
+        key: &[u8],
+        budget: &mut WorkBudget,
+    ) -> Option<Vec<u8>> {
+        self.peek(dictionary, key, budget)
+            .and_then(|v| string_bytes(v.value()))
+    }
+
+    /// Records the file specifications of the Catalog's `/AF`.
+    fn catalog_af(&mut self, catalog: &Dictionary, budget: &mut WorkBudget) {
+        if let Some(af) = self.peek(catalog, b"AF", budget) {
+            for item in af.value().as_array().unwrap_or_default() {
+                if let Some(reference) = item.as_reference() {
+                    self.catalog_associated.insert(reference);
+                }
+            }
+        }
+    }
+
+    /// The `/Params` entries of an embedded file stream, for details.
+    fn params_detail(&self, stream: &Dictionary, budget: &mut WorkBudget) -> ParamsDetail {
+        let Some(params) = self.peek(stream, b"Params", budget) else {
+            return ParamsDetail::default();
+        };
+        let Some(params) = params.value().as_dictionary() else {
+            return ParamsDetail::default();
+        };
+        ParamsDetail {
+            size: self
+                .peek(params, b"Size", budget)
+                .and_then(|v| v.value().as_integer())
+                .and_then(|n| u64::try_from(n).ok()),
+            creation_date: self.peek_string(params, b"CreationDate", budget),
+            mod_date: self.peek_string(params, b"ModDate", budget),
+            checksum: self.peek_string(params, b"CheckSum", budget),
+        }
+    }
+
+    /// Records an embedded file stream once. Returns the stream when it
+    /// has an [`EmbeddedFileFact`], now or from an earlier visit.
+    fn embedded_file(
+        &mut self,
+        value: &Value,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<ObjRef>, Stop> {
         let stream = match self.document.deref(value, budget) {
             Deref::Value(v) => match v.object() {
                 Some(object) if object.stream.is_some() => std::sync::Arc::clone(object),
-                _ => return Ok(()),
+                _ => return Ok(None),
             },
-            Deref::Incomplete(reason) => return self.gap(reason),
-            _ => return Ok(()),
+            Deref::Incomplete(reason) => {
+                self.gap(reason)?;
+                return Ok(None);
+            }
+            _ => return Ok(None),
         };
-        if !self.streams.insert(stream.origin.id) {
-            return Ok(());
+        let id = stream.origin.id;
+        if !self.streams.insert(id) {
+            if !self.detailed {
+                return Ok(None);
+            }
+            let recorded = self.embedded.iter().any(|o| o.fact.stream == id);
+            return Ok(recorded.then_some(id));
         }
         let Some(dictionary) = stream.body.as_dictionary() else {
-            return Ok(());
+            return Ok(None);
         };
         let subtype = match self.read(dictionary, b"Subtype", stream.origin, budget)? {
             Ok(None) => NameEntry::Absent,
@@ -364,7 +520,7 @@ impl Collector<'_, '_> {
                 .value()
                 .as_name()
                 .map_or(NameEntry::Malformed, |n| NameEntry::Name(n.to_vec())),
-            Err(()) => return Ok(()),
+            Err(()) => return Ok(None),
         };
         let params = match self.read(dictionary, b"Params", stream.origin, budget)? {
             Ok(None) => EmbeddedFileParams::Absent,
@@ -381,11 +537,11 @@ impl Collector<'_, '_> {
                                 EmbeddedFileParams::ModDateNotAString
                             }
                         }
-                        Err(()) => return Ok(()),
+                        Err(()) => return Ok(None),
                     }
                 }
             },
-            Err(()) => return Ok(()),
+            Err(()) => return Ok(None),
         };
         self.embedded.push(Observation {
             fact: EmbeddedFileFact {
@@ -395,7 +551,11 @@ impl Collector<'_, '_> {
             },
             provenance: stream.origin.provenance(),
         });
-        Ok(())
+        if self.detailed {
+            let detail = self.params_detail(dictionary, budget);
+            self.params_details.insert(id, detail);
+        }
+        Ok(Some(id))
     }
 
     /// Marks the values of the Catalog's `/Names /EmbeddedFiles` tree.
@@ -475,5 +635,13 @@ impl Collector<'_, '_> {
             }
         }
         Ok(())
+    }
+}
+
+/// The bytes of a string value.
+fn string_bytes(value: &Value) -> Option<Vec<u8>> {
+    match &value.kind {
+        ValueKind::String(string) => Some(string.bytes.clone()),
+        _ => None,
     }
 }

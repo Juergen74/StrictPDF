@@ -33,7 +33,16 @@ pub struct Limits {
     pub revisions: usize,
     /// Nodes of the page tree, pages and intermediate nodes together.
     pub page_tree_nodes: usize,
+    /// Decoded bytes of embedded files returned with
+    /// [`crate::Validator::with_associated_files`], all files together. A
+    /// file that would exceed it is listed without its data. Decoding
+    /// itself is bounded by [`Limits::decoded_bytes`] and the other
+    /// budgets, like the rest of the run.
+    pub associated_file_bytes: usize,
 }
+
+/// Default for [`Limits::associated_file_bytes`]: 64 MiB.
+const ASSOCIATED_FILE_BYTES: usize = 64 * 1024 * 1024;
 
 impl Default for Limits {
     fn default() -> Self {
@@ -47,6 +56,7 @@ impl Default for Limits {
             xref_entries: structure.xref_entries,
             revisions: structure.revisions,
             page_tree_nodes: PageTreeLimits::default().nodes,
+            associated_file_bytes: ASSOCIATED_FILE_BYTES,
         }
     }
 }
@@ -62,6 +72,7 @@ impl Limits {
             xref_entries: usize::MAX,
             revisions: usize::MAX,
             page_tree_nodes: usize::MAX,
+            associated_file_bytes: usize::MAX,
         }
     }
 
@@ -97,6 +108,11 @@ impl Limits {
 
     pub const fn with_page_tree_nodes(mut self, nodes: usize) -> Self {
         self.page_tree_nodes = nodes;
+        self
+    }
+
+    pub const fn with_associated_file_bytes(mut self, bytes: usize) -> Self {
+        self.associated_file_bytes = bytes;
         self
     }
 
