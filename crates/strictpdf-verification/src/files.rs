@@ -85,8 +85,6 @@ pub(crate) struct FileFacts {
     /// The `/Params` entries of each embedded file stream; empty unless
     /// collected with details.
     pub params_details: HashMap<ObjRef, ParamsDetail>,
-    /// The file specifications the Catalog's own `/AF` refers to.
-    pub catalog_associated: HashSet<ObjRef>,
 }
 
 /// What a file specification names and holds, beyond its facts. Read only
@@ -102,6 +100,10 @@ pub(crate) struct SpecDetail {
     pub description: Option<Vec<u8>>,
     /// The embedded file streams of `/EF`, each once, in key order.
     pub streams: Vec<ObjRef>,
+    /// The Catalog's `/AF` array holds this file specification, by
+    /// reference or as a direct dictionary (ISO 32000-2 §14.13.2 allows
+    /// both).
+    pub associated_with_document: bool,
 }
 
 /// Entries of an embedded file stream's `/Params` dictionary (ISO 32000-1
@@ -122,7 +124,6 @@ impl FileFacts {
             embedded: Facts::unknown(reason.clone()),
             spec_details: Vec::new(),
             params_details: HashMap::new(),
-            catalog_associated: HashSet::new(),
         }
     }
 }
@@ -144,7 +145,11 @@ struct Collector<'d, 'a> {
     detailed: bool,
     spec_details: Vec<SpecDetail>,
     params_details: HashMap<ObjRef, ParamsDetail>,
+    /// Indirect file specifications in the Catalog's `/AF`.
     catalog_associated: HashSet<ObjRef>,
+    /// Direct file specifications in the Catalog's `/AF`: the object that
+    /// holds the array and the dictionary's span in it.
+    catalog_associated_direct: HashSet<(ObjRef, ByteSpan)>,
 }
 
 pub(crate) fn collect(document: &Document<'_>, budget: &mut WorkBudget) -> FileFacts {
@@ -173,6 +178,7 @@ fn collect_with(document: &Document<'_>, detailed: bool, budget: &mut WorkBudget
         spec_details: Vec::new(),
         params_details: HashMap::new(),
         catalog_associated: HashSet::new(),
+        catalog_associated_direct: HashSet::new(),
     };
     let _ = collector.walk(budget);
     let mut specs = collector.specs;
@@ -196,7 +202,6 @@ fn collect_with(document: &Document<'_>, detailed: bool, budget: &mut WorkBudget
         },
         spec_details: collector.spec_details,
         params_details: collector.params_details,
-        catalog_associated: collector.catalog_associated,
     }
 }
 
@@ -220,7 +225,7 @@ impl Collector<'_, '_> {
         match document.catalog(budget) {
             Ok(catalog) => {
                 if self.detailed {
-                    self.catalog_af(catalog.dictionary(), budget);
+                    self.catalog_af(catalog.dictionary(), catalog.object.origin, budget);
                 }
                 self.embedded_files_tree(catalog.dictionary(), catalog.object.origin, budget)?;
             }
@@ -320,10 +325,15 @@ impl Collector<'_, '_> {
         if !typed && !in_tree {
             return Ok(());
         }
-        let Some((fact, detail)) = self.file_spec(dictionary, origin, budget)? else {
+        let Some((fact, mut detail)) = self.file_spec(dictionary, origin, budget)? else {
             return Ok(());
         };
         if self.detailed {
+            detail.associated_with_document = if top {
+                self.catalog_associated.contains(&origin.id)
+            } else {
+                self.catalog_associated_direct.contains(&(origin.id, span))
+            };
             self.spec_details.push(detail);
         }
         self.specs.push(Observation {
@@ -456,11 +466,21 @@ impl Collector<'_, '_> {
     }
 
     /// Records the file specifications of the Catalog's `/AF`.
-    fn catalog_af(&mut self, catalog: &Dictionary, budget: &mut WorkBudget) {
+    /// Direct dictionaries are recorded by the object that holds the array
+    /// (the Catalog, or the array's own object when `/AF` is a reference)
+    /// and their span, the key under which the walk later meets them.
+    fn catalog_af(&mut self, catalog: &Dictionary, origin: ObjectOrigin, budget: &mut WorkBudget) {
         if let Some(af) = self.peek(catalog, b"AF", budget) {
+            let holder = af.object().map_or(origin.id, |o| o.origin.id);
             for item in af.value().as_array().unwrap_or_default() {
-                if let Some(reference) = item.as_reference() {
-                    self.catalog_associated.insert(reference);
+                match &item.kind {
+                    ValueKind::Reference(reference) => {
+                        self.catalog_associated.insert(*reference);
+                    }
+                    ValueKind::Dictionary(_) => {
+                        self.catalog_associated_direct.insert((holder, item.span));
+                    }
+                    _ => {}
                 }
             }
         }

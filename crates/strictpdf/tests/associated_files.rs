@@ -70,8 +70,10 @@ fn deflate(data: &[u8]) -> Vec<u8> {
 
 /// How the hybrid file is put together.
 struct Hybrid {
-    /// The file name in `/F`, `/UF`, the name tree and the XMP.
+    /// The file name in `/F`, `/UF` and the name tree.
     name: &'static str,
+    /// The XMP `DocumentFileName`, when not `name`.
+    declared: Option<&'static str>,
     /// Flate-compress the embedded file.
     compress: bool,
     /// Extra embedded files after the invoice: (name, data).
@@ -82,6 +84,7 @@ impl Default for Hybrid {
     fn default() -> Self {
         Self {
             name: "factur-x.xml",
+            declared: None,
             compress: true,
             extra: Vec::new(),
         }
@@ -128,7 +131,7 @@ fn hybrid(options: &Hybrid) -> Vec<u8> {
         E::Used(pdf.stream_obj(
             3,
             "/Type /Metadata /Subtype /XML",
-            xmp(options.name).as_bytes(),
+            xmp(options.declared.unwrap_or(options.name)).as_bytes(),
         )),
     ));
     for (i, (name, data, relationship)) in specs.iter().enumerate() {
@@ -229,6 +232,7 @@ fn a_factur_x_hybrid_returns_its_xml_and_metadata_in_one_run() {
 fn the_xml_is_found_by_the_name_the_metadata_declares() {
     let bytes = hybrid(&Hybrid {
         name: "xrechnung.xml",
+        declared: None,
         compress: false,
         extra: vec![("factur-x.xml", b"<not-the-invoice/>".to_vec())],
     });
@@ -318,4 +322,101 @@ fn an_unreadable_file_says_the_list_is_incomplete() {
         .unwrap();
     assert!(files.files.is_empty());
     assert!(files.incomplete.is_some());
+}
+
+#[test]
+fn a_declared_name_without_its_file_falls_back_to_the_conventional_names() {
+    // The XMP names a file that is not there; `factur-x.xml` is.
+    let bytes = hybrid(&Hybrid {
+        name: "invoice.xml",
+        declared: Some("missing.xml"),
+        compress: false,
+        extra: vec![("factur-x.xml", b"<fallback/>".to_vec())],
+    });
+    let files = with_files().validate(&bytes).associated_files.unwrap();
+    assert_eq!(
+        files
+            .factur_x
+            .as_ref()
+            .unwrap()
+            .document_file_name
+            .as_deref(),
+        Some("missing.xml"),
+        "the metadata is reported as written"
+    );
+    let xml = files.factur_x_xml().unwrap();
+    assert_eq!(xml.name(), Some("factur-x.xml"));
+    assert_eq!(xml.data(), Some(b"<fallback/>".as_slice()));
+    // A file under neither the declared nor a conventional name is not
+    // picked.
+    let bytes = hybrid(&Hybrid {
+        name: "invoice.xml",
+        declared: Some("missing.xml"),
+        ..Hybrid::default()
+    });
+    let files = with_files().validate(&bytes).associated_files.unwrap();
+    assert_eq!(files.files.len(), 1);
+    assert_eq!(files.factur_x_xml(), None);
+}
+
+/// A file whose Catalog `/AF` holds the file specification as a direct
+/// dictionary, which ISO 32000-2 §14.13.2 permits; `indirect_array` puts
+/// the array itself in an object of its own.
+fn direct_af(indirect_array: bool) -> Vec<u8> {
+    let spec = "<< /Type /Filespec /F (factur-x.xml) /UF (factur-x.xml) \
+                /AFRelationship /Alternative /EF << /F 3 0 R >> >>";
+    let mut pdf = Pdf::new();
+    let mut entries = vec![zero()];
+    let af = if indirect_array {
+        "4 0 R".to_string()
+    } else {
+        format!("[{spec}]")
+    };
+    entries.push((
+        1,
+        E::Used(pdf.obj(1, &format!("<< /Type /Catalog /Pages 2 0 R /AF {af} >>"))),
+    ));
+    entries.push((
+        2,
+        E::Used(pdf.obj(2, "<< /Type /Pages /Kids [] /Count 0 >>")),
+    ));
+    entries.push((
+        3,
+        E::Used(pdf.stream_obj(
+            3,
+            "/Type /EmbeddedFile /Subtype /text#2Fxml",
+            INVOICE_XML.as_bytes(),
+        )),
+    ));
+    if indirect_array {
+        entries.push((4, E::Used(pdf.obj(4, &format!("[{spec}]")))));
+    }
+    let size = entries.len();
+    pdf.classic(
+        &entries,
+        &format!("/Size {size} /Root 1 0 R /ID [<01> <02>]"),
+    );
+    pdf.bytes
+}
+
+#[test]
+fn a_direct_file_specification_in_the_catalog_af_is_associated_with_the_document() {
+    for indirect_array in [false, true] {
+        let bytes = direct_af(indirect_array);
+        let plain = Validator::pdfa3b().validate(&bytes);
+        let report = with_files().validate(&bytes);
+        assert_eq!(report.rules, plain.rules, "the rules see the same file");
+        let files = report.associated_files.unwrap();
+        assert_eq!(files.files.len(), 1, "indirect array: {indirect_array}");
+        let file = &files.files[0];
+        assert_eq!(file.file_spec, None, "a direct dictionary");
+        assert!(
+            file.associated_with_document,
+            "indirect array: {indirect_array}"
+        );
+        assert!(file.associated);
+        assert!(!file.in_embedded_files);
+        assert_eq!(file.data(), Some(INVOICE_XML.as_bytes()));
+        assert_eq!(files.factur_x_xml(), Some(file));
+    }
 }
