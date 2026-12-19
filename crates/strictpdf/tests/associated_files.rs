@@ -360,8 +360,10 @@ fn a_declared_name_without_its_file_falls_back_to_the_conventional_names() {
 }
 
 /// A file whose Catalog `/AF` holds the file specification as a direct
-/// dictionary, which ISO 32000-2 §14.13.2 permits; `indirect_array` puts
-/// the array itself in an object of its own.
+/// dictionary; `indirect_array` puts the array itself in an object of its
+/// own. NOT conforming: a file specification with `/EF` "shall be
+/// indirectly referenced" (ISO 32000-1 Table 44, ISO 32000-2 Table 43).
+/// Writers get this wrong, so the files are still returned, best-effort.
 fn direct_af(indirect_array: bool) -> Vec<u8> {
     let spec = "<< /Type /Filespec /F (factur-x.xml) /UF (factur-x.xml) \
                 /AFRelationship /Alternative /EF << /F 3 0 R >> >>";
@@ -400,7 +402,7 @@ fn direct_af(indirect_array: bool) -> Vec<u8> {
 }
 
 #[test]
-fn a_direct_file_specification_in_the_catalog_af_is_associated_with_the_document() {
+fn a_non_conforming_direct_file_specification_in_the_catalog_af_is_still_returned() {
     for indirect_array in [false, true] {
         let bytes = direct_af(indirect_array);
         let plain = Validator::pdfa3b().validate(&bytes);

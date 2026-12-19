@@ -92,10 +92,12 @@ pub struct AssociatedFile {
     pub mime_type: Option<String>,
     /// The file specification's `/AFRelationship`, e.g. `Alternative`.
     pub relationship: Option<String>,
-    /// Some `/AF` array refers to the file specification, or the Catalog's
-    /// `/AF` holds it as a direct dictionary: it is an associated file in
-    /// the sense of ISO 32000-2 §14.13. (A direct dictionary in another
-    /// owner's `/AF` is not tracked.)
+    /// Some `/AF` array refers to the file specification: it is an
+    /// associated file in the sense of ISO 32000-2 §14.13. Also true,
+    /// best-effort, for a direct dictionary in the Catalog's `/AF`, although
+    /// a file specification with `/EF` must be indirectly referenced (ISO
+    /// 32000-2 Table 43); a direct dictionary in another owner's `/AF` is
+    /// not tracked.
     pub associated: bool,
     /// The Catalog's own `/AF` refers to it: it is associated with the
     /// whole document, as Factur-X requires for its XML.

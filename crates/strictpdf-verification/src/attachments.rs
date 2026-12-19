@@ -32,8 +32,8 @@ pub struct EmbeddedFileContent {
     /// The specification's `/AFRelationship`.
     pub relationship: NameEntry,
     /// Some `/AF` array refers to the file specification, or the Catalog's
-    /// holds it directly. (Direct specifications in other `/AF` arrays are
-    /// not tracked.)
+    /// holds it directly (non-conforming with `/EF`, handled best-effort).
+    /// Direct specifications in other `/AF` arrays are not tracked.
     pub associated: bool,
     /// The Catalog's own `/AF` array refers to the file specification.
     pub associated_with_document: bool,
@@ -90,8 +90,9 @@ pub(crate) fn collect(
                     description: detail.description.clone(),
                     relationship: spec.fact.relationship.clone(),
                     // The rules' fact counts only indirect specifications
-                    // (the veraPDF model); a direct one in the Catalog's
-                    // `/AF` is associated all the same.
+                    // (the veraPDF model). A direct one with /EF in the
+                    // Catalog's /AF does not conform, but its file is
+                    // returned as associated, best-effort.
                     associated: spec.fact.associated || detail.associated_with_document,
                     associated_with_document: detail.associated_with_document,
                     in_embedded_files: spec.fact.in_embedded_files,

@@ -101,8 +101,10 @@ pub(crate) struct SpecDetail {
     /// The embedded file streams of `/EF`, each once, in key order.
     pub streams: Vec<ObjRef>,
     /// The Catalog's `/AF` array holds this file specification, by
-    /// reference or as a direct dictionary (ISO 32000-2 §14.13.2 allows
-    /// both).
+    /// reference or as a direct dictionary. A direct one with `/EF` does
+    /// not conform (ISO 32000-1 Table 44, ISO 32000-2 Table 43: with `/EF`
+    /// the dictionary "shall be indirectly referenced"); it is recognised
+    /// as best-effort handling of such input, not because it is allowed.
     pub associated_with_document: bool,
 }
 
@@ -468,7 +470,9 @@ impl Collector<'_, '_> {
     /// Records the file specifications of the Catalog's `/AF`.
     /// Direct dictionaries are recorded by the object that holds the array
     /// (the Catalog, or the array's own object when `/AF` is a reference)
-    /// and their span, the key under which the walk later meets them.
+    /// and their span, the key under which the walk later meets them. For
+    /// an embedded file that is non-conforming input (see
+    /// [`SpecDetail::associated_with_document`]), handled best-effort.
     fn catalog_af(&mut self, catalog: &Dictionary, origin: ObjectOrigin, budget: &mut WorkBudget) {
         if let Some(af) = self.peek(catalog, b"AF", budget) {
             let holder = af.object().map_or(origin.id, |o| o.origin.id);
