@@ -12,7 +12,7 @@ profile and ISO 19005-3 disagree, the rules follow the standard
 cover ISO requirements no profile rule tests (§5 there). A file is
 `Compliant` only when parsing is complete and every rule passed or does not
 apply; a `NonCompliant` result is always backed by a confirmed violation.
-Version 1.0.0. The crates are not published on crates.io; use the
+Version 1.1.0. The crates are not published on crates.io; use the
 repository as a git dependency (see below).
 
 ## Project status and support

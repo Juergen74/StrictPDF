@@ -5,7 +5,7 @@ All notable changes to StrictPDF are listed here. The format follows
 [Semantic Versioning](https://semver.org/); only the `strictpdf` facade crate
 carries a stability promise.
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-19
 
 ### Added
 
