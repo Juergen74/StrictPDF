@@ -274,6 +274,21 @@ impl<'d, 'a> Verifier<'d, 'a> {
         self
     }
 
+    /// The embedded files of every reachable file specification, with
+    /// their decoded contents: at most `max_bytes` of contents in total,
+    /// a file that would exceed it is reported too large. Not evidence for
+    /// any rule; for callers that need the files themselves.
+    pub fn embedded_file_contents(
+        &self,
+        max_bytes: usize,
+        budget: &mut WorkBudget,
+    ) -> Facts<crate::EmbeddedFileContent> {
+        match self.document {
+            Ok(document) => crate::attachments::collect(document, max_bytes, budget),
+            Err(ref reason) => Facts::unknown(reason.clone()),
+        }
+    }
+
     /// Collects exactly the requested facts.
     pub fn collect(&mut self, request: &EvidenceRequest, budget: &mut WorkBudget) -> EvidenceSet {
         use crate::physical::{census, file_end, file_id, framing, header, history, streams, xref};
@@ -329,10 +344,7 @@ impl<'d, 'a> Verifier<'d, 'a> {
         {
             let facts = match document {
                 Ok(document) => crate::files::collect(document, budget),
-                Err(reason) => crate::files::FileFacts {
-                    specs: Facts::unknown(reason.clone()),
-                    embedded: Facts::unknown(reason.clone()),
-                },
+                Err(reason) => crate::files::FileFacts::unknown(reason),
             };
             set.file_specifications = request
                 .contains(FactKind::FileSpecifications)

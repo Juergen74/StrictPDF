@@ -369,6 +369,7 @@ pub struct Validator { /* profile, limits */ }
 impl Validator {
     pub fn pdfa3b() -> Self;
     pub fn with_limits(self, limits: Limits) -> Self;
+    pub fn with_associated_files(self, enabled: bool) -> Self;   // 1.1, off by default
     pub fn validate(&self, bytes: &[u8]) -> ValidationReport;
 }
 
@@ -378,6 +379,7 @@ pub struct Limits {
     pub xref_entries: usize,                    // all revisions together
     pub revisions: usize,
     pub page_tree_nodes: usize,
+    pub associated_file_bytes: usize,           // 1.1: cap on returned file data
 }
 //   Default, unlimited(), and a with_*() builder per field
 
@@ -390,6 +392,26 @@ pub struct ValidationReport {
     pub findings: Vec<Finding>,                 // one per violation
     pub rules: Vec<RuleSummary>,                // every rule: outcome and reason
     pub coverage: Coverage,                     // profile rules only, the counts add up
+    pub associated_files: Option<AssociatedFiles>, // 1.1, only when asked for
+}
+
+pub struct AssociatedFiles {                    // 1.1
+    pub files: Vec<AssociatedFile>,             // one per embedded file stream of a file spec
+    pub factur_x: Option<FacturX>,              // fx: XMP properties of the Catalog's packet
+    pub incomplete: Option<Reason>,             // the list may be missing files
+}
+//   factur_x_xml() -> Option<&AssociatedFile>
+
+pub struct AssociatedFile {
+    pub file_spec: Option<ObjRef>, pub stream: ObjRef,
+    pub file_name: Option<String>, pub unicode_file_name: Option<String>,   // /F, /UF
+    pub description: Option<String>, pub mime_type: Option<String>,
+    pub relationship: Option<String>,           // /AFRelationship
+    pub associated: bool,                       // some /AF refers to it
+    pub associated_with_document: bool,         // the Catalog's /AF does
+    pub in_embedded_files: bool,
+    pub params: FileParams,                     // /Size, dates, /CheckSum as stored
+    pub contents: FileContents,                 // Data(bytes) | TooLarge { size } | Unavailable(Reason)
 }
 
 pub struct Finding {
@@ -436,6 +458,14 @@ Compared with 0.8.192 the function name, the three-state status and
 `coverage` and `parsing` are new. Rule ids changed from `pdfcraft.pdfa.*`
 to the profile's own ids. Exact 0.8 compatibility was not kept: the old
 public route was PdfCraft-backed and never returned `Compliant`.
+
+Associated files (1.1) are read after the rules, with the run's remaining
+budget, so asking for them cannot make a rule indeterminate. The
+verification layer finds the file specifications with the same walk the
+rules use, reading the extra entries (`/Desc`, `/Params` values, the Catalog's
+`/AF`) only in this mode, and decodes each embedded stream through the
+document's bounded decoders. Unfiltered data over the cap is not decoded.
+Text strings are decoded from UTF-16BE, UTF-8 (with BOM) or PDFDocEncoding.
 
 ## 9. Decided while building, and still open
 

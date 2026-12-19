@@ -10,6 +10,7 @@
 //! Internal to StrictPDF: this crate makes no stability promise. Use the
 //! `strictpdf` crate, whose API is kept stable from 1.0.
 
+mod attachments;
 mod colour;
 mod content;
 mod evidence;
@@ -25,6 +26,7 @@ mod structure;
 mod syntax;
 mod xmp;
 
+pub use attachments::{ContentData, EmbeddedFileContent, text_string};
 pub use colour::icc::IccHeader;
 pub use colour::output_intents::{IntentSubtype, OutputIntentFact, OutputProfile};
 pub use content::colour::{ColourSource, ColourSpaceUse, ColourUseFact, DeviceFamily};
@@ -51,7 +53,7 @@ pub use content::{
     InlineImageFact, MarkProperty, UndefinedOperatorFact,
 };
 pub use evidence::{EvidenceRequest, EvidenceSet, FactKind, Facts, Observation, Verifier};
-pub use files::{EmbeddedFileFact, EmbeddedFileParams, FileSpecFact};
+pub use files::{EmbeddedFileFact, EmbeddedFileParams, FileSpecFact, ParamsDetail};
 pub use interactive::{
     AcroFormEntries, ActionFact, ActionSource, AdditionalActionsFact, AdditionalActionsHolder,
     AnnotationFact, AnnotationFlags, Appearance, FormFieldFact, InteractiveFormFact, NameEntry,

@@ -13,10 +13,12 @@
 //! not apply. A `NonCompliant` result is always backed by a confirmed
 //! violation. See `docs/MIGRATION_PLAN.md` for the milestones.
 
+mod associated;
 mod limits;
 mod report;
 mod validator;
 
+pub use associated::{AssociatedFile, AssociatedFiles, FacturX, FileContents, FileParams};
 pub use limits::Limits;
 pub use report::{
     ByteSpan, Coverage, DecodedSpan, Finding, Location, ObjRef, Reason, Resource, RuleOutcome,

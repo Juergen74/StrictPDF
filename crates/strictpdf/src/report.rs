@@ -256,6 +256,9 @@ pub struct ValidationReport {
     /// Every implemented rule and supplementary check, in evaluation order.
     pub rules: Vec<RuleSummary>,
     pub coverage: Coverage,
+    /// The embedded files and Factur-X metadata; `None` unless asked for
+    /// with [`crate::Validator::with_associated_files`].
+    pub associated_files: Option<crate::AssociatedFiles>,
 }
 
 impl ValidationReport {
